@@ -1,0 +1,84 @@
+"""Downloading, against a small stand-in for the NASA site."""
+import io
+import threading
+import zipfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import pytest
+
+from fireatlas.ingest import firms
+
+HEAD = "latitude,longitude,brightness,scan,track,acq_date,acq_time,satellite,instrument,confidence,version,bright_t31,frp,daynight"
+
+
+def csv_text(*rows):
+    return "\n".join([HEAD, *rows]) + "\n"
+
+
+def line(lat, lon, day, satellite="Terra", confidence="80"):
+    return f"{lat},{lon},320,1,1,{day},0512,{satellite},X,{confidence},6.1,290,5,D"
+
+
+@pytest.fixture
+def nasa(monkeypatch, tmp_path):
+    files, seen = {}, []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            seen.append((self.path, self.headers.get("Range")))
+            body = files.get(self.path)
+            if callable(body):
+                body = body()
+            if body is None:
+                self.send_error(404)
+                return
+            wanted = self.headers.get("Range")
+            if wanted and files.get("ranges", True):
+                first, last = (int(x) for x in wanted[6:].split("-"))
+                part = body[first:last + 1]
+                self.send_response(206)
+                self.send_header("Content-Range", f"bytes {first}-{first + len(part) - 1}/{len(body)}")
+            else:
+                part = body
+                self.send_response(200)
+            self.send_header("Content-Length", str(len(part)))
+            self.end_headers()
+            self.wfile.write(part)
+
+        def log_message(self, *_):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setattr(firms, "SITE", f"http://127.0.0.1:{server.server_port}")
+    monkeypatch.setattr(firms.time, "sleep", lambda _: None)
+    monkeypatch.setenv("FIREATLAS_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("FIRMS_API_KEY", "")
+    yield files, seen
+    server.shutdown()
+
+
+def zipped(year, **countries):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(f"modis/{year}/filler.bin", bytes(range(256)) * 6000, zipfile.ZIP_STORED)
+        for name, text in countries.items():
+            archive.writestr(f"modis/{year}/modis_{year}_{name}.csv", text)
+    return buffer.getvalue()
+
+
+def test_takes_one_country_out_of_a_large_zip(nasa):
+    files, seen = nasa
+    body = zipped(2019, India=csv_text(line(20, 78, "2019-03-01")), United_States=csv_text(line(40, -100, "2019-03-01")))
+    files["/data/country/zips/modis_2019_all_countries.zip"] = body
+    text = firms.fetch_country_year("MODIS", 2019, "United States").decode()
+    assert "40,-100" in text and "20,78" not in text
+    assert firms.fetch_country_year("MODIS", 2019, "Iceland") is None
+    assert all(wanted for _, wanted in seen)  # never the whole file
+
+
+def test_works_when_the_server_has_no_ranges(nasa):
+    files, _ = nasa
+    files["ranges"] = False
+    files["/data/country/zips/modis_2019_all_countries.zip"] = zipped(2019, India=csv_text(line(20, 78, "2019-03-01")))
+    assert b"20,78" in firms.fetch_country_year("MODIS", 2019, "India")
