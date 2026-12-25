@@ -2,6 +2,7 @@
 import io
 import threading
 import zipfile
+from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
@@ -82,3 +83,18 @@ def test_works_when_the_server_has_no_ranges(nasa):
     files["ranges"] = False
     files["/data/country/zips/modis_2019_all_countries.zip"] = zipped(2019, India=csv_text(line(20, 78, "2019-03-01")))
     assert b"20,78" in firms.fetch_country_year("MODIS", 2019, "India")
+
+
+def test_the_key_never_appears_in_an_error(nasa, monkeypatch):
+    for call in (lambda: firms.availability("secret-key"),
+                 lambda: firms.fetch_area("secret-key", "MODIS_NRT", (1, 2, 3, 4), date(2026, 1, 1), 1)):
+        with pytest.raises(firms.FirmsError) as caught:
+            call()
+        assert "secret" not in str(caught.value)
+
+
+def test_a_wrong_key_is_explained(nasa):
+    files, _ = nasa
+    files["/api/data_availability/csv/bad/all"] = b"Invalid MAP_KEY."
+    with pytest.raises(firms.FirmsError, match="did not accept"):
+        firms.availability("bad")

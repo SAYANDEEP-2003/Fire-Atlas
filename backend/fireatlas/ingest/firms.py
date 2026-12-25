@@ -4,28 +4,43 @@ History comes from the yearly country files on https://firms.modaps.eosdis.nasa.
 NASA publishes one zip per source and year with a CSV for every country, and
 asks for no key. The zips are large, so this reads the zip's index first and
 then only the part that holds the wanted country.
+
+Two parts are not in those files: the most recent months, and VIIRS on Suomi NPP,
+which began in January 2012. They come from the FIRMS Area API, which needs a
+free map key in FIRMS_API_KEY.
 """
 from __future__ import annotations
 
+import csv
 import io
 import time
 import urllib.error
 import urllib.request
 import zipfile
 from datetime import date
+from urllib.parse import quote
 
 from fireatlas.areas import simple_name
 
 SITE = "https://firms.modaps.eosdis.nasa.gov"
 # The first day of each record, as NASA lists it on https://firms.modaps.eosdis.nasa.gov/download/.
 FIRST_DAY = {"MODIS": date(2000, 11, 1), "SNPP": date(2012, 1, 20), "NOAA20": date(2018, 4, 1)}
+# The yearly country files do not include Suomi NPP, so its record needs the map key.
 ARCHIVE_NAME = {"MODIS": "modis", "NOAA20": "viirs-jpss1"}
+API_SOURCES = {"MODIS": ("MODIS_SP", "MODIS_NRT"), "SNPP": ("VIIRS_SNPP_SP", "VIIRS_SNPP_NRT"),
+               "NOAA20": ("VIIRS_NOAA20_SP", "VIIRS_NOAA20_NRT")}
+RECORDS = [
+    {"source": "MODIS", "sensor": "MODIS", "satellite": "Terra", "first": "2000-11-01", "needs_key": False},
+    {"source": "MODIS", "sensor": "MODIS", "satellite": "Aqua", "first": "2002-07-04", "needs_key": False},
+    {"source": "SNPP", "sensor": "VIIRS", "satellite": "Suomi NPP", "first": "2012-01-20", "needs_key": True},
+    {"source": "NOAA20", "sensor": "VIIRS", "satellite": "NOAA-20", "first": "2018-04-01", "needs_key": False},
+]
 HEADERS = {"User-Agent": "fire-atlas/1.0"}
 BLOCK = 1 << 18
 
 
 class FirmsError(RuntimeError):
-    """NASA FIRMS did not return the data."""
+    """NASA FIRMS did not return the data. The message never contains the map key."""
 
     def __init__(self, message: str, status: int | None = None) -> None:
         super().__init__(message)
@@ -117,3 +132,34 @@ def fetch_country_year(source: str, year: int, country: str) -> bytes | None:
     with zipfile.ZipFile(archive_file) as archive:
         member = country_member(archive.namelist(), country)
         return archive.read(member) if member else None
+
+
+def availability(key: str) -> dict[str, tuple[date, date]]:
+    refused = KeyRefused("NASA FIRMS did not accept the map key in FIRMS_API_KEY.")
+    try:
+        with _open(f"{SITE}/api/data_availability/csv/{quote(key, safe='')}/all") as response:
+            text = response.read().decode("utf-8-sig")
+    except FirmsError as error:
+        if error.status in (400, 401, 403):
+            raise refused from None
+        raise
+    try:
+        products = {row["data_id"].strip().upper(): (date.fromisoformat(row["min_date"].strip()),
+                                                     date.fromisoformat(row["max_date"].strip()))
+                    for row in csv.DictReader(io.StringIO(text))}
+    except (KeyError, ValueError):
+        products = {}
+    if not products:
+        raise refused
+    return products
+
+
+def fetch_area(key: str, product: str, bbox: tuple, first: date, days: int) -> bytes:
+    """Up to five days of one product for a rectangle."""
+    area = ",".join(f"{edge:g}" for edge in bbox)
+    with _open(f"{SITE}/api/area/csv/{quote(key, safe='')}/{product}/{area}/{days}/{first}") as response:
+        body = response.read()
+    if not body.lstrip(b"\xef\xbb\xbf \r\n").lower().startswith((b"latitude", b"country_id")):
+        raise FirmsError("NASA FIRMS answered with a message instead of data. "
+                         "The map key may be wrong or over its limit.")
+    return body
