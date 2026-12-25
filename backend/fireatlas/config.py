@@ -1,0 +1,52 @@
+"""Settings, read from the environment or from the .env file in the project folder."""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _read_env_file(path: Path) -> dict[str, str]:
+    if not path.is_file():
+        return {}
+    raw = path.read_bytes()
+    # Windows PowerShell may write the file as UTF-16.
+    text = raw.decode("utf-16" if raw.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig", errors="replace")
+    values = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            key, value = line.split("=", 1)
+            values[key.strip()] = value.strip().strip("\"'")
+    return values
+
+
+@dataclass(frozen=True)
+class Settings:
+    data_dir: Path
+    firms_api_key: str = field(default="", repr=False)
+    llm_base_url: str = "https://api.openai.com/v1"
+    llm_api_key: str = field(default="", repr=False)
+    llm_model: str = ""
+
+    @property
+    def database(self) -> Path:
+        return self.data_dir / "fireatlas.db"
+
+    @property
+    def downloads(self) -> Path:
+        return self.data_dir / "downloads"
+
+
+def get_settings() -> Settings:
+    """Read on every call, so a key added to .env works without a restart."""
+    values = {**_read_env_file(PROJECT_ROOT / ".env"), **os.environ}
+    return Settings(
+        data_dir=Path(values.get("FIREATLAS_DATA_DIR") or PROJECT_ROOT / "data").resolve(),
+        firms_api_key=values.get("FIRMS_API_KEY", ""),
+        llm_base_url=values.get("LLM_BASE_URL") or "https://api.openai.com/v1",
+        llm_api_key=values.get("LLM_API_KEY", ""),
+        llm_model=values.get("LLM_MODEL", ""),
+    )
