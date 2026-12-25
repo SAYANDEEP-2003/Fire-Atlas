@@ -8,6 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 
 from fireatlas.ingest import firms
+from fireatlas.key import check_key
 
 HEAD = "latitude,longitude,brightness,scan,track,acq_date,acq_time,satellite,instrument,confidence,version,bright_t31,frp,daynight"
 
@@ -98,3 +99,17 @@ def test_a_wrong_key_is_explained(nasa):
     files["/api/data_availability/csv/bad/all"] = b"Invalid MAP_KEY."
     with pytest.raises(firms.FirmsError, match="did not accept"):
         firms.availability("bad")
+
+
+def test_the_key_can_be_checked_without_showing_it(nasa, monkeypatch):
+    files, _ = nasa
+    assert check_key()["configured"] is False
+    monkeypatch.setenv("FIRMS_API_KEY", "secret-key")
+    files["/api/data_availability/csv/secret-key/all"] = b"Invalid MAP_KEY."
+    assert check_key()["works"] is False
+    files["/api/data_availability/csv/secret-key/all"] = b"data_id,min_date,max_date\nMODIS_NRT,2026-01-01,2026-12-25\n"
+    result = check_key()
+    assert result["works"] is True and "25 December 2026" in result["message"]
+    monkeypatch.setattr(firms, "SITE", "http://127.0.0.1:9")  # nothing answers there
+    unknown = check_key()
+    assert unknown["works"] is None and "secret" not in str(result) + str(unknown)
