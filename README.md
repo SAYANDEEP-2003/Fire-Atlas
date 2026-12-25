@@ -1,41 +1,53 @@
-# FireAtlas
+# Fire Atlas
 
-FireAtlas is a dashboard for exploring NASA FIRMS active-fire observations in Asia and North America. It combines a React and Vite frontend, a FastAPI backend, and a PostGIS database. The dashboard includes maps, activity trends, sensor comparisons, and downloadable reports. A detection is a satellite observation and can represent one of several observations of the same fire.
+Fire Atlas is about one question: how do you compare 26 years of NASA fire hot spots when the sensor changed halfway?
 
-## Run locally
+MODIS has reported fires from space since November 2000, and VIIRS since January 2012. VIIRS sees smaller fires, so it reports several times as many hot spots for the same burning. Put the two records together and fire seems to explode in 2012, when only the sensor changed.
 
-Install Docker with Docker Compose, clone this repository, and run these commands from its root in PowerShell.
+It is made for the [NASA Space Apps Challenge 2026](https://www.spaceappschallenge.org/) topic "Harmonization of MODIS and VIIRS Hot Spots".
+
+## Where the project stands
+
+This is a fresh build that needs Python alone, with no Docker and no database server. The data part is in place:
+
+- reads FIRMS hot spot files from MODIS and VIIRS, and leaves out low confidence;
+- downloads NASA's yearly country files from November 2000 on, without a key;
+- downloads the latest months, and VIIRS on Suomi NPP from 2012, with a free NASA key;
+- keeps everything in one SQLite file and counts each day once, also when it is imported again;
+- picks a study area by country, rectangle or drawn shape.
+
+There is nothing to look at yet. Putting the sensors on one scale is the next step, and the pages follow.
+
+## The NASA key
+
+The history needs no key. The latest months and VIIRS on Suomi NPP do.
+
+1. Ask for a free key at <https://firms.modaps.eosdis.nasa.gov/api/map_key/>.
+2. Make a file named `.env` in this folder with this one line: `FIRMS_API_KEY=your-key`. Git ignores the file, so the key is not published.
+3. Check it. The answer never shows the key.
 
 ```powershell
-git clone https://github.com/SAYANDEEP-2003/Fire-Atlas.git
-cd Fire-Atlas
-docker compose up -d --build --wait
+cd backend
+python -m fireatlas.key
 ```
 
-- [Dashboard](http://localhost:5173)
-- [Dashboard API docs](http://localhost:8000/docs)
-- [Source API docs](http://localhost:8000/source/docs)
+## Where each record begins
 
-A fresh installation starts with an empty regional database. Use the import command below to populate the dashboard. The synthetic fixtures in [data/samples](data/samples/) are for development and parser checks.
+| Satellite | Sensor | First day | Needs the key |
+|---|---|---|---|
+| Terra | MODIS | 1 November 2000 | No |
+| Aqua | MODIS | 4 July 2002 | No |
+| Suomi NPP | VIIRS | 20 January 2012 | Yes |
+| NOAA-20 | VIIRS | 1 April 2018 | No |
 
-## Import regional observations
+## Good to know
 
-Obtain a [NASA FIRMS map key](https://firms.modaps.eosdis.nasa.gov/api/map_key/), copy `.env.example` to `.env`, and set `FIRMS_API_KEY` in the local file.
+- A hot spot is one satellite observation, not one fire. A big fire gives many, and clouds hide some.
+- The newest months are near-real-time data. Standard data replaces them when NASA publishes it.
 
-```powershell
-Copy-Item .env.example .env
-# Set FIRMS_API_KEY in .env before running the importer.
-docker compose run --rm --no-deps backend python -m app.workers.regional_import 2025-11-15 2026-11-14
-```
+## Credits
 
-The example imports a rolling one-year window. Replace the two dates with the inclusive range you need. The worker uses standard MODIS and NOAA-20 VIIRS records for historical dates and near-real-time records for newer dates. It checks FIRMS product availability, filters detections to Asia and North America using Natural Earth map units, and resumes from committed date ranges when you repeat the command. The Asian portion of Russia uses an approximate split at 60°E.
+- Fire data: [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/), part of NASA's Earth Science Data and Information System. NASA does not endorse this project.
+- Country outlines: [Natural Earth](https://www.naturalearthdata.com/), public domain, India's point of view.
 
-Downloaded CSVs are written to the local `data/regional/` folder. Observations and aggregates persist in the `regional-postgres` Docker volume. GitHub contains the importer, documentation, and small synthetic fixtures. Each installation imports its own observational data.
-
-## Project layout
-
-- [frontend](frontend/) contains the dashboard and its same-origin API proxy.
-- [backend](backend/) contains the API, importer, and database migrations.
-- [docs](docs/) contains architecture, API, and development notes.
-
-The project is distributed under the [license](LICENSE).
+Fire Atlas is released under the [MIT licence](LICENSE).
