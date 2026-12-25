@@ -1,0 +1,78 @@
+"""Build the small country outline file that the app ships with.
+
+Input is the Natural Earth 1:10m "countries, India point of view" GeoJSON
+(public domain). Rings are simplified so that the result is small enough to
+load in a browser and accurate enough to decide which country a hot spot is in.
+
+    python scripts/build_reference.py ne_10m_admin_0_countries_ind.geojson
+"""
+import json
+import sys
+from pathlib import Path
+
+TOLERANCE = 0.02      # degrees, about 2 km
+MIN_RING_AREA = 0.002  # square degrees; smaller islands are dropped unless it is all a country has
+OUT = Path(__file__).resolve().parents[1] / "backend" / "fireatlas" / "reference" / "countries.geojson"
+
+
+def simplify(points, tolerance):
+    """Ramer-Douglas-Peucker without recursion."""
+    keep = [False] * len(points)
+    keep[0] = keep[-1] = True
+    stack = [(0, len(points) - 1)]
+    while stack:
+        first, last = stack.pop()
+        (x1, y1), (x2, y2) = points[first], points[last]
+        dx, dy = x2 - x1, y2 - y1
+        length = dx * dx + dy * dy
+        worst, index = tolerance * tolerance, None
+        for i in range(first + 1, last):
+            x, y = points[i]
+            t = max(0, min(1, ((x - x1) * dx + (y - y1) * dy) / length)) if length else 0
+            distance = (x - x1 - t * dx) ** 2 + (y - y1 - t * dy) ** 2
+            if distance > worst:
+                worst, index = distance, i
+        if index is not None:
+            keep[index] = True
+            stack += [(first, index), (index, last)]
+    return [p for p, flag in zip(points, keep) if flag]
+
+
+def ring_area(ring):
+    return abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(ring, ring[1:]))) / 2
+
+
+def simplify_ring(ring):
+    ring = [(p[0], p[1]) for p in ring]
+    if len(ring) < 5:
+        return ring
+    half = len(ring) // 2  # a closed ring has equal end points, so split it once
+    line = simplify(ring[:half + 1], TOLERANCE) + simplify(ring[half:], TOLERANCE)[1:]
+    return line if len(line) >= 4 else ring
+
+
+def main(source):
+    features = []
+    for feature in json.loads(Path(source).read_text(encoding="utf-8"))["features"]:
+        props, geometry = feature["properties"], feature["geometry"]
+        polygons = geometry["coordinates"] if geometry["type"] == "MultiPolygon" else [geometry["coordinates"]]
+        biggest = max(ring_area(p[0]) for p in polygons)
+        kept = [[[[round(x, 3), round(y, 3)] for x, y in simplify_ring(ring)]
+                 for i, ring in enumerate(polygon) if i == 0 or ring_area(ring) > MIN_RING_AREA]
+                for polygon in polygons
+                if ring_area(polygon[0]) > MIN_RING_AREA or ring_area(polygon[0]) == biggest]
+        xs = [x for p in kept for x, _ in p[0]]
+        ys = [y for p in kept for _, y in p[0]]
+        features.append({"type": "Feature", "properties": {
+            "code": props["ADM0_A3"], "name": props["NAME_LONG"], "continent": props["CONTINENT"],
+            "bbox": [min(xs), min(ys), max(xs), max(ys)],
+        }, "geometry": {"type": "MultiPolygon", "coordinates": kept}})
+    features.sort(key=lambda f: f["properties"]["name"])
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(json.dumps({"type": "FeatureCollection", "features": features},
+                              ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+    print(f"{len(features)} countries, {OUT.stat().st_size / 1e6:.2f} MB -> {OUT}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])
