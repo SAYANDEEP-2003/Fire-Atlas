@@ -8,15 +8,13 @@ It is made for the [NASA Space Apps Challenge 2026](https://www.spaceappschallen
 
 ## Where the project stands
 
-This is a fresh build that needs Python alone, with no Docker and no database server. The data part is in place:
+This is a fresh build that needs Python alone, with no Docker and no database server. In place so far:
 
-- reads FIRMS hot spot files from MODIS and VIIRS, and leaves out low confidence;
-- downloads NASA's yearly country files from November 2000 on, without a key;
-- downloads the latest months, and VIIRS on Suomi NPP from 2012, with a free NASA key;
-- keeps everything in one SQLite file and counts each day once, also when it is imported again;
-- picks a study area by country, rectangle or drawn shape.
+- **Data:** NASA's hot spots since November 2000, downloaded per country, with each day counted once.
+- **One scale:** both sensors in one record, tested on years that the scale was not made from.
+- **Made-up data:** an invented world with a known answer, used by the tests. It is always marked as made up.
 
-There is nothing to look at yet. Putting the sensors on one scale is the next step, and the pages follow.
+There is nothing to look at yet. The counts and the pages follow.
 
 ## The NASA key
 
@@ -39,6 +37,17 @@ python -m fireatlas.key
 | Aqua | MODIS | 4 July 2002 | No |
 | Suomi NPP | VIIRS | 20 January 2012 | Yes |
 | NOAA-20 | VIIRS | 1 April 2018 | No |
+
+## How the sensors are put on one scale
+
+The common unit is a *MODIS-equivalent detection*: what Terra and Aqua together would have reported.
+
+1. Where MODIS and a VIIRS satellite flew together, Fire Atlas works out their ratio for each 2° zone, calendar month, and day or night pass.
+2. Zones with few detections lean on wider averages, so that chance does not decide their ratio.
+3. A day seen by several satellites gives one best estimate. One more satellite adds certainty, not fires.
+4. The Terra-only years before July 2002 are scaled up. After 2022 VIIRS leads, because the MODIS satellites are drifting from their orbits.
+
+Every year is then left out in turn and worked out from VIIRS alone, and the result is compared with what MODIS really reported. Two simpler methods get the same test for comparison. [The method in full](docs/method.md) explains the formulas and the limits.
 
 ## Good to know
 
