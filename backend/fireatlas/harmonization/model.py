@@ -23,6 +23,8 @@ have reported.
    compared with Terra + Aqua in 2003 to 2007.
 4. The last years. Terra and Aqua stopped holding their orbits and their overpass
    times now drift, so MODIS counts after 2022 are not used on days that VIIRS saw.
+
+The factors are tested on years that they were not made from: see ``validation``.
 """
 from __future__ import annotations
 
@@ -145,14 +147,16 @@ def _calibrate(db: sqlite3.Connection, source: str, satellite: str, stable: int)
 
 
 def build(db: sqlite3.Connection) -> dict:
-    """Work out the factors and rebuild the merged record."""
+    """Work out the factors, test them and rebuild the merged record."""
+    from fireatlas.harmonization.validation import validate
+
     stable = to_day(STABLE_UNTIL)
     _regimes(db)
     models, sources = {}, {}
     for source, satellite in VIIRS_SATELLITES.items():
-        factors, _, facts = _calibrate(db, source, satellite, stable)
+        factors, stats, facts = _calibrate(db, source, satellite, stable)
         models[source] = factors
-        sources[source] = facts
+        sources[source] = {**facts, "validation": validate(stats) if facts["calibrated"] else None}
     calibrated = any(facts["calibrated"] for facts in sources.values())
     drift_used = calibrated and all(f["drift_years_used"] for f in sources.values() if f["calibrated"])
     limit = NO_LIMIT if drift_used else stable
@@ -170,6 +174,7 @@ def build(db: sqlite3.Connection) -> dict:
         "terra_only_scaled": terra_scaled,
         "terra_only_until": AQUA_START.isoformat(),
         "terra_single_ratio": terra.single,
+        "terra_validation": validate(terra_stats) if terra_scaled else None,
         "zone_size_degrees": 2,
         "shrink": SHRINK,
     }
