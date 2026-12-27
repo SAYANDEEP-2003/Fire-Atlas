@@ -2,12 +2,12 @@
 import io
 import threading
 import zipfile
-from datetime import date
+from datetime import date, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from fireatlas.ingest import firms
+from fireatlas.ingest import firms, importer
 from fireatlas.key import check_key
 
 HEAD = "latitude,longitude,brightness,scan,track,acq_date,acq_time,satellite,instrument,confidence,version,bright_t31,frp,daynight"
@@ -86,6 +86,48 @@ def test_works_when_the_server_has_no_ranges(nasa):
     assert b"20,78" in firms.fetch_country_year("MODIS", 2019, "India")
 
 
+def test_history_is_imported_once(nasa, db):
+    files, seen = nasa
+    for year in (2003, 2004):
+        files[f"/data/country/zips/modis_{year}_all_countries.zip"] = zipped(
+            year, India=csv_text(line(20, 78, f"{year}-03-01"), line(21, 78, f"{year}-12-31")))
+    say = lambda *_: None  # noqa: E731
+    assert importer.import_history(db, "India", 2003, 2004, say) == 4
+    before = len(seen)
+    assert importer.import_history(db, "India", 2003, 2004, say) == 0
+    assert len(seen) == before  # nothing is downloaded again
+    assert db.execute("SELECT count(*) FROM coverage").fetchone()[0] == 365 + 366
+
+
+def test_a_missing_file_is_reported_plainly(nasa, db):
+    with pytest.raises(firms.FirmsError, match="HTTP 404"):
+        importer.import_history(db, "India", 2005, 2005, lambda *_: None)
+
+
+def test_latest_months_use_the_key_and_keep_only_the_country(nasa, db, monkeypatch):
+    files, seen = nasa
+    monkeypatch.setenv("FIRMS_API_KEY", "secret-key")
+    monkeypatch.setattr(importer, "RECENT_DAYS", 20)
+    yesterday = date.today() - timedelta(days=1)
+    split = yesterday - timedelta(days=9)
+    files["/api/data_availability/csv/secret-key/all"] = (
+        f"data_id,min_date,max_date\nMODIS_SP,2000-11-01,{split}\nMODIS_NRT,{split - timedelta(days=3)},{yesterday}\n").encode()
+
+    for back in range(0, 25):
+        day = yesterday - timedelta(days=back)
+        for product in ("MODIS_SP", "MODIS_NRT"):
+            for days in range(1, 6):
+                files[f"/api/area/csv/secret-key/{product}/68.143,6.746,97.362,37.054/{days}/{day}"] = csv_text(
+                    line(22, 79, day), line(30.0, 70.0, day)).encode()  # the second is in Pakistan
+    importer.import_with_key(db, "India", lambda *_: None)
+    qualities = dict(db.execute("SELECT quality, count(*) FROM coverage GROUP BY quality").fetchall())
+    assert qualities == {"standard": 12, "near-real-time": 9}
+    assert db.execute("SELECT count(*) FROM detection WHERE lat > 25").fetchone()[0] == 0
+    requests = len(seen)
+    importer.import_with_key(db, "India", lambda *_: None)
+    assert len(seen) - requests <= 3  # only the unfinished last week is read again
+
+
 def test_the_key_never_appears_in_an_error(nasa, monkeypatch):
     for call in (lambda: firms.availability("secret-key"),
                  lambda: firms.fetch_area("secret-key", "MODIS_NRT", (1, 2, 3, 4), date(2026, 1, 1), 1)):
@@ -113,3 +155,8 @@ def test_the_key_can_be_checked_without_showing_it(nasa, monkeypatch):
     monkeypatch.setattr(firms, "SITE", "http://127.0.0.1:9")  # nothing answers there
     unknown = check_key()
     assert unknown["works"] is None and "secret" not in str(result) + str(unknown)
+
+
+def test_the_key_is_needed_only_where_it_is_used(nasa, db):
+    with pytest.raises(firms.FirmsError, match=".env"):
+        importer.import_with_key(db, "India", lambda *_: None)
