@@ -1,4 +1,4 @@
-"""Import a country: its history, then the merged record."""
+"""Import a country: its history, then the recent months, then the merged record."""
 from __future__ import annotations
 
 import gzip
@@ -6,18 +6,19 @@ import hashlib
 import io
 import sqlite3
 from collections.abc import Callable
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
-from fireatlas.areas import find_country
+from fireatlas.areas import Area, find_country, in_polygons
 from fireatlas.config import get_settings
-from fireatlas.database import to_day
+from fireatlas.database import from_day, to_day
 from fireatlas.harmonization.model import build
 from fireatlas.ingest import firms
 from fireatlas.ingest.firms_csv import read_csv
 from fireatlas.ingest.store import ensure_region, store_detections
 
 Progress = Callable[[str, float], None]
+RECENT_DAYS = 550
 NAMES = {"MODIS": "MODIS", "SNPP": "VIIRS on Suomi NPP", "NOAA20": "VIIRS on NOAA-20"}
 
 
@@ -77,9 +78,61 @@ def import_history(db: sqlite3.Connection, country: str, first_year: int, last_y
     return total
 
 
+def import_with_key(db: sqlite3.Connection, country: str, progress: Progress,
+                    recent: bool = True, suomi: bool = False) -> int:
+    """What the yearly files lack, from the Area API: the latest months, and VIIRS on Suomi NPP from 2012."""
+    key = get_settings().firms_api_key
+    if not key:
+        raise firms.FirmsError("This part needs the free NASA key. Put it in the .env file as FIRMS_API_KEY.")
+    place = find_country(country)
+    region = ensure_region(db, place["code"], place["name"], place["bbox"])
+    db.commit()
+    available = firms.availability(key)
+    yesterday = date.today() - timedelta(days=1)
+    jobs = []
+    for source, products in firms.API_SOURCES.items():
+        if not (suomi if source == "SNPP" else recent):
+            continue
+        known = {row[0]: row[1] for row in db.execute(
+            "SELECT day, quality FROM coverage WHERE region_id = ? AND source = ?", (region, source))}
+        start = firms.FIRST_DAY[source] if source == "SNPP" else max(
+            yesterday - timedelta(days=RECENT_DAYS), firms.FIRST_DAY[source])
+        for product in products:
+            if product not in available:
+                continue
+            quality = "standard" if product.endswith("_SP") else "near-real-time"
+            low, high = available[product]
+            day, high = max(start, low), min(high, yesterday)
+            while day <= high:
+                stored = known.get(to_day(day))
+                # The last week of near-real-time data is still being completed, so read it again.
+                settled = quality == "standard" or day <= yesterday - timedelta(days=7)
+                if stored == "standard" or (stored == quality and settled):
+                    day += timedelta(days=1)
+                    continue
+                days = min(5, (high - day).days + 1)
+                jobs.append((source, product, quality, day, days))
+                if quality == "standard":
+                    known.update({to_day(day + timedelta(days=i)): "standard" for i in range(days)})
+                day += timedelta(days=days)
+    total = 0
+    for index, (source, product, quality, first, days) in enumerate(jobs):
+        last = first + timedelta(days=days - 1)
+        progress(f"{NAMES[source]}, {first} to {last}: downloading {place['name']}", index / len(jobs))
+        body = firms.fetch_area(key, product, place["bbox"], first, days)
+        digest = _keep_download(body, f"{product}_{first}_{last}_{place['code']}.csv")
+        counter: dict = {}
+        # The API returns a rectangle; keep only the points that are in the country.
+        rows = [row for row in read_csv(io.StringIO(body.decode("utf-8-sig")), counter)
+                if in_polygons(row.lon, row.lat, place["polygons"])]
+        total += store_detections(db, region, source, quality, to_day(first), to_day(last), rows,
+                                  product, digest, counter["read"])
+    return total
+
+
 def rebuild(db: sqlite3.Connection, progress: Progress) -> dict:
     progress("Putting both sensors on one scale", 0.97)
     return build(db)
 
 
-__all__ = ["import_file", "import_history", "rebuild"]
+__all__ = ["Area", "from_day", "import_file", "import_history", "import_with_key", "rebuild"]
