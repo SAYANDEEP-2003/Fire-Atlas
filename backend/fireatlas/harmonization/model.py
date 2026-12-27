@@ -16,9 +16,14 @@ have reported.
 """
 from __future__ import annotations
 
+import sqlite3
 from collections import defaultdict
 
+from fireatlas.database import zone_sql
+
 SHRINK = 50.0         # detections that the wider average counts for
+MIN_OVERLAP_DAYS = 330
+NO_LIMIT = 10 ** 9
 
 Key = tuple[int, int, str]          # zone, month, day or night
 Stats = dict[int, dict[Key, tuple[float, float]]]  # year -> key -> (target, source)
@@ -56,3 +61,40 @@ class Factors:
         by_zone = self._blend(self.zones, (zone, daynight), base)
         by_month = self._blend(self.months, (month, daynight), base)
         return self._blend(self.cells, (zone, month, daynight), by_zone * by_month / base)
+
+
+def _collect(db: sqlite3.Connection, target: str, source: str, where: str, values: tuple) -> Stats:
+    stats: Stats = defaultdict(dict)
+    for row in db.execute(f"""
+            SELECT c.year, {zone_sql('d.cell')} AS zone, c.month, d.daynight,
+                   sum(d.n * (d.satellite IN {target})) AS target,
+                   sum(d.n * (d.satellite IN {source})) AS source
+            FROM daily d JOIN calendar c ON c.day = d.day
+            JOIN regime r ON r.region_id = d.region_id AND r.day = d.day
+            WHERE {where} GROUP BY 1, 2, 3, 4""", values):
+        stats[row["year"]][(row["zone"], row["month"], row["daynight"])] = (row["target"], row["source"])
+    return dict(stats)
+
+
+def _regimes(db: sqlite3.Connection) -> None:
+    """Note which sources saw each region and day."""
+    db.execute("DELETE FROM regime")
+    db.execute("""INSERT INTO regime
+                  SELECT region_id, day, max(source = 'MODIS'), max(source = 'SNPP'), max(source = 'NOAA20')
+                  FROM coverage GROUP BY region_id, day""")
+
+
+def _calibrate(db: sqlite3.Connection, source: str, satellite: str, stable: int) -> tuple[Factors, Stats, dict]:
+    """Compare one VIIRS satellite with MODIS on the days that both saw."""
+    shared = f"SELECT count(DISTINCT day) FROM regime WHERE modis AND {source}"
+    stable_days = db.execute(shared + " AND day <= ?", (stable,)).fetchone()[0]
+    all_days = db.execute(shared).fetchone()[0]
+    drift = stable_days < MIN_OVERLAP_DAYS <= all_days
+    stats = _collect(db, "('T', 'A')", f"('{satellite}')", f"r.modis AND r.{source} AND d.day <= ?",
+                     (NO_LIMIT if drift else stable,))
+    factors = Factors(stats)
+    days = all_days if drift else stable_days
+    return factors, stats, {
+        "calibrated": bool(factors.single) and days >= MIN_OVERLAP_DAYS, "overlap_days": days,
+        "calibration_years": sorted(stats), "drift_years_used": drift, "single_ratio": factors.single,
+        "viirs_per_modis": 1 / factors.single if factors.single else None}
