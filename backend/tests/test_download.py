@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from fireatlas.ingest import firms
+from fireatlas.ingest import firms, importer
 from fireatlas.key import check_key
 
 HEAD = "latitude,longitude,brightness,scan,track,acq_date,acq_time,satellite,instrument,confidence,version,bright_t31,frp,daynight"
@@ -84,6 +84,24 @@ def test_works_when_the_server_has_no_ranges(nasa):
     files["ranges"] = False
     files["/data/country/zips/modis_2019_all_countries.zip"] = zipped(2019, India=csv_text(line(20, 78, "2019-03-01")))
     assert b"20,78" in firms.fetch_country_year("MODIS", 2019, "India")
+
+
+def test_history_is_imported_once(nasa, db):
+    files, seen = nasa
+    for year in (2003, 2004):
+        files[f"/data/country/zips/modis_{year}_all_countries.zip"] = zipped(
+            year, India=csv_text(line(20, 78, f"{year}-03-01"), line(21, 78, f"{year}-12-31")))
+    say = lambda *_: None  # noqa: E731
+    assert importer.import_history(db, "India", 2003, 2004, say) == 4
+    before = len(seen)
+    assert importer.import_history(db, "India", 2003, 2004, say) == 0
+    assert len(seen) == before  # nothing is downloaded again
+    assert db.execute("SELECT count(*) FROM coverage").fetchone()[0] == 365 + 366
+
+
+def test_a_missing_file_is_reported_plainly(nasa, db):
+    with pytest.raises(firms.FirmsError, match="HTTP 404"):
+        importer.import_history(db, "India", 2005, 2005, lambda *_: None)
 
 
 def test_the_key_never_appears_in_an_error(nasa, monkeypatch):
