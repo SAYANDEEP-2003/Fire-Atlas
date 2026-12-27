@@ -13,14 +13,30 @@ have reported.
    because the ratio changes with the size and the timing of fires. Where a zone
    and month has few detections, its factor is pulled towards the zone's and the
    month's own average (see ``Factors``).
+2. Merging. A day seen by several sources has several measurements of the same
+   thing. Treating detections as Poisson counts, the best single estimate is all
+   detections together divided by how many they would be per MODIS detection:
+   sum(n) / sum(1 / k), where k is 1 for MODIS. With one source this is simply
+   n * k, so a new satellite adds certainty and not fires.
+3. The first years. Aqua's record starts on 4 July 2002. Before that there is only
+   Terra, so those days are scaled up with the same method, using how Terra
+   compared with Terra + Aqua in 2003 to 2007.
+4. The last years. Terra and Aqua stopped holding their orbits and their overpass
+   times now drift, so MODIS counts after 2022 are not used on days that VIIRS saw.
 """
 from __future__ import annotations
 
+import json
 import sqlite3
 from collections import defaultdict
+from datetime import date, datetime, timezone
 
-from fireatlas.database import zone_sql
+from fireatlas.database import to_day, zone_sql
 
+STABLE_UNTIL = date(2022, 12, 31)
+AQUA_START = date(2002, 7, 4)
+TERRA_YEARS = (2003, 2007)
+VIIRS_SATELLITES = {"snpp": "NPP", "noaa20": "N20"}
 SHRINK = 50.0         # detections that the wider average counts for
 MIN_OVERLAP_DAYS = 330
 NO_LIMIT = 10 ** 9
@@ -84,6 +100,34 @@ def _regimes(db: sqlite3.Connection) -> None:
                   FROM coverage GROUP BY region_id, day""")
 
 
+def weight_sql(limit: int) -> str:
+    """How many MODIS-equivalent detections one stored detection stands for.
+
+    Expects the aliases d (detections), r (regime) and s, n, t (the factors of
+    Suomi NPP, NOAA-20 and Terra alone). ``limit`` is the last day on which MODIS
+    is still used beside VIIRS. A source without a factor cannot be converted.
+    """
+    snpp, noaa20 = "(r.snpp AND s.k IS NOT NULL)", "(r.noaa20 AND n.k IS NOT NULL)"
+    modis = f"(r.modis AND (d.day <= {int(limit)} OR NOT ({snpp} OR {noaa20})))"
+    parts = f"({modis} + {snpp} * coalesce(1 / s.k, 0) + {noaa20} * coalesce(1 / n.k, 0))"
+    return f"""CASE
+        WHEN d.satellite = 'NPP' AND NOT {snpp} THEN 0
+        WHEN d.satellite = 'N20' AND NOT {noaa20} THEN 0
+        WHEN d.satellite IN ('T', 'A') AND NOT {modis} THEN 0
+        WHEN d.day < {to_day(AQUA_START)} AND d.satellite = 'T' THEN coalesce(t.k, 1)
+        ELSE 1.0 / {parts} END"""
+
+
+def weight_joins(cell: str) -> str:
+    """The joins that ``weight_sql`` needs."""
+    factor = "LEFT JOIN factor {0} ON {0}.kind = '{1}' AND {0}.zone = " + zone_sql(cell) + (
+        " AND {0}.month = c.month AND {0}.daynight = d.daynight")
+    return f"""
+        JOIN calendar c ON c.day = d.day
+        JOIN regime r ON r.region_id = d.region_id AND r.day = d.day
+        {factor.format('s', 'snpp')} {factor.format('n', 'noaa20')} {factor.format('t', 'terra')}"""
+
+
 def _calibrate(db: sqlite3.Connection, source: str, satellite: str, stable: int) -> tuple[Factors, Stats, dict]:
     """Compare one VIIRS satellite with MODIS on the days that both saw."""
     shared = f"SELECT count(DISTINCT day) FROM regime WHERE modis AND {source}"
@@ -98,3 +142,74 @@ def _calibrate(db: sqlite3.Connection, source: str, satellite: str, stable: int)
         "calibrated": bool(factors.single) and days >= MIN_OVERLAP_DAYS, "overlap_days": days,
         "calibration_years": sorted(stats), "drift_years_used": drift, "single_ratio": factors.single,
         "viirs_per_modis": 1 / factors.single if factors.single else None}
+
+
+def build(db: sqlite3.Connection) -> dict:
+    """Work out the factors and rebuild the merged record."""
+    stable = to_day(STABLE_UNTIL)
+    _regimes(db)
+    models, sources = {}, {}
+    for source, satellite in VIIRS_SATELLITES.items():
+        factors, _, facts = _calibrate(db, source, satellite, stable)
+        models[source] = factors
+        sources[source] = facts
+    calibrated = any(facts["calibrated"] for facts in sources.values())
+    drift_used = calibrated and all(f["drift_years_used"] for f in sources.values() if f["calibrated"])
+    limit = NO_LIMIT if drift_used else stable
+
+    terra_stats = _collect(db, "('T', 'A')", "('T')", "r.modis AND c.year BETWEEN ? AND ?", TERRA_YEARS)
+    terra = Factors(terra_stats)
+    terra_scaled = bool(terra.single) and len(terra_stats) >= 2
+
+    details = {
+        "calibrated": calibrated,
+        "scale": "MODIS-equivalent detections (Terra + Aqua)",
+        "sources": sources,
+        "modis_used_until": None if drift_used else STABLE_UNTIL.isoformat(),
+        "drift_years_used": drift_used,
+        "terra_only_scaled": terra_scaled,
+        "terra_only_until": AQUA_START.isoformat(),
+        "terra_single_ratio": terra.single,
+        "zone_size_degrees": 2,
+        "shrink": SHRINK,
+    }
+    zones = [row[0] for row in db.execute(f"SELECT DISTINCT {zone_sql()} FROM daily")]
+    with db:
+        db.execute("DELETE FROM factor")
+        for kind, model, usable in (*((name, models[name], sources[name]["calibrated"]) for name in models),
+                                    ("terra", terra, terra_scaled)):
+            if usable:
+                db.executemany("INSERT INTO factor VALUES (?, ?, ?, ?, ?)",
+                               ((kind, zone, month, daynight, model(zone, month, daynight))
+                                for zone in zones for month in range(1, 13) for daynight in "DN"))
+        for table in ("merged", "merged_total", "merged_month"):
+            db.execute(f"DELETE FROM {table}")
+        db.execute(f"""
+            INSERT INTO merged
+            SELECT d.region_id, d.cell, d.day,
+                   sum(d.n * (d.satellite IN ('T', 'A'))), sum(d.n * (d.satellite NOT IN ('T', 'A'))),
+                   sum(d.n * ({weight_sql(limit)})), sum(d.frp_sum), sum(d.frp_n)
+            FROM daily d {weight_joins('d.cell')}
+            GROUP BY d.region_id, d.cell, d.day""")
+        db.execute("""INSERT INTO merged_total
+                      SELECT region_id, day, sum(modis), sum(viirs), sum(harmonized), sum(frp_sum), sum(frp_n)
+                      FROM merged GROUP BY region_id, day""")
+        db.execute("""INSERT INTO merged_month
+                      SELECT m.region_id, m.cell, c.year, c.month, sum(m.modis), sum(m.viirs), sum(m.harmonized)
+                      FROM merged m JOIN calendar c ON c.day = m.day GROUP BY 1, 2, 3, 4""")
+        db.execute("INSERT OR REPLACE INTO model VALUES (1, ?, ?)",
+                   (datetime.now(timezone.utc).isoformat(timespec="seconds"), json.dumps(details)))
+    db.execute("ANALYZE")
+    db.commit()
+    return details
+
+
+def modis_limit(model: dict | None) -> int:
+    """The last day on which MODIS is still used beside VIIRS."""
+    until = (model or {}).get("modis_used_until")
+    return to_day(date.fromisoformat(until)) if until else NO_LIMIT
+
+
+def read_model(db: sqlite3.Connection) -> dict | None:
+    row = db.execute("SELECT built_at, details FROM model").fetchone()
+    return {"built_at": row["built_at"], **json.loads(row["details"])} if row else None
