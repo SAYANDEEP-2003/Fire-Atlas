@@ -1,0 +1,79 @@
+# How Fire Atlas puts MODIS and VIIRS on one scale
+
+## The problem
+
+MODIS has 1 km pixels and VIIRS 375 m pixels. For the same burning, VIIRS reports several times as many detections. The number is not fixed: it depends on how large the fires are, so it changes with the place, the season and the time of day. Adding the two sensors, or switching from one to the other, creates a jump that looks like more fire.
+
+## The unit
+
+All results are in **MODIS-equivalent detections**: the number that Terra and Aqua together would have reported. MODIS is the reference because its record is the longest.
+
+## Step 1: a factor for each VIIRS satellite
+
+Suomi NPP and NOAA-20 are treated separately. On days that both MODIS and the satellite saw, up to the end of 2022,
+
+```
+k = MODIS detections / VIIRS detections
+```
+
+is worked out per 2° × 2° zone, calendar month, and day or night pass. The sums are divided, not the daily ratios averaged, so that a day with three detections does not weigh as much as a day with three thousand.
+
+A zone and month with few detections would give a ratio made of chance. Each ratio is therefore blended with an expected one, as if 50 extra VIIRS detections had been seen at the expected ratio:
+
+```
+k = (MODIS + 50 × expected) / (VIIRS + 50)
+expected = (zone average × month average) / overall average
+```
+
+The averages are blended in the same way with the level above them.
+
+## Step 2: one estimate per day
+
+A day seen by several sources has several measurements of the same thing. If detections are counted as Poisson events, the most likely number is
+
+```
+harmonised = sum(n) / sum(1 / k)        with k = 1 for MODIS
+```
+
+With VIIRS alone this is `n × k`. With MODIS alone it is the MODIS count. A second satellite makes the estimate steadier and does not raise it.
+
+## Step 3: both ends of the record
+
+- **Before 4 July 2002** only Terra was in the record. Those days are scaled up with factors made the same way, from how Terra compared with Terra and Aqua together in 2003 to 2007.
+- **After 2022** Terra and Aqua no longer hold their orbits, so they pass at changing times of day. On days that VIIRS saw, MODIS is no longer used. If the store has no shared days before 2023, later ones are used and the app says so.
+
+VIIRS on NOAA-21 (from 2023) is not used. It overlaps with stable MODIS years on no day.
+
+## The test
+
+Each year is left out in turn. The factors are made from the other years and turn the left-out year's VIIRS detections into MODIS-equivalent ones, without looking at that year's MODIS. The result is compared with what MODIS reported. Two simpler methods get the same test: one ratio for every place and month, and no conversion.
+
+The app reports, per month and per zone and month:
+
+| Measure | Meaning |
+|---|---|
+| Typical error | The sum of all misses divided by the total. Lower is better. |
+| Bias | Whether the estimates are too high or too low overall. 0% is best. |
+| KGE | Kling-Gupta efficiency (2012 form), which joins correlation, bias and spread. 1 is best. |
+
+Read them on the **One scale** page or with `python -m fireatlas.cli check`. They belong to the country and years that you imported.
+
+## What "usual" means
+
+A month is compared with the same month in earlier years, by the median and the middle half (25th to 75th percentile). Only complete months count. When the month is still running, its first days are compared with the same first days of earlier years. With fewer than five earlier years the app says that it needs more history.
+
+## Limits
+
+- A detection is a satellite observation, not a separate fire, and it does not measure the burned area.
+- Clouds and thick smoke hide fires from both sensors. Days without a satellite pass are not corrected.
+- Fires too small for MODIS and seen only by VIIRS are part of the ratio, not a separate class. Where small fires became more or less common over the years, the scale carries that change into the MODIS-equivalent count.
+- Steady heat sources such as gas flares and steel works are in the data and are not removed. VIIRS detections with low confidence and MODIS detections under 30% confidence are left out.
+- Fire radiative power is shown as reported and is not harmonised.
+- Near-real-time detections are less exact than standard ones until NASA replaces them.
+
+## Sources
+
+- Giglio, L., Schroeder, W., Justice, C. O. (2016). The collection 6 MODIS active fire detection algorithm and fire products. *Remote Sensing of Environment*, 178, 31–41.
+- Schroeder, W., Oliva, P., Giglio, L., Csiszar, I. A. (2014). The New VIIRS 375 m active fire detection data product: Algorithm description and initial assessment. *Remote Sensing of Environment*, 143, 85–96.
+- Chaturbedi, S., Singh, S., Ghimire, B. D. Calember MEH: a MODIS-equivalent global active-fire record from VIIRS, 2000–2026. *Earth System Science Data Discussions*, preprint, under review, [doi:10.5194/essd-2026-1011](https://doi.org/10.5194/essd-2026-1011), CC BY 4.0. Fire Atlas took two ideas from it: scaling the Terra-only years, and not relying on MODIS after 2022. No code or data was taken.
+- Kling, H., Fuchs, M., Paulin, M. (2012). Runoff conditions in the upper Danube basin under an ensemble of climate change scenarios. *Journal of Hydrology*, 424–425, 264–277.
