@@ -1,0 +1,140 @@
+"""What the map draws: grid cells, differences from a usual month, and single detections."""
+from __future__ import annotations
+
+import sqlite3
+from collections import defaultdict
+from collections.abc import Iterator
+from datetime import date
+
+from fireatlas.analysis.series import regions_for
+from fireatlas.areas import Area, load_cells
+from fireatlas.database import cell_bounds, from_day, to_day
+from fireatlas.harmonization.model import modis_limit, read_model, weight_joins, weight_sql
+
+SATELLITE_NAMES = {"T": "Terra", "A": "Aqua", "NPP": "Suomi NPP", "N20": "NOAA-20"}
+CELL_SQL = ("(min(719, CAST((d.lat + 90) * 4 AS INTEGER)) * 1440"
+            " + min(1439, CAST((d.lon + 180) * 4 AS INTEGER)))")
+
+
+def _month_range(start: date, end: date) -> bool:
+    return start.day == 1 and from_day(to_day(end) + 1).day == 1
+
+
+def grid(db: sqlite3.Connection, area: Area, start: date, end: date) -> list[dict]:
+    """All detections of the period added up per 0.25 degree cell."""
+    regions = regions_for(db, area)
+    if not regions:
+        return []
+    marks = ",".join("?" * len(regions))
+    if area.is_whole:
+        join = ""
+    else:
+        load_cells(db, area)
+        join = "area_cell a CROSS JOIN"
+    on = "" if area.is_whole else "ON m.cell = a.cell"
+    if _month_range(start, end):
+        table = "merged_month"
+        when, values = "m.year * 12 + m.month BETWEEN ? AND ?", (start.year * 12 + start.month, end.year * 12 + end.month)
+    else:
+        table = "merged"
+        when, values = "m.day BETWEEN ? AND ?", (to_day(start), to_day(end))
+    rows = db.execute(f"""SELECT m.cell, sum(m.modis), sum(m.viirs), sum(m.harmonized) FROM {join} {table} m {on}
+                          WHERE m.region_id IN ({marks}) AND {when} GROUP BY m.cell""", (*regions, *values))
+    result = []
+    for cell, modis, viirs, merged in rows:
+        west, south, _, _ = cell_bounds(cell)
+        result.append({"west": west, "south": south, "modis": modis, "viirs": viirs, "harmonized": round(merged, 2)})
+    return result
+
+
+def difference_grid(db: sqlite3.Connection, area: Area, year: int, month: int) -> dict:
+    """Each cell's month minus the median of the same month in earlier complete years."""
+    regions = regions_for(db, area)
+    if not regions:
+        return {"years": [], "cells": []}
+    marks = ",".join("?" * len(regions))
+    complete = [row[0] for row in db.execute(
+        f"""SELECT c.year FROM regime r JOIN calendar c ON c.day = r.day
+            WHERE r.region_id IN ({marks}) AND c.month = ? GROUP BY c.year
+            HAVING count(*) = ? * (SELECT count(*) FROM calendar x WHERE x.year = c.year AND x.month = c.month)""",
+        (*regions, month, len(regions)))]
+    years = [y for y in complete if y < year]
+    if len(years) < 5 or year not in complete:
+        return {"years": years, "cells": []}
+    if not area.is_whole:
+        load_cells(db, area)
+    where = "" if area.is_whole else "AND m.cell IN (SELECT cell FROM area_cell)"
+    values: dict[int, dict[int, float]] = defaultdict(dict)
+    for cell, then, total in db.execute(
+            f"""SELECT m.cell, m.year, sum(m.harmonized) FROM merged_month m
+                WHERE m.region_id IN ({marks}) AND m.month = ? {where} GROUP BY 1, 2""", (*regions, month)):
+        values[cell][then] = total
+    cells = []
+    for cell, by_year in values.items():
+        history = sorted(by_year.get(y, 0.0) for y in years)
+        middle = len(history) // 2
+        median = history[middle] if len(history) % 2 else (history[middle - 1] + history[middle]) / 2
+        now = by_year.get(year, 0.0)
+        if now or median:
+            west, south, _, _ = cell_bounds(cell)
+            cells.append({"west": west, "south": south, "value": round(now, 2), "median": round(median, 2),
+                          "difference": round(now - median, 2)})
+    return {"years": years, "cells": cells}
+
+
+def _select(db: sqlite3.Connection, area: Area, start: date | None, end: date | None, sensor: str):
+    regions = regions_for(db, area)
+    if not regions:
+        return None
+    where = [f"d.region_id IN ({','.join(map(str, regions))})"]
+    values: list = []
+    if start:
+        where.append("d.day >= ?")
+        values.append(to_day(start))
+    if end:
+        where.append("d.day <= ?")
+        values.append(to_day(end))
+    if sensor == "MODIS":
+        where.append("d.satellite IN ('T', 'A')")
+    elif sensor == "VIIRS":
+        where.append("d.satellite IN ('NPP', 'N20')")
+    if area.extent:
+        west, south, east, north = area.extent
+        where.append("d.lon BETWEEN ? AND ? AND d.lat BETWEEN ? AND ?")
+        values += [west, east, south, north]
+    if area.polygon:
+        db.create_function("in_area", 2, lambda lon, lat: area.contains(lon, lat), deterministic=True)
+        where.append("in_area(d.lon, d.lat)")
+    return " AND ".join(where), values
+
+
+def count_detections(db: sqlite3.Connection, area: Area, start: date | None, end: date | None, sensor: str) -> int:
+    selection = _select(db, area, start, end, sensor)
+    if not selection:
+        return 0
+    return db.execute(f"SELECT count(*) FROM detection d WHERE {selection[0]}", selection[1]).fetchone()[0]
+
+
+def detections(db: sqlite3.Connection, area: Area, start: date | None, end: date | None, sensor: str = "ALL",
+               every: int = 1) -> Iterator[dict]:
+    """Single detections with their MODIS-equivalent weight. ``every`` = 5 takes an even fifth of them."""
+    selection = _select(db, area, start, end, sensor)
+    if not selection:
+        return
+    where, values = selection
+    if every > 1:
+        # Mixes position and time, so the sample is spread evenly instead of taking the newest.
+        where += " AND (CAST(abs(d.lat) * 1e5 AS INTEGER) * 31 + CAST(abs(d.lon) * 1e5 AS INTEGER) * 17 + d.minute) % ? = 0"
+        values = [*values, every]
+    limit = modis_limit(read_model(db))
+    for row in db.execute(f"""
+            SELECT d.day, d.minute, d.satellite, d.lat, d.lon, d.confidence, d.frp, d.daynight, d.quality,
+                   {weight_sql(limit)} AS weight
+            FROM detection d {weight_joins(CELL_SQL)} WHERE {where}""", values):
+        yield {
+            "acq_datetime": f"{from_day(row['day'])}T{row['minute'] // 60:02d}:{row['minute'] % 60:02d}:00Z",
+            "latitude": row["lat"], "longitude": row["lon"],
+            "sensor": "MODIS" if row["satellite"] in ("T", "A") else "VIIRS",
+            "satellite": SATELLITE_NAMES[row["satellite"]], "confidence": row["confidence"], "frp_mw": row["frp"],
+            "daynight": row["daynight"], "quality": row["quality"], "modis_equivalent": round(row["weight"], 4),
+        }
