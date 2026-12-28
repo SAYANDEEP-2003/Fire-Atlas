@@ -1,0 +1,98 @@
+"""Counts over time, the usual month, the common scale and the written summary."""
+from __future__ import annotations
+
+from datetime import date, timedelta
+
+from fastapi import APIRouter
+from pydantic import BaseModel, Field
+
+from fireatlas.analysis import maps
+from fireatlas.analysis.climatology import compare_month
+from fireatlas.analysis.series import time_series
+from fireatlas.analysis.summary import explain, imagery
+from fireatlas.areas import AreaError
+from fireatlas.harmonization.model import read_model
+from fireatlas.routes.common import (
+    AreaQuery,
+    Db,
+    Measure,
+    Month,
+    Period,
+    Range,
+    Year,
+    is_synthetic,
+    stored_range,
+    written_summary,
+)
+
+router = APIRouter()
+
+
+@router.get("/series", tags=["Analysis"])
+def series(db: Db, area: AreaQuery, dates: Range, period: Period = "month") -> dict:
+    """MODIS, VIIRS and harmonised counts per day, month or year."""
+    return {**time_series(db, area, *dates, period), "synthetic": is_synthetic(db)}
+
+
+@router.get("/compare", tags=["Analysis"])
+def compare(db: Db, area: AreaQuery, year: Year = None,
+            month: Month = None, measure: Measure = "harmonized",
+            first_year: Year = None,
+            last_year: Year = None) -> dict:
+    """A month against the median of the same month in earlier years."""
+    if (year is None) != (month is None):
+        raise AreaError("Give both a year and a month, or neither.")
+    return {**compare_month(db, area, year, month, measure, first_year, last_year), "synthetic": is_synthetic(db)}
+
+
+@router.get("/harmonization", tags=["Analysis"])
+def harmonization(db: Db) -> dict:
+    """The factors' settings and how well they did on years that were left out."""
+    return {"model": read_model(db), "synthetic": is_synthetic(db)}
+
+
+@router.get("/sensors", tags=["Analysis"])
+def sensors(db: Db, area: AreaQuery, dates: Range) -> dict:
+    """The two sensors side by side, before harmonisation."""
+    result = {}
+    for sensor in ("MODIS", "VIIRS"):
+        selection = maps._select(db, area, *dates, sensor)
+        if not selection:
+            result[sensor.lower()] = None
+            continue
+        where, values = selection
+        row = db.execute(f"""SELECT count(*) AS n, avg(d.frp) AS mean_frp, max(d.frp) AS max_frp,
+                             sum(d.daynight = 'N') AS night FROM detection d WHERE {where}""", values).fetchone()
+        satellites = {maps.SATELLITE_NAMES[r[0]]: r[1] for r in db.execute(
+            f"SELECT d.satellite, count(*) FROM detection d WHERE {where} GROUP BY 1", values)}
+        result[sensor.lower()] = {
+            "detections": row["n"], "mean_frp_mw": row["mean_frp"], "max_frp_mw": row["max_frp"],
+            "night_share": row["night"] / row["n"] if row["n"] else None, "satellites": satellites}
+    return result
+
+
+@router.get("/summary", tags=["Analysis"])
+def summary(db: Db, area: AreaQuery, dates: Range) -> dict:
+    """The selection in a few sentences, with links to NASA imagery of the last day."""
+    lines = written_summary(db, area, dates)
+    extent = area.extent
+    if extent is None:
+        boxes = [tuple(r) for r in db.execute("SELECT west, south, east, north FROM region WHERE ? IS NULL OR code = ?",
+                                              (area.region, area.region))]
+        extent = (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes),
+                  max(b[3] for b in boxes)) if boxes else (-180, -90, 180, 90)
+    stored = stored_range(db, area)
+    day = dates[1] or (stored[1] if stored else date.today() - timedelta(days=1))
+    return {"lines": lines, "imagery": imagery(day, extent), "synthetic": is_synthetic(db)}
+
+
+class Question(BaseModel):
+    question: str = Field(min_length=3, max_length=500)
+
+
+@router.post("/explain", tags=["Analysis"])
+def explain_selection(request: Question, db: Db, area: AreaQuery, dates: Range) -> dict:
+    """Optional: a language model answers from the summary. Needs LLM_API_KEY and LLM_MODEL."""
+    lines = written_summary(db, area, dates)
+    answer, source = explain(lines, request.question.strip())
+    return {"answer": answer, "source": source, "lines": lines}

@@ -1,3 +1,4 @@
+import sqlite3
 
 import pytest
 from fastapi.testclient import TestClient
@@ -31,6 +32,21 @@ def get(client, path):
 def test_records_begin_when_each_satellite_did(client):
     records = {r["satellite"]: r["first"] for r in get(client, "/status").json()["records"]}
     assert records == {"Terra": "2000-11-01", "Aqua": "2002-07-04", "Suomi NPP": "2012-01-20", "NOAA-20": "2018-04-01"}
+
+
+@pytest.mark.parametrize("path", ["/series?west=5", "/series?start=2026-02-01&end=2026-01-01", "/series?region=NOPE",
+                                  "/compare?year=2020", "/series?polygon=1,2", "/series?period=week"])
+def test_wrong_requests_are_explained(client, path):
+    response = client.get("/api/v1" + path)
+    assert response.status_code == 422 and response.json()["detail"]
+
+
+def test_a_broken_store_gives_a_clear_answer_and_no_crash(empty, monkeypatch):
+    def broken(*_args, **_values):
+        raise sqlite3.OperationalError("disk I/O error")
+    monkeypatch.setattr("fireatlas.routes.analysis.time_series", broken)
+    response = empty.get("/api/v1/series")
+    assert response.status_code == 503 and "disk" not in response.json()["detail"]
 
 
 def test_other_sites_cannot_use_the_app(empty):
