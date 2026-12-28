@@ -7,7 +7,7 @@ Fire Atlas takes the fire hot spots of two kinds of NASA sensor and turns them i
 - **Challenge:** [NASA Space Apps 2026](https://www.spaceappschallenge.org/), "Harmonization of MODIS and VIIRS Hot Spots"
 - **Data:** [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/)
 - **Needs:** Python 3.10 or newer. No Docker and no database server.
-- **Status:** The data part and the common scale work. The counts, the web API and the pages come next, so there is nothing to look at yet.
+- **Status:** The data part, the common scale, the counts and the first part of the web API work. The terminal commands and the pages come next.
 
 > A hot spot is one satellite observation, not one fire. A big fire gives many hot spots, and clouds hide some.
 
@@ -20,14 +20,16 @@ Fire Atlas takes the fire hot spots of two kinds of NASA sensor and turns them i
 3. [The data](#the-data)
 4. [The common scale](#the-common-scale)
 5. [How the scale is tested](#how-the-scale-is-tested)
-6. [Tech stack](#tech-stack)
-7. [Folder structure](#folder-structure)
-8. [Run it locally](#run-it-locally)
-9. [Limitations](#limitations)
-10. [What comes next](#what-comes-next)
-11. [Changes by date](#changes-by-date)
-12. [Credits](#credits)
-13. [License](#license)
+6. [What "usual" means](#what-usual-means)
+7. [Tech stack](#tech-stack)
+8. [Folder structure](#folder-structure)
+9. [Run it locally](#run-it-locally)
+10. [API](#api)
+11. [Limitations](#limitations)
+12. [What comes next](#what-comes-next)
+13. [Changes by date](#changes-by-date)
+14. [Credits](#credits)
+15. [License](#license)
 
 ---
 
@@ -49,6 +51,8 @@ flowchart LR
     D --> E["Compare MODIS and VIIRS<br/>per 2° zone, month, day or night"]
     E --> F["One record in<br/>MODIS-equivalent detections"]
     E --> G["Test on years left out"]
+    F --> H["Counts, usual month,<br/>map cells, summary"]
+    H --> I["Web API"]
 ```
 
 1. **Download.** The history of a country comes from NASA's yearly country files. Fire Atlas reads the index of each large zip first and then only the part with your country.
@@ -57,6 +61,7 @@ flowchart LR
 4. **Compare.** Where both sensors flew, their ratio is worked out for each place, month, and day or night pass.
 5. **Merge.** Every day becomes one number in the same unit, whichever satellites saw it.
 6. **Test.** Each year is left out in turn and worked out from VIIRS alone, then compared with what MODIS reported.
+7. **Analyse.** The merged record gives counts over time, the usual month, map cells and a written summary. The web API serves them.
 
 ## The data
 
@@ -119,16 +124,23 @@ Each year is left out in turn. The factors are made from the other years and tur
 
 The automatic tests run this on the made-up data, where the right answer is known. **No accuracy figure for real fires is given here yet**, because it has to be measured on imported NASA data.
 
+## What "usual" means
+
+A month is compared with the same month in earlier years, by the median and the middle half (25th to 75th percentile).
+
+- Only complete months count as history.
+- When the month is still running, its first days are compared with the same first days of earlier years.
+- With fewer than five earlier years, Fire Atlas says that it needs more history.
+
 ## Tech stack
 
 | Part | Tools |
 |---|---|
 | Language | Python 3.10 or newer |
 | Store | SQLite, through Python's own `sqlite3` |
+| Web API | FastAPI, uvicorn |
 | Country outlines | Natural Earth 1:10m, simplified |
 | Tests and checks | pytest, Ruff, GitHub Actions |
-
-The data part and the scale use nothing but Python itself.
 
 ## Folder structure
 
@@ -141,8 +153,13 @@ fire-atlas/
 │   │   ├── database.py           the SQLite store and its tables
 │   │   ├── areas.py              study areas: country, rectangle or drawn shape
 │   │   ├── demo.py               the made-up data set with a known answer
+│   │   ├── jobs.py               imports in the background, with progress and a stop button
+│   │   ├── reports.py            CSV files and the PDF
+│   │   ├── main.py               the web app
 │   │   ├── ingest/               read FIRMS files, download them, store each day once
 │   │   ├── harmonization/        the common scale (model.py) and its test (validation.py)
+│   │   ├── analysis/             counts over time, the usual month, map cells, the summary
+│   │   ├── routes/               the web API
 │   │   └── reference/            country outlines
 │   ├── tests/                    automatic tests, no internet needed
 │   ├── pyproject.toml            project, test and lint settings
@@ -212,6 +229,22 @@ with session() as db:
     importer.rebuild(db, say)
 ```
 
+### Start the web API
+
+In the project folder:
+
+```powershell
+python -m venv .venv
+.venv\Scripts\python -m pip install -r backend\requirements.txt
+cd backend
+```
+
+```powershell
+..\.venv\Scripts\python -m uvicorn fireatlas.main:app
+```
+
+Then open <http://localhost:8000/docs>.
+
 ### Run the tests
 
 ```powershell
@@ -220,6 +253,20 @@ python -m pip install -r requirements.txt pytest ruff httpx
 python -m pytest
 python -m ruff check .
 ```
+
+## API
+
+The API answers on your own computer only. All addresses start with `/api/v1`.
+
+| Address | What it gives |
+|---|---|
+| `/status`, `/countries`, `/key` | what is stored, the countries, and whether NASA accepts your key |
+| `/import`, `/import/stop`, `/demo` | start or stop an import, or fill an empty store with made-up data |
+| `/series` | counts per day, month or year |
+| `/compare` | a month against its history |
+| `/harmonization` | the scale's settings and its test |
+| `/sensors` | both sensors side by side, as reported |
+| `/summary`, `/explain` | the selection in sentences, and optional answers from a language model |
 
 ## Limitations
 
@@ -233,14 +280,22 @@ python -m ruff check .
 
 ## What comes next
 
-- Counts per day, month and year, and any month against its usual level
-- A web API and downloads
+- The map and the downloads in the web API, and commands for the terminal
 - The pages: overview, fire map, calendar, comparison and the scale itself
 - Later: the app online, with a daily automatic update from NASA on the server
 
 ## Changes by date
 
 The newest day comes first.
+
+### December 28, 2026
+
+- **Added:** counts per day, month and year on the common scale
+- **Added:** the usual month: any month against its median over the earlier years
+- **Added:** counts per map cell, unusual places, and single hot spots with their weight
+- **Added:** a selection described in plain sentences, and optional answers from a language model
+- **Added:** CSV files and a one-page PDF
+- **Added:** imports in the background, and the first part of the web API
 
 ### December 27, 2026
 
@@ -273,6 +328,7 @@ The newest day comes first.
 
 - **Fire data:** [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/), part of NASA's Earth Science Data and Information System. NASA does not endorse this project.
 - **Country outlines:** [Natural Earth](https://www.naturalearthdata.com/), public domain, India's point of view.
+- **Satellite pictures:** [NASA GIBS](https://nasa-gibs.github.io/gibs-api-docs/) and Worldview.
 - **Ideas from research:** the sources are listed in [the method](docs/method.md).
 
 Made by **Sayandeep Biswas**.
