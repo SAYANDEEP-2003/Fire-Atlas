@@ -86,12 +86,16 @@ NASA's files say what a satellite detected, not whether it was working. A satell
 
 Suomi NPP [ended on 2 November 2026](https://www.earthdata.nasa.gov/news/blog/transitioning-from-suomi-npp-viirs-omps-what-firms-users-need-know). That day is not whole, so the record uses it up to 1 November, and NOAA-20 leads from then on.
 
+## Places that burn all year
+
+Factories, gas flares and volcanoes are hot in every season. FIRMS labels them only in its standard files, and [the MODIS label changed in 2018](https://github.com/onerrbaris/burncal), as the BurnCal project found. Fire Atlas does not filter on that label, so the change makes no step here. It marks a map cell as burning all year when at least ten of the twelve months had a detection in most of the last five complete years. This is a hint. Nothing is removed from the counts.
+
 ## Limits
 
 - A detection is a satellite observation, not a separate fire, and it does not measure the burned area.
 - Clouds and thick smoke hide fires from both sensors. Days without a satellite pass are not corrected.
 - Fires too small for MODIS and seen only by VIIRS are part of the ratio, not a separate class. Where small fires became more or less common over the years, the scale carries that change into the MODIS-equivalent count.
-- Steady heat sources such as gas flares and steel works are in the data and are not removed. VIIRS detections with low confidence and MODIS detections under 30% confidence are left out.
+- Steady heat sources such as gas flares and steel works are marked on the map and are not removed. VIIRS detections with low confidence and MODIS detections under 30% confidence are left out.
 - Fire radiative power is shown as reported and is not harmonised.
 - The error of the scale grows as areas shrink. In single map cells most of it is chance.
 - Near-real-time detections are less exact than standard ones until NASA replaces them.
