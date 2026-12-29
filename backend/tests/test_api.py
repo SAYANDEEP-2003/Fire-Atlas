@@ -34,8 +34,15 @@ def test_records_begin_when_each_satellite_did(client):
     assert records == {"Terra": "2000-11-01", "Aqua": "2002-07-04", "Suomi NPP": "2012-01-20", "NOAA-20": "2018-04-01"}
 
 
+def test_one_area_gives_one_answer(client):
+    area = "west=73&south=28&east=78&north=33&start=2020-11-01&end=2020-11-30"
+    month = get(client, f"/series?{area}").json()["series"][0]
+    cells = get(client, f"/map/grid?{area}").json()["cells"]
+    assert sum(cell["viirs"] for cell in cells) == month["viirs"]
+
+
 @pytest.mark.parametrize("path", ["/series?west=5", "/series?start=2026-02-01&end=2026-01-01", "/series?region=NOPE",
-                                  "/compare?year=2020", "/series?polygon=1,2", "/series?period=week"])
+                                  "/compare?year=2020", "/series?polygon=1,2", "/series?period=week", "/map/grid?west=200"])
 def test_wrong_requests_are_explained(client, path):
     response = client.get("/api/v1" + path)
     assert response.status_code == 422 and response.json()["detail"]
