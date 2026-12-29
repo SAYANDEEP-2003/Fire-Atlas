@@ -34,7 +34,25 @@
    "type": "securestring",
    "defaultValue": "",
    "metadata": {
-    "description": "Your NASA FIRMS map key. It is hidden, and only the server's import service gets it."
+    "description": "Your NASA FIRMS map key. It is hidden, and only the server's import service gets it. Leave it empty to keep the key that the server has."
+   }
+  },
+  "mapTilerKey": {
+   "type": "securestring",
+   "defaultValue": "",
+   "metadata": {
+    "description": "Your MapTiler key for the satellite view. Every visitor's browser uses it, so allow it only for this website in MapTiler. Leave it empty to keep the key that the server has."
+   }
+  },
+  "translateNews": {
+   "type": "string",
+   "defaultValue": "no",
+   "allowedValues": [
+    "no",
+    "yes"
+   ],
+   "metadata": {
+    "description": "Yes makes a free Azure Translator (tier F0, 2 million characters a month, it stops there and costs nothing) and gives its key to the server, for news headlines in other languages. Azure allows one free Translator for each subscription."
    }
   },
   "loginLock": {
@@ -47,7 +65,8 @@
  },
  "variables": {
   "domain": "[toLower(concat(parameters('siteName'), '.', parameters('location'), '.cloudapp.azure.com'))]",
-  "boot": "set -eu\nexport DEBIAN_FRONTEND=noninteractive HOME=/root\nfor n in 1 2 3 4 5 6; do apt-get update -q && apt-get install -yq git ca-certificates && break; sleep $((n * 10)); done\nmkdir -p /opt/fireatlas\n[ -d /opt/fireatlas/app/.git ] || for n in 1 2 3 4 5 6; do\n  git clone -q --depth 1 --branch main https://github.com/SAYANDEEP-2003/Fire-Atlas.git /opt/fireatlas/app && break; sleep $((n * 10)); done\nstatus=0\nbash /opt/fireatlas/app/server/setup.sh || status=$?\n# This script holds the key, so it does not stay on the server.\nfind /var/lib/waagent/custom-script -name 'script*' -type f -exec shred -u {} + 2>/dev/null || true\nexit $status\n"
+  "boot": "set -eu\nexport DEBIAN_FRONTEND=noninteractive HOME=/root\nforget() { find /var/lib/waagent/custom-script -name 'script*' -type f -exec shred -u {} + 2>/dev/null || true; }\n# One key in a small file for one service. A new set-up does not touch it.\nkey() {\n  mkdir -p /etc/fireatlas \"/etc/systemd/system/$3.service.d\"\n  chmod 700 /etc/fireatlas\n  (umask 077; printf '%s=%s\\n' \"$1\" \"$(printf '%s' \"$2\" | base64 -d | tr -cd '0-9A-Za-z_-')\" > \"/etc/fireatlas/$4.env\")\n  printf '[Service]\\nEnvironment=FIREATLAS_DATA_DIR=/var/lib/%s\\nEnvironmentFile=-/etc/fireatlas/%s.env\\n' \"$3\" \"$4\" > \"/etc/systemd/system/$3.service.d/$4.conf\"\n}\n[ -z \"$MAPTILER_KEY_B64\" ] || key MAPTILER_KEY \"$MAPTILER_KEY_B64\" fireatlas-web maps\n[ -z \"$TRANSLATOR_KEY_B64\" ] || key TRANSLATOR_KEY \"$TRANSLATOR_KEY_B64\" fireatlas-outside translate\n# On a server that runs already and gets no new NASA key, only the website starts again. The import goes on undisturbed.\nif [ -n \"$MAPTILER_KEY_B64$TRANSLATOR_KEY_B64\" ] && [ -z \"$FIRMS_KEY_B64\" ] && [ -f /etc/fireatlas/import.env ]; then\n  systemctl daemon-reload\n  systemctl restart fireatlas-web fireatlas-outside\n  forget\n  [ -z \"$MAPTILER_KEY_B64\" ] || echo \"The map key is in place.\"\n  [ -z \"$TRANSLATOR_KEY_B64\" ] || echo \"The translator is in place.\"\n  echo \"The website has started again. The import was not touched.\"\n  exit 0\nfi\nfor n in 1 2 3 4 5 6; do apt-get update -q && apt-get install -yq git ca-certificates && break; sleep $((n * 10)); done\nmkdir -p /opt/fireatlas\n[ -d /opt/fireatlas/app/.git ] || for n in 1 2 3 4 5 6; do\n  git clone -q --depth 1 --branch main https://github.com/SAYANDEEP-2003/Fire-Atlas.git /opt/fireatlas/app && break; sleep $((n * 10)); done\nstatus=0\nbash /opt/fireatlas/app/server/setup.sh || status=$?\n# This script holds the keys, so it does not stay on the server.\nforget\nexit $status\n",
+  "translator": "[resourceId('Microsoft.CognitiveServices/accounts', 'fire-atlas-translator')]"
  },
  "resources": [
   {
@@ -211,12 +230,27 @@
    }
   },
   {
+   "condition": "[equals(parameters('translateNews'), 'yes')]",
+   "type": "Microsoft.CognitiveServices/accounts",
+   "apiVersion": "2023-05-01",
+   "name": "fire-atlas-translator",
+   "location": "global",
+   "kind": "TextTranslation",
+   "sku": {
+    "name": "F0"
+   },
+   "properties": {
+    "publicNetworkAccess": "Enabled"
+   }
+  },
+  {
    "type": "Microsoft.Compute/virtualMachines/extensions",
    "apiVersion": "2024-03-01",
    "name": "fire-atlas/setup",
    "location": "[parameters('location')]",
    "dependsOn": [
-    "[resourceId('Microsoft.Compute/virtualMachines', 'fire-atlas')]"
+    "[resourceId('Microsoft.Compute/virtualMachines', 'fire-atlas')]",
+    "[variables('translator')]"
    ],
    "properties": {
     "publisher": "Microsoft.Azure.Extensions",
@@ -225,7 +259,7 @@
     "autoUpgradeMinorVersion": true,
     "settings": {},
     "protectedSettings": {
-     "script": "[base64(concat('#!/bin/sh\nexport DOMAIN=', variables('domain'), ' FIRMS_KEY_B64=', base64(parameters('nasaKey')), '\n', variables('boot')))]"
+     "script": "[base64(concat('#!/bin/sh\nexport DOMAIN=', variables('domain'), ' FIRMS_KEY_B64=', if(empty(parameters('nasaKey')), '', base64(parameters('nasaKey'))), ' MAPTILER_KEY_B64=', if(empty(parameters('mapTilerKey')), '', base64(parameters('mapTilerKey'))), ' TRANSLATOR_KEY_B64=', if(equals(parameters('translateNews'), 'yes'), base64(listKeys(variables('translator'), '2023-05-01').key1), ''), '\n', variables('boot')))]"
     }
    }
   }
