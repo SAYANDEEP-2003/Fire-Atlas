@@ -8,7 +8,7 @@ import pytest
 from fireatlas import spots
 from fireatlas.analysis.series import time_series
 from fireatlas.areas import Area
-from fireatlas.database import to_day
+from fireatlas.database import from_day, to_day
 from fireatlas.harmonization import model
 from fireatlas.ingest import firms, world
 from fireatlas.ingest.firms_csv import read_columns, read_csv
@@ -109,6 +109,55 @@ def test_a_stop_costs_little_and_nothing_comes_twice(nasa, db):
     requests = len(nasa.asked)
     importer(db).run()
     assert {first >= TODAY - timedelta(days=8) for _, first, _ in nasa.asked[requests:]} == {True}     # only the last week again
+
+
+def test_new_days_arrive_while_the_old_years_load(nasa, db, monkeypatch):
+    """Three days pass while the first round runs. Each new day is on the site long before the oldest days are stored."""
+    now = {"hours": 0.0}
+    seen = []
+
+    def today():
+        return TODAY + timedelta(days=int(now["hours"] // 24))
+
+    def availability(key):
+        found = PretendNasa.availability(nasa, key)
+        return {name: (first, today() - timedelta(days=1)) if name.endswith("_NRT") else (first, last) for name, (first, last) in found.items()}
+
+    def an_hour_passes(product, first, days):
+        now["hours"] += 1 if first < date(2022, 1, 1) else 0.1
+        newest, oldest = db.execute("SELECT (SELECT max(day) FROM merged_total), (SELECT min(day) FROM coverage)").fetchone()
+        seen.append((newest, oldest))
+    monkeypatch.setattr(firms, "availability", availability)
+    nasa.fail = an_hour_passes
+    pages = []
+    build = world.build
+    monkeypatch.setattr(world, "build", lambda store, mode, progress, only=None: (pages.append(only), build(store, mode, progress, only)))
+    monkeypatch.setattr(world, "LOOK_AGAIN", 10 * 3600)
+    done = world.WorldImport(db, wait=lambda _: None, today=today, clock=lambda: now["hours"] * 3600).run()
+    assert today() > TODAY and done["failed"] == 0
+    assert any(newest is not None and newest >= to_day(TODAY) and oldest > to_day(FIRST) for newest, oldest in seen)
+    assert {2022} in pages and None in pages                                 # only the year of the new days, and not the year under way
+    assert db.execute("SELECT count(*) FROM changed_year").fetchone()[0] == 0
+    # Nothing is stored twice, nothing is lost, and no old day was asked for a second time.
+    last = from_day(db.execute("SELECT max(day) FROM coverage").fetchone()[0]) + timedelta(days=1)
+    assert last > TODAY and stored(db) == (nasa.count(last), nasa.count(last))
+    asked = [(product, first + timedelta(days=i)) for product, first, days in nasa.asked for i in range(days)]
+    twice = {day for product, day in asked if asked.count((product, day)) > 1}
+    assert min(twice) >= TODAY - timedelta(days=8)
+
+
+def test_the_old_years_go_on_when_nasa_does_not_say_what_is_new(nasa, db, monkeypatch):
+    asked = []
+
+    def availability(key):
+        asked.append(key)
+        if len(asked) > 1:
+            raise firms.FirmsError("NASA FIRMS answered with HTTP 503.", 503)
+        return PretendNasa.availability(nasa, key)
+    monkeypatch.setattr(firms, "availability", availability)
+    hours = iter(range(0, 10_000, 5))
+    world.WorldImport(db, wait=lambda _: None, today=lambda: TODAY, clock=lambda: next(hours) * 3600).run()
+    assert len(asked) > 1 and stored(db) == (nasa.count(), nasa.count())
 
 
 def test_final_data_replaces_the_early_data(nasa, db):
