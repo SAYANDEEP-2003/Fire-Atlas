@@ -74,14 +74,16 @@ def test_wrong_requests_are_explained(client, path):
     assert response.status_code == 422 and response.json()["detail"]
 
 
-def test_the_days_and_the_seasons(client):
+def test_the_days_the_seasons_and_the_months_of_the_map(client):
     assert get(client, "/days?region=IND").json()["synthetic"] is True
     assert get(client, "/seasons?region=IND").json()["seasons"][0]["peak"]["usual"]
+    assert get(client, "/map/months?region=IND&year=2020").json()["cells"]
 
 
 def test_an_empty_store_is_not_an_error(empty):
     assert get(empty, "/days").json()["available"] is False
     assert get(empty, "/seasons").json()["available"] is False
+    assert get(empty, "/map/months?year=2020").json()["cells"] == []
     assert get(empty, "/status").json()["regions"] == []
     assert get(empty, "/series").json()["data_available"] is False
     assert get(empty, "/compare").json()["available"] is False

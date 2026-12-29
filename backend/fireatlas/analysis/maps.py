@@ -1,4 +1,4 @@
-"""What the map draws: grid cells, differences from a usual month, and single detections."""
+"""What the map draws: grid cells, the months of a year, unusual places, and single detections."""
 from __future__ import annotations
 
 import sqlite3
@@ -80,6 +80,24 @@ def difference_grid(db: sqlite3.Connection, area: Area, year: int, month: int) -
             cells.append({"west": west, "south": south, "value": round(now, 2), "median": round(median, 2),
                           "difference": round(now - median, 2)})
     return {"years": years, "cells": cells}
+
+
+def year_grid(db: sqlite3.Connection, area: Area, year: int) -> list[dict]:
+    """The twelve months of a year per cell, so that the map can play them without asking again."""
+    regions = regions_for(db, area)
+    if not regions:
+        return []
+    if not area.is_whole:
+        load_cells(db, area)
+    where = "" if area.is_whole else "AND m.cell IN (SELECT cell FROM area_cell)"
+    months: dict[int, list[float]] = defaultdict(lambda: [0.0] * 12)
+    for cell, month, total in db.execute(
+            f"""SELECT m.cell, m.month, sum(m.harmonized) FROM merged_month m
+                WHERE m.region_id IN ({",".join("?" * len(regions))}) AND m.year = ? {where} GROUP BY 1, 2""",
+            (*regions, year)):
+        months[cell][month - 1] = round(total, 2)
+    corners = {cell: cell_bounds(cell) for cell in months}
+    return [{"west": corners[cell][0], "south": corners[cell][1], "months": values} for cell, values in months.items()]
 
 
 def _select(db: sqlite3.Connection, area: Area, start: date | None, end: date | None, sensor: str):

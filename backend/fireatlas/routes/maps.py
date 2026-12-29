@@ -31,6 +31,12 @@ def map_difference(db: Db, area: AreaQuery, year: Annotated[int, Query(ge=2000, 
     return {"resolution": 0.25, **maps.difference_grid(db, area, year, month)}
 
 
+@router.get("/map/months", tags=["Map"])
+def map_months(db: Db, area: AreaQuery, year: Annotated[int, Query(ge=2000, le=2100)]) -> dict:
+    """The twelve months of one year per cell, on one scale."""
+    return {"resolution": 0.25, "year": year, "cells": maps.year_grid(db, area, year)}
+
+
 @router.get("/map/hotspots", tags=["Map"])
 def map_hotspots(db: Db, area: AreaQuery, dates: Range, sensor: Sensor = "ALL",
                  limit: Annotated[int, Query(ge=1, le=20000)] = MAP_POINTS) -> dict:
