@@ -4,10 +4,11 @@ from __future__ import annotations
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Literal
 
 import psycopg
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg_pool import PoolTimeout
 from starlette.middleware.gzip import GZipMiddleware
@@ -23,6 +24,7 @@ from fireatlas.security import hide_secrets_in_logs, protect
 
 log = logging.getLogger("fireatlas")
 WEB = Path(__file__).parent / "web"
+PAGES = Path(__file__).parent / "pages"
 OWN = ["localhost", "127.0.0.1"]
 
 
@@ -64,6 +66,17 @@ def create_app() -> FastAPI:
     def country_outlines() -> FileResponse:
         return FileResponse(COUNTRY_FILE, media_type="application/geo+json", headers={"Cache-Control": "max-age=86400"})
 
+    @app.get("/progress", include_in_schema=False)
+    def progress_page() -> FileResponse:
+        return FileResponse(PAGES / "progress.html")
+
+    @app.get("/progress.{kind}", include_in_schema=False)
+    def progress_parts(kind: Literal["css", "js"]) -> FileResponse:
+        return FileResponse(PAGES / f"progress.{kind}")
+
+    if not WEB.is_dir():
+        # Until the pages are built, the front door leads to the progress of the import.
+        app.add_api_route("/", lambda: RedirectResponse("/progress"), include_in_schema=False)
     if WEB.is_dir():
         app.mount("/", StaticFiles(directory=WEB, html=True), name="web")
     return app

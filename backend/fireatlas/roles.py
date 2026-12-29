@@ -2,7 +2,7 @@
 
 ``fireatlas_import`` owns the tables and may write. ``fireatlas_web`` may only read,
 gives up on a question after 15 seconds, and cannot open many connections. Neither
-may make users or databases. The administrator's password is used here and kept nowhere.
+may make users or databases. An administrator's password is used here and kept nowhere.
 """
 from __future__ import annotations
 
@@ -15,8 +15,10 @@ IMPORTER, WEBSITE, NAME = "fireatlas_import", "fireatlas_web", "fireatlas"
 PLAIN = SQL("LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT {} PASSWORD {}")
 
 
-def _user(admin: psycopg.Connection, name: str, password: str, connections: int) -> None:
+def _user(admin: psycopg.Connection, name: str, password: str | None, connections: int) -> None:
     known = admin.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (name,)).fetchone()
+    if known and not password:
+        return
     if known:       # a second run of the set-up brings new passwords
         admin.execute(SQL("ALTER ROLE {} PASSWORD {}").format(Identifier(name), Literal(password)))
         return
@@ -27,8 +29,11 @@ def _user(admin: psycopg.Connection, name: str, password: str, connections: int)
     admin.execute(SQL("CREATE ROLE {} ").format(Identifier(name)) + what)
 
 
-def make_users(admin_url: str, import_password: str, web_password: str) -> None:
-    """``admin_url`` is the administrator's address of the server's own database."""
+def make_users(admin_url: str, import_password: str | None = None, web_password: str | None = None) -> None:
+    """``admin_url`` is the administrator's address of the server's own database.
+
+    Without passwords, the users can enter only where the server knows them by the name of the service that asks.
+    """
     with psycopg.connect(admin_url, autocommit=True, connect_timeout=20) as admin:
         _user(admin, IMPORTER, import_password, 10)
         _user(admin, WEBSITE, web_password, 12)
