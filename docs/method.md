@@ -72,6 +72,8 @@ A month is compared with the same month in earlier years, by the median and the 
 
 A difference is called clear when it is more than twice the typical error of the scale for an area of that size. This is a rule of thumb and not a statistical test. A small area needs a larger difference than a country.
 
+In the day-by-day calendar, the 15 days around a day are placed among the same 15 days of all other years, from 0 (all others had more) to 100 (all others had less).
+
 ## Fire seasons
 
 The usual year is the average share of a year's fire on each date, smoothed over three weeks. Shares are used so that one extreme year does not decide it. A season is a run of dates on which more burns than the year's average pace, 1/365 a day. Runs two weeks or less apart are joined, and runs with less than a tenth of the year's fire are left out. A place can have several seasons, or none.
