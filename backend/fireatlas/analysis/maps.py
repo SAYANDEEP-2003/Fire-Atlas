@@ -198,9 +198,10 @@ def tiles_of(area: Area) -> list[int] | None:
     return sorted({row * 360 + min(359, column) if east <= 180 else row * 360 + column % 360 for row in rows for column in columns})
 
 
-def found_spots(db: Store, area: Area, start: date | None, end: date | None, sensor: str = "ALL", every: int = 1) -> Iterator[spots.Spots]:
+def found_spots(db: Store, area: Area, start: date | None, end: date | None, sensor: str = "ALL", every: int = 1,
+                regions: list[int] | None = None) -> Iterator[spots.Spots]:
     """The stored hot spots that are in the area, in portions. The shape of the area is tested for every single one."""
-    regions = regions_for(db, area)
+    regions = regions_for(db, area) if regions is None else regions
     days = _days(db, regions, start, end) if regions else None
     if not days:
         return
