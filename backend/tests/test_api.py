@@ -78,6 +78,7 @@ def test_the_days_the_seasons_and_the_months_of_the_map(client):
     assert get(client, "/days?region=IND").json()["synthetic"] is True
     assert get(client, "/seasons?region=IND").json()["seasons"][0]["peak"]["usual"]
     assert get(client, "/map/months?region=IND&year=2020").json()["cells"]
+    assert "share" in get(client, "/map/steady?region=IND").json()
 
 
 def test_an_empty_store_is_not_an_error(empty):

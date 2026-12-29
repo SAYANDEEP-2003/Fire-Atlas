@@ -1,4 +1,4 @@
-"""What the map draws: grid cells, the months of a year, unusual places, and single detections."""
+"""What the map draws: grid cells, the months of a year, unusual and steady places, and single detections."""
 from __future__ import annotations
 
 import sqlite3
@@ -12,6 +12,7 @@ from fireatlas.database import cell_bounds, from_day, to_day
 from fireatlas.harmonization.model import modis_limit, read_model, weight_joins, weight_sql
 
 SATELLITE_NAMES = {"T": "Terra", "A": "Aqua", "NPP": "Suomi NPP", "N20": "NOAA-20"}
+STEADY_YEARS, STEADY_MONTHS = 5, 10
 CELL_SQL = ("(min(719, CAST((d.lat + 90) * 4 AS INTEGER)) * 1440"
             " + min(1439, CAST((d.lon + 180) * 4 AS INTEGER)))")
 
@@ -98,6 +99,48 @@ def year_grid(db: sqlite3.Connection, area: Area, year: int) -> list[dict]:
         months[cell][month - 1] = round(total, 2)
     corners = {cell: cell_bounds(cell) for cell in months}
     return [{"west": corners[cell][0], "south": corners[cell][1], "months": values} for cell, values in months.items()]
+
+
+def steady_cells(db: sqlite3.Connection, area: Area) -> dict:
+    """Cells that burn in nearly every month of the year: often factories, gas flares or volcanoes.
+
+    Fires in fields and forests come and go with the seasons. Over the last complete
+    years, a cell is steady when at least ten of the twelve calendar months had a
+    detection in most of those years. FIRMS also labels such sources, but only in its
+    standard files and not in the same way over the years, so this looks at the
+    record itself. It is a hint and not proof, and nothing is left out because of it.
+    """
+    regions = regions_for(db, area)
+    nothing = {"years": [], "cells": [], "share": None}
+    if not regions:
+        return nothing
+    marks = ",".join("?" * len(regions))
+    complete = [row[0] for row in db.execute(
+        f"""SELECT c.year FROM regime r JOIN calendar c ON c.day = r.day WHERE r.region_id IN ({marks}) GROUP BY c.year
+            HAVING count(*) = ? * (SELECT count(*) FROM calendar x WHERE x.year = c.year) ORDER BY c.year""",
+        (*regions, len(regions)))]
+    years = complete[-STEADY_YEARS:]
+    if len(years) < 3:
+        return nothing
+    if not area.is_whole:
+        load_cells(db, area)
+    where = "" if area.is_whole else "AND m.cell IN (SELECT cell FROM area_cell)"
+    seen: dict[int, dict[int, int]] = defaultdict(lambda: defaultdict(int))
+    totals: dict[int, float] = defaultdict(float)
+    for cell, month, times, total in db.execute(
+            f"""SELECT cell, month, count(DISTINCT year), sum(total) FROM (
+                    SELECT m.cell, m.month, m.year, sum(m.harmonized) AS total FROM merged_month m
+                    WHERE m.region_id IN ({marks}) AND m.year BETWEEN ? AND ? {where} GROUP BY 1, 2, 3)
+                WHERE total > 0 GROUP BY 1, 2""", (*regions, years[0], years[-1])):
+        seen[cell][month] = times
+        totals[cell] += total
+    steady = [cell for cell, by_month in seen.items()
+              if sum(times * 2 > len(years) for times in by_month.values()) >= STEADY_MONTHS]
+    everything = sum(totals.values())
+    cells = [{"west": cell_bounds(cell)[0], "south": cell_bounds(cell)[1], "per_year": round(totals[cell] / len(years), 1)}
+             for cell in sorted(steady, key=lambda cell: -totals[cell])]
+    return {"years": years, "cells": cells,
+            "share": sum(totals[cell] for cell in steady) / everything if everything else None}
 
 
 def _select(db: sqlite3.Connection, area: Area, start: date | None, end: date | None, sensor: str):
