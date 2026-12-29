@@ -93,3 +93,19 @@ def test_there_are_no_pieces_outside_the_world(world):
         with pytest.raises(AreaError):
             view.piece(level, row, column)
 
+
+
+def test_a_period_is_split_without_gaps():
+    """Years, months and days together must cover each day of a period once."""
+    from fireatlas.analysis.maps import _split
+    from fireatlas.database import from_day
+    for first, last in ((date(2019, 12, 31), date(2023, 1, 1)), (date(2020, 1, 1), date(2020, 12, 31)), (date(2020, 2, 1), date(2022, 11, 30)),
+                        (date(2020, 3, 5), date(2020, 3, 9)), (date(2020, 1, 31), date(2020, 3, 1)), (date(2018, 12, 1), date(2020, 1, 31))):
+        years, months, days = _split(first, last)
+        covered = [day for a, b in days for day in range(a, b + 1)]
+        every = range(to_day(first), to_day(last) + 1)
+        for day in every:
+            moment = from_day(day)
+            covered += [day] * (bool(years) and years[0] <= moment.year <= years[1])
+            covered += [day] * sum(a <= moment.year * 12 + moment.month - 1 <= b for a, b in months)
+        assert sorted(covered) == list(every), (first, last)

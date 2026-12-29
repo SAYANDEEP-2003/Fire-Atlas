@@ -117,11 +117,13 @@ def stored_years(db: Store) -> list[int]:
     return list(range(from_day(first).year, from_day(last).year + 1)) if first is not None else []
 
 
-def build(db: Store, everything: bool = True, progress: Callable[[str], None] = lambda _: None) -> dict:
+def build(db: Store, mode: str = "all", progress: Callable[[str], None] = lambda _: None) -> dict:
     """Work out the factors, test them and rebuild the merged record.
 
-    With ``everything=False`` the factors stay as they are, and only the years with
-    new hot spots are merged again. A daily update needs no more than that.
+    ``mode`` says how much of it is needed: "all"; "scale", which counts only the years
+    with new hot spots again and then makes new factors for the whole record; or
+    "changed", which keeps the factors and merges only the years with new hot spots.
+    A daily update needs no more than that.
     """
     stable = to_day(STABLE_UNTIL)
     seen = coverage_flags(db)
@@ -130,8 +132,15 @@ def build(db: Store, everything: bool = True, progress: Callable[[str], None] = 
     changed = [row[0] for row in db.execute("SELECT year FROM changed_year ORDER BY year DESC")]
     with db.transaction():
         write_seen(db, seen)
-    if everything or not (model and model["calibrated"]):
-        details = _calibrate(db, seen, stable, progress)
+    overlap = {source: _overlap(seen, FLAGS[source.upper()], stable) for source in VIIRS_SATELLITES}
+    drift = any(needed for _, needed in overlap.values())
+    counted = {row[0] for row in db.execute("SELECT DISTINCT year FROM shared")}
+    for year in stored_years(db):
+        if (year <= STABLE_UNTIL.year or drift) and (mode == "all" or year in changed or year not in counted):
+            progress(f"Comparing the satellites: {year}")
+            merging.count_shared(db, seen, [year], TERRA_YEARS)
+    if mode != "changed" or not (model and model["calibrated"]):
+        details = _calibrate(db, overlap)
         years = stored_years(db)[::-1]
     else:
         details, years = {k: v for k, v in model.items() if k != "built_at"}, changed
@@ -147,17 +156,11 @@ def build(db: Store, everything: bool = True, progress: Callable[[str], None] = 
     return details
 
 
-def _calibrate(db: Store, seen: Seen, stable: int, progress: Callable[[str], None]) -> dict:
+def _calibrate(db: Store, overlap: dict[str, tuple[int, bool]]) -> dict:
     """Work out the factors from the days that MODIS and VIIRS both saw, and test them."""
     from fireatlas.harmonization.scorecard import scorecard
     from fireatlas.harmonization.validation import validate
 
-    overlap = {source: _overlap(seen, FLAGS[source.upper()], stable) for source in VIIRS_SATELLITES}
-    any_drift = any(drift for _, drift in overlap.values())
-    for year in stored_years(db):
-        if year <= STABLE_UNTIL.year or any_drift:
-            progress(f"Comparing the satellites: {year}")
-            merging.count_shared(db, seen, [year], TERRA_YEARS)
     db.execute("DELETE FROM shared WHERE NOT year = ANY(%s)", (stored_years(db),))
     models, sources = {}, {}
     for source, satellite in VIIRS_SATELLITES.items():

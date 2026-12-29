@@ -2,10 +2,15 @@
 from __future__ import annotations
 
 import csv
+import io
 from collections.abc import Iterable, Iterator
 from datetime import date
+from itertools import islice
 from typing import NamedTuple
 
+import numpy as np
+
+from fireatlas import spots
 from fireatlas.database import to_day
 
 SATELLITES = {
@@ -39,15 +44,75 @@ def confident(satellite: str, confidence: str) -> bool:
         return False
 
 
+def _names(fields: list[str] | None) -> dict[str, str]:
+    names = {name.strip().lower().lstrip("\ufeff"): name for name in fields or []}
+    missing = {"latitude", "longitude", "acq_date", "acq_time", "satellite", "confidence"} - names.keys()
+    if missing:
+        raise ValueError("This is not a FIRMS hot spot file. Missing columns: " + ", ".join(sorted(missing)))
+    return names
+
+
+def read_columns(lines: Iterable[str], counter: dict | None = None, size: int = 40_000) -> Iterator[spots.Spots]:
+    """The same usable rows as ``read_csv``, but as columns and many times quicker. For files of the whole world."""
+    counter = counter if counter is not None else {}
+    counter.update(read=0, low_confidence=0, invalid=0)
+    reader = csv.reader(lines)
+    header = next(reader, None)
+    at = {name: index for index, name in enumerate(_names(header))}
+    while rows := list(islice(reader, size)):
+        counter["read"] += len(rows)
+        try:
+            columns = list(zip(*rows, strict=True))
+            yield _columns(columns, at, counter)
+        except (ValueError, KeyError, IndexError):       # a row that is not as it should be: look at them one by one
+            text = io.StringIO()
+            csv.writer(text).writerows([header, *rows])
+            text.seek(0)
+            own: dict = {}
+            usable = list(read_csv(text, own))
+            for name in ("low_confidence", "invalid"):
+                counter[name] += own[name]
+            yield spots.from_detections(0, usable)
+
+
+def _columns(columns: list[tuple[str, ...]], at: dict[str, int], counter: dict) -> spots.Spots:
+    def each(name: str, meaning) -> np.ndarray:
+        """Turn the few different texts of a column into numbers."""
+        texts, index = np.unique(np.array(columns[at[name]]), return_inverse=True)
+        return np.array([meaning(text) for text in texts.tolist()])[index]
+
+    lat, lon = (np.array(columns[at[name]]).astype(float) for name in ("latitude", "longitude"))
+    minute = each("acq_time", lambda t: int((t := t.strip().replace(":", "").zfill(4))[:2]) * 60 + int(t[2:4]))
+    satellite = each("satellite", lambda t: spots.CODES[SATELLITES[t.strip().lower()]])
+    day = each("acq_date", lambda t: to_day(date.fromisoformat(t)))
+    if not ((np.abs(lat) <= 90) & (np.abs(lon) <= 180) & (minute >= 0) & (minute < 1440)).all():
+        raise ValueError("out of range")
+    confidence = np.zeros(len(lat), np.int16)
+    for code in np.unique(satellite).tolist():
+        here = satellite == code
+        name = spots.SATELLITES[code]
+        confidence[here] = each("confidence", lambda t, name=name: spots.confidence_number(t) if confident(name, t) else -1)[here]
+    power = np.full(len(lat), spots.NO_POWER)
+    if "frp" in at:
+        power = each("frp", spots.power_number)
+    local = (minute / 60 + lon / 15) % 24
+    night = (local < 6) | (local >= 18)
+    if "daynight" in at:
+        said = each("daynight", lambda t: {"D": 0, "N": 1}.get(t.strip().upper()[:1], 2))
+        night = np.where(said == 2, night, said == 1)
+    keep = confidence >= 0
+    counter["low_confidence"] += int((~keep).sum())
+    return spots.in_order(spots.Spots(
+        np.zeros(len(lat), np.int32), day.astype(np.int32), satellite.astype(np.int8), np.rint((lat + 90) * spots.STEPS).astype(np.int64),
+        np.rint((lon + 180) * spots.STEPS).astype(np.int64), minute.astype(np.int32), power.astype(np.int64), confidence, night).take(keep))
+
+
 def read_csv(lines: Iterable[str], counter: dict | None = None) -> Iterator[Detection]:
     """Yield usable rows. ``counter`` receives how many rows were read and dropped."""
     counter = counter if counter is not None else {}
     counter.update(read=0, low_confidence=0, invalid=0)
     reader = csv.DictReader(lines)
-    names = {name.strip().lower().lstrip("\ufeff"): name for name in reader.fieldnames or []}
-    missing = {"latitude", "longitude", "acq_date", "acq_time", "satellite", "confidence"} - names.keys()
-    if missing:
-        raise ValueError("This is not a FIRMS hot spot file. Missing columns: " + ", ".join(sorted(missing)))
+    names = _names(reader.fieldnames)
     days: dict[str, int] = {}
     for row in reader:
         counter["read"] += 1

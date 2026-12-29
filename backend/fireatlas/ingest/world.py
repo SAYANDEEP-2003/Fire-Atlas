@@ -1,0 +1,239 @@
+"""Keep the fire record of the whole world: fetch what is missing, newest first, and then stay up to date.
+
+Everything comes from the FIRMS Area API, five days of one source at a time. What
+is stored already is in ``coverage``, so nothing else has to be remembered: after a
+stop or a restart the import looks at what is missing and goes on from there.
+
+- Final ("standard") data is taken where NASA has it, and near-real-time data after
+  that. When the final data of a day appears, it replaces the earlier version.
+- The last week of near-real-time data is still being completed, so it is read again
+  on every round.
+- NASA allows 5,000 transactions in ten minutes, and a day of VIIRS for the whole
+  world takes about 36. The import asks how much is used and waits when it has to.
+"""
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import logging
+import time
+from collections.abc import Callable, Iterator
+from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import dataclass
+from datetime import date, timedelta
+
+from fireatlas import spots
+from fireatlas.config import get_settings
+from fireatlas.database import WORLD, Store, from_day, to_day
+from fireatlas.harmonization.model import build
+from fireatlas.ingest import firms
+from fireatlas.ingest.firms_csv import read_columns
+from fireatlas.ingest.store import ensure_world, store_world
+from fireatlas.places import country_numbers
+
+log = logging.getLogger("fireatlas")
+DAYS = 5                          # the most that one request may ask for
+UNFINISHED = 7                    # days of near-real-time data that may still grow
+RECENT = 90                       # days that are fetched before everything else
+AHEAD = 2                         # downloads that run while the last one is being stored
+SPARE = 700                       # transactions that stay unused, for the downloads under way
+NEW_SCALE = (2021, 2012)          # after these years there is clearly more to make the factors from
+
+
+@dataclass(frozen=True)
+class Piece:
+    source: str
+    product: str
+    first: int
+    days: int
+
+    @property
+    def quality(self) -> str:
+        return "standard" if self.product.endswith("_SP") else "near-real-time"
+
+
+def wanted_days(source: str, available: dict[str, tuple[date, date]], today: date) -> Iterator[tuple[int, str]]:
+    """Every day of a source that NASA has, with the best product for it."""
+    final, early = firms.API_SOURCES[source]
+    first = to_day(firms.FIRST_DAY[source])
+    last = to_day(min(today - timedelta(days=1), firms.LAST_DAY.get(source, today)))
+    spans = {product: tuple(map(to_day, available[product])) for product in (final, early) if product in available}
+    for day in range(first, last + 1):
+        for product, (begin, end) in spans.items():
+            if begin <= day <= end:
+                yield day, product
+                break
+
+
+def missing(db: Store, available: dict[str, tuple[date, date]], today: date) -> dict[str, dict[int, str]]:
+    """For each source, the days that have to be fetched and the product to take them from."""
+    result = {}
+    for source in firms.API_SOURCES:
+        stored = {row[0]: row[1] for row in db.execute(
+            "SELECT day, quality FROM coverage JOIN region ON id = region_id WHERE code = %s AND source = %s", (WORLD, source))}
+        result[source] = {}
+        for day, product in wanted_days(source, available, today):
+            final = product.endswith("_SP")
+            settled = final or day < to_day(today) - UNFINISHED
+            if stored.get(day) != "standard" and (day not in stored or final or not settled):
+                result[source][day] = product
+    return result
+
+
+def pieces(days: dict[str, dict[int, str]], first: int, last: int) -> list[Piece]:
+    """The requests for a span of days, newest first, with the sources side by side."""
+    found = []
+    for source, wanted in days.items():
+        run: list[int] = []
+        for day in [*(d for d in sorted(wanted, reverse=True) if first <= d <= last), None]:
+            if run and (day is None or day != run[-1] - 1 or len(run) == DAYS or wanted[day] != wanted[run[-1]]):
+                found.append(Piece(source, wanted[run[0]], run[-1], len(run)))
+                run = []
+            run.append(day)
+    return sorted(found, key=lambda piece: (-piece.first, piece.source))
+
+
+def stages(days: dict[str, dict[int, str]], today: date) -> list[tuple[int, int, int]]:
+    """The order of the work: the latest months, then one year after the other, as (year, first day, last day)."""
+    every = [day for wanted in days.values() for day in wanted]
+    if not every:
+        return []
+    recent = to_day(today) - RECENT
+    result = [(today.year, recent, to_day(today))] if max(every) >= recent else []
+    for year in range(from_day(max(every)).year, from_day(min(every)).year - 1, -1):
+        first, last = to_day(date(year, 1, 1)), min(recent - 1, to_day(date(year, 12, 31)))
+        if any(first <= day <= last for day in every):
+            result.append((year, first, last))
+    return result
+
+
+class WorldImport:
+    """One round of the import. ``run`` can be called again and again, and goes on where the last one ended."""
+
+    def __init__(self, db: Store, wait: Callable[[float], None] = time.sleep, today: Callable[[], date] = date.today) -> None:
+        self.db, self.wait, self.today = db, wait, today
+        self.key = get_settings().firms_api_key
+        if not self.key:
+            raise firms.FirmsError("The import needs the free NASA key. Put it in the .env file as FIRMS_API_KEY.")
+        self.failed = 0
+
+    def run(self) -> dict:
+        """Fetch everything that is missing, and merge it stage by stage. Gives what was done."""
+        self.regions = ensure_world(self.db)
+        days = missing(self.db, firms.availability(self.key), self.today())
+        plan = stages(days, self.today())
+        self.failed, stored, requests = 0, 0, 0
+        for number, (year, first, last) in enumerate(plan):
+            work = pieces(days, first, last)
+            log.info("%s to %s: %s requests", from_day(first), from_day(last), len(work))
+            for rows in self._fetch(work):
+                stored += rows
+                requests += 1
+                self.say("loading", from_day(first))
+            oldest = number == len(plan) - 1 and first <= to_day(date(2001, 1, 1))
+            self.merge("scale" if oldest or (year in NEW_SCALE and first == to_day(date(year, 1, 1))) else "changed")
+        if not plan:
+            self.merge("changed")     # a merge that was interrupted by a restart
+        self.say("waiting")
+        return {"requests": requests, "stored": stored, "failed": self.failed}
+
+    def merge(self, mode: str) -> None:
+        if self.db.execute("SELECT 1 FROM changed_year LIMIT 1").fetchone() or mode == "scale":
+            self.say("merging")
+            build(self.db, mode, lambda message: log.info("%s", message))
+
+    def _fetch(self, work: list[Piece]) -> Iterator[int]:
+        """Download a few pieces ahead, and store them in their order."""
+        with ThreadPoolExecutor(AHEAD) as pool:
+            under_way: list[tuple[Piece, Future]] = []
+            try:
+                while work or under_way:
+                    while work and len(under_way) <= AHEAD:
+                        self._allowance(len(under_way))
+                        under_way.append((work[0], pool.submit(self._download, work.pop(0))))
+                    piece, download = under_way.pop(0)
+                    try:
+                        yield self._store(piece, download.result())
+                    except firms.Limited:
+                        self.wait(600)
+                        yield self._again(piece)
+                    except (firms.FirmsError, ValueError) as error:
+                        if isinstance(error, firms.KeyRefused):
+                            raise
+                        yield self._again(piece)
+            finally:
+                for _, download in under_way:
+                    download.cancel()
+
+    def _download(self, piece: Piece) -> bytes:
+        return firms.fetch_world(self.key, piece.product, from_day(piece.first), piece.days)
+
+    def _again(self, piece: Piece) -> int:
+        """Ask for a piece day by day. What still fails is left for the next round."""
+        rows = 0
+        for day in range(piece.first, piece.first + piece.days):
+            single = Piece(piece.source, piece.product, day, 1)
+            try:
+                rows += self._store(single, self._download(single))
+            except (firms.FirmsError, ValueError) as error:
+                self.failed += 1
+                log.warning("%s %s was not stored and is tried again in the next round: %s", piece.product, from_day(day), error)
+        return rows
+
+    def _allowance(self, under_way: int) -> None:
+        """Wait until NASA's allowance leaves room for one more request."""
+        for _ in range(60):
+            used = firms.transactions(self.key)
+            if used is None:
+                return self.wait(20) if under_way else None     # NASA does not say: about 180 transactions in 20 seconds at most
+            if used[0] <= used[1] - SPARE:
+                return None
+            self.wait(15)
+        return None
+
+    def _store(self, piece: Piece, body: bytes) -> int:
+        counter: dict = {}
+        parts = list(read_columns(io.TextIOWrapper(io.BytesIO(body), "utf-8-sig", newline=""), counter))
+        found = spots.in_order(spots.together(parts)) if parts else spots.from_detections(0, [])
+        found.region = self.regions[country_numbers(found.lon / spots.STEPS - 180, found.lat / spots.STEPS - 90)]
+        return store_world(self.db, piece.source, piece.quality, list(range(piece.first, piece.first + piece.days)), found,
+                           f"{piece.product} {from_day(piece.first)}, {piece.days} days", hashlib.sha256(body).hexdigest(), counter["read"])
+
+    def say(self, doing: str, at: date | None = None) -> None:
+        """Leave a note of the progress for the website: numbers and dates only."""
+        state = {"doing": doing, "at": at.isoformat() if at else None, "sources": {}}
+        for source, first in firms.FIRST_DAY.items():
+            last = min(self.today() - timedelta(days=1), firms.LAST_DAY.get(source, self.today()))
+            days, oldest, newest = self.db.execute("""SELECT count(*), min(day), max(day) FROM coverage JOIN region ON id = region_id
+                                                      WHERE code = %s AND source = %s""", (WORLD, source)).fetchone()
+            state["sources"][source] = {"days": days, "of": (last - first).days + 1, "oldest": oldest and from_day(oldest).isoformat(),
+                                        "newest": newest and from_day(newest).isoformat()}
+        self.db.execute("""INSERT INTO import_state VALUES (1, %s, now())
+                           ON CONFLICT (id) DO UPDATE SET state = excluded.state, at = excluded.at""", (json.dumps(state),))
+
+
+def progress(db: Store) -> dict | None:
+    """What the import has done so far, for the website."""
+    row = db.execute("SELECT state, at FROM import_state").fetchone()
+    if not row:
+        return None
+    state, sources = row[0], row[0]["sources"].values()
+    return {**state, "percent": round(100 * sum(s["days"] for s in sources) / sum(s["of"] for s in sources), 1),
+            "updated": row[1].isoformat(timespec="seconds")}
+
+
+def keep_up(db: Store, hours: float = 3) -> None:
+    """Import, then look for new data every few hours, for as long as the server runs."""
+    while True:
+        try:
+            done = WorldImport(db).run()
+            log.info("Up to date: %s", done)
+            pause = 900 if done["failed"] else hours * 3600
+        except firms.FirmsError as error:
+            log.error("%s", error)
+            pause = 900
+        time.sleep(pause)
+
+
+__all__ = ["WorldImport", "keep_up", "missing", "pieces", "progress", "stages"]
