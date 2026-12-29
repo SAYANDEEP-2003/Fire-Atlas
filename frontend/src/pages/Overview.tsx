@@ -1,0 +1,104 @@
+import { useMemo, useState } from 'react';
+import { areaQuery, link, useApi, type Bucket, type Comparison, type Model, type Seasons, type Series } from '../api';
+import { INK, SERIES } from '../colors';
+import Chart, { axis, tip, tipHead, tooltip } from '../components/Chart';
+import Globe from '../components/Globe';
+import { seasonSentence } from '../components/SeasonChart';
+import { VerdictText, YearStrip, headline } from '../components/Verdict';
+import { Choice, Icon, Legend, Panel, Stat, Waiting } from '../components/ui';
+import PlaceMap from '../map/PlaceMap';
+import { compact, day, daysBetween, monthName, number } from '../format';
+import type { PageProps } from './types';
+
+const sum = (rows: Bucket[], pick: (row: Bucket) => number | null) => rows.reduce((total, row) => total + (pick(row) ?? 0), 0);
+
+export default function Overview({ selection, regions, status, version, open, outline, frame }: PageProps) {
+  const [view, setView] = useState<'one' | 'raw'>('one');
+  const query = areaQuery(selection);
+  const place = areaQuery(selection, false);
+  const short = daysBetween(selection.start, selection.end) <= 62, last = status.regions.flatMap(region => Object.values(region.sensors).map(item => item!.last)).sort().reverse()[0];
+  // The comparison is about the month in which the chosen period ends.
+  const month = selection.end.slice(0, 7) === last.slice(0, 7) ? '' : `&year=${selection.end.slice(0, 4)}&month=${Number(selection.end.slice(5, 7))}`;
+  const monthly = useApi<Series>(link('/series', `${query}&period=${short ? 'day' : 'month'}`), version);
+  const history = useApi<Series>(link('/series', `${place}&period=year`), version);
+  const comparison = useApi<Comparison>(link('/compare', place + month), version);
+  const seasons = useApi<Seasons>(link('/seasons', place), version);
+  const model = useApi<{ model: Model | null }>(link('/harmonization'), version);
+  const rows = monthly.data?.series ?? [];
+  const years = useMemo(() => (history.data?.series ?? []).filter(row => row.complete), [history.data]);
+  const frp = sum(rows, row => row.frp_sum_mw) / Math.max(1, sum(rows, row => row.frp_observation_count));
+  const ratios = Object.values(model.data?.model?.sources ?? {}).filter(source => source.calibrated).map(source => source.viirs_per_modis!);
+  const now = comparison.data;
+  const season = seasons.data?.seasons[0];
+  const name = selection.polygon ? 'the drawn area' : selection.bbox ? 'the selected rectangle' : selection.state ? selection.state : regions.find(region => region.code === selection.region)?.name ?? (status.whole_world ? 'the world' : 'all imported countries');
+
+  // Mark the first full year in which a new satellite adds to the count.
+  const arrivals = status.records.slice(2).flatMap(record => {
+    const stored = regions.filter(region => !selection.region || region.code === selection.region).map(region => region.sensors[record.source]?.first).filter(Boolean).sort()[0];
+    const year = (stored && stored > record.first ? stored : record.first).slice(0, 4);
+    return stored && years.some(row => row.period_start.startsWith(year)) ? [{ xAxis: year, label: { formatter: record.satellite } }] : [];
+  });
+  const marks = { silent: true, symbol: 'none', animation: false, lineStyle: { color: INK.quiet, type: 'solid', width: 1 }, label: { color: INK.normal, fontSize: 11, position: 'end' }, data: arrivals };
+  const yearsOption = useMemo(() => ({
+    grid: { left: 8, right: 34, top: 26, bottom: 4, containLabel: true },
+    tooltip: { ...tooltip, formatter: (items: { dataIndex: number }[]) => {
+      const row = years[items[0].dataIndex];
+      return tipHead(row.period_start.slice(0, 4)) + tip(SERIES.harmonized, 'On one scale', number(row.harmonized))
+        + tip(SERIES.modis, 'MODIS, as reported', number(row.modis)) + tip(SERIES.viirs, 'VIIRS, as reported', number(row.viirs));
+    } },
+    xAxis: { type: 'category', data: years.map(row => row.period_start.slice(0, 4)), ...axis, splitLine: { show: false } },
+    yAxis: { type: 'value', ...axis, axisLine: { show: false }, axisLabel: { ...axis.axisLabel, formatter: (value: number) => compact(value) } },
+    series: view === 'one'
+      ? [{ type: 'bar', data: years.map(row => row.harmonized), barMaxWidth: 22, markLine: marks, itemStyle: { color: SERIES.harmonized, borderRadius: [4, 4, 0, 0] } }]
+      : [{ type: 'bar', stack: 'raw', data: years.map(row => row.modis), barMaxWidth: 22, markLine: marks, itemStyle: { color: SERIES.modis } },
+        { type: 'bar', stack: 'raw', data: years.map(row => row.viirs), barMaxWidth: 22, itemStyle: { color: SERIES.viirs, borderRadius: [4, 4, 0, 0], borderColor: INK.panel, borderWidth: 1 } }],
+  }), [years, view, JSON.stringify(arrivals)]);
+
+  const monthlyOption = useMemo(() => ({
+    grid: { left: 8, right: 14, top: 14, bottom: 4, containLabel: true },
+    tooltip: { ...tooltip, formatter: (items: { dataIndex: number }[]) => {
+      const row = rows[items[0].dataIndex];
+      return tipHead((short ? day(row.period_start) : monthName(row.period_start)) + (row.complete ? '' : ` · ${row.covered_days} days`)) + tip(SERIES.harmonized, 'On one scale', number(row.harmonized, 1))
+        + tip(SERIES.modis, 'MODIS', number(row.modis)) + tip(SERIES.viirs, 'VIIRS', number(row.viirs));
+    } },
+    xAxis: { type: 'category', data: rows.map(row => short ? String(Number(row.period_start.slice(8))) : monthName(row.period_start)), ...axis, splitLine: { show: false } },
+    yAxis: { type: 'value', ...axis, axisLine: { show: false }, axisLabel: { ...axis.axisLabel, formatter: (value: number) => compact(value) } },
+    series: [{ type: 'bar', data: rows.map(row => row.harmonized), barMaxWidth: 26, barCategoryGap: '22%', itemStyle: { color: SERIES.harmonized, borderRadius: [4, 4, 0, 0] } }],
+  }), [rows, short]);
+
+  return <>
+    <section className="scene">
+      <Globe query={query} frame={frame} label={`Globe with the fire detections of ${name}`} />
+      <div className="scene-text">
+        {now?.available ? <>{selection.state && <span className="scene-place">{selection.state}</span>}<h1>{headline(now)}</h1>
+          <VerdictText comparison={now} />
+          {season && <p className="scene-season">{seasonSentence(season, true)}{season.open_now && !month ? ' Its dates are open now.' : ''}</p>}
+          <div className="scene-actions"><button className="button" onClick={() => open('map')}>Open the map<Icon name="right" size={15} /></button>
+            <button className="button quiet" onClick={() => open('calendar')}>See every day since {years[0]?.period_start.slice(0, 4) ?? 'the start'}</button></div></>
+          : <><h1>One fire record from two generations of satellites</h1><Waiting resource={comparison} /></>}
+      </div>
+      {now?.available && <div className="scene-strip"><YearStrip comparison={now} /></div>}
+    </section>
+    <div className="stats">
+      <Stat label="On one scale" color={SERIES.harmonized} value={rows.length ? number(sum(rows, row => row.harmonized)) : '–'} note={`${day(selection.start)} to ${day(selection.end)}`} />
+      <Stat label="MODIS, as reported" color={SERIES.modis} value={rows.length ? number(sum(rows, row => row.modis)) : '–'} note="Terra and Aqua, 1 km" />
+      <Stat label="VIIRS, as reported" color={SERIES.viirs} value={rows.length ? number(sum(rows, row => row.viirs)) : '–'} note={ratios.length ? `${ratios.length > 1 ? 'Each satellite reports about' : 'About'} ${(ratios.reduce((a, b) => a + b) / ratios.length).toFixed(1)} per MODIS detection` : 'Suomi NPP and NOAA-20, 375 m'} />
+      <Stat label="Mean fire power" value={rows.length && frp ? `${number(frp, 1)} MW` : '–'} note="Per detection, both sensors" />
+    </div>
+    <Panel title={`Where it burned in ${name}`} note="The brighter, the more fire. Zoom in, and the colour becomes a honeycomb and then single hot spots, with rivers, towns, streets and buildings around them.">
+      <PlaceMap query={query} frame={frame} outline={outline} country={selection.region} skyKey={status.maptiler_key} label={`Map of the fire in ${name}`} />
+    </Panel>
+    <div className="pair">
+      <Panel title={years.length ? `One record since ${years[0].period_start.slice(0, 4)}` : 'One record'} note={view === 'one' ? 'Complete years, counted on one scale' : 'Simply added up. The jumps are new satellites, not more fire'}
+        action={<Choice label="How to count" value={view} onChange={setView} options={[{ value: 'one', label: 'One scale' }, { value: 'raw', label: 'As reported' }]} />}
+        table={{ columns: ['Year', 'One scale', 'MODIS', 'VIIRS'], rows: years.map(row => [row.period_start.slice(0, 4), number(row.harmonized), number(row.modis), number(row.viirs)]) }}>
+        {years.length ? <Chart option={yearsOption} height={230} label="Detections per year" /> : <Waiting resource={history} empty="No complete year is stored yet." />}
+        {view === 'raw' && <Legend items={[{ color: SERIES.modis, label: 'MODIS' }, { color: SERIES.viirs, label: 'VIIRS' }]} />}
+      </Panel>
+      <Panel title={short ? 'Day by day' : 'Month by month'} note="In the chosen period, on one scale"
+        table={{ columns: [short ? 'Day' : 'Month', 'One scale', 'MODIS', 'VIIRS', 'Days'], rows: rows.map(row => [short ? day(row.period_start) : monthName(row.period_start), number(row.harmonized, 1), number(row.modis), number(row.viirs), row.covered_days]) }}>
+        {rows.length ? <Chart option={monthlyOption} height={230} label="Detections per month in the chosen period" /> : <Waiting resource={monthly} />}
+      </Panel>
+    </div>
+  </>;
+}
