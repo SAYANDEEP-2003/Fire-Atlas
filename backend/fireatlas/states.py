@@ -8,13 +8,13 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
 
 from fireatlas.areas import AreaError, countries, rows_inside
 from fireatlas.database import COLUMNS, GRID, ROWS
+from fireatlas.once import once
 
 FILE = Path(__file__).parent / "reference" / "states.json"
 STEP = 0.05
@@ -22,7 +22,7 @@ SIDE = round(GRID / STEP)
 NEAR = 40                       # squares, about 200 km, around a state that still count as its own, or more where the country goes on
 
 
-@lru_cache(maxsize=1)
+@once(1)
 def _outlines() -> dict[str, dict[str, list]]:
     return json.loads(FILE.read_text(encoding="utf-8"))
 
@@ -46,7 +46,7 @@ class Layout:
         return np.where(inside, self.numbers[np.clip(row, 0, height - 1), np.clip(column, 0, width - 1)], 255)
 
 
-@lru_cache(maxsize=24)
+@once(24)
 def layout(code: str) -> Layout | None:
     states = outlines(code)
     if not states:
@@ -82,7 +82,7 @@ def layout(code: str) -> Layout | None:
     return Layout(tuple(states), top, left, numbers)
 
 
-@lru_cache(maxsize=24)
+@once(24)
 def cell_states(code: str) -> tuple[np.ndarray, np.ndarray]:
     """The 0.25 degree cells of a country, and the one state that each belongs to: the state of its middle.
 

@@ -6,6 +6,7 @@ import logging
 from contextlib import asynccontextmanager
 from functools import lru_cache
 from pathlib import Path
+from threading import Thread
 from typing import Literal
 
 import psycopg
@@ -20,6 +21,7 @@ from fireatlas import __version__
 from fireatlas.areas import COUNTRY_FILE, AreaError
 from fireatlas.config import get_settings
 from fireatlas.database import StoreMissing, prepare, session
+from fireatlas.places import get_ready
 from fireatlas.reading import close_readers
 from fireatlas.routes import routes_for
 from fireatlas.security import hide_secrets_in_logs, protect
@@ -42,6 +44,7 @@ async def lifespan(app: FastAPI):
     if not get_settings().public_site:      # the website's user may not make tables, the import does that
         with session() as db:
             prepare(db)
+    Thread(target=get_ready, name="country grid", daemon=True).start()
     yield
     close_readers()
 
