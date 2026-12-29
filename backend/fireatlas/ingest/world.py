@@ -8,6 +8,8 @@ stop or a restart the import looks at what is missing and goes on from there.
   that. When the final data of a day appears, it replaces the earlier version.
 - The last week of near-real-time data is still being completed, so it is read again
   on every round.
+- The first round takes days. While the old years load, it stops every few hours, between
+  two months, and fetches the days that NASA has completed since then.
 - NASA allows 5,000 transactions in ten minutes, and a day of VIIRS for the whole
   world takes about 36. The import asks how much is used and waits when it has to.
 """
@@ -22,7 +24,7 @@ from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import date, timedelta
-from itertools import chain
+from itertools import chain, groupby
 
 from fireatlas import spots
 from fireatlas.config import get_settings
@@ -37,6 +39,7 @@ log = logging.getLogger("fireatlas")
 DAYS = 5                          # the most that one request may ask for
 UNFINISHED = 7                    # days of near-real-time data that may still grow
 RECENT = 90                       # days that are fetched before everything else
+LOOK_AGAIN = 3 * 3600             # seconds after which a long round looks for new days
 AHEAD = 2                         # downloads that run while the last one is being stored
 SPARE = 700                       # transactions that stay unused, for the downloads under way
 NEW_SCALE = (2021, 2012)          # after these years there is clearly more to make the factors from
@@ -113,8 +116,9 @@ def stages(days: dict[str, dict[int, str]], today: date) -> list[tuple[int, int,
 class WorldImport:
     """One round of the import. ``run`` can be called again and again, and goes on where the last one ended."""
 
-    def __init__(self, db: Store, wait: Callable[[float], None] = time.sleep, today: Callable[[], date] = date.today) -> None:
-        self.db, self.wait, self.today = db, wait, today
+    def __init__(self, db: Store, wait: Callable[[float], None] = time.sleep, today: Callable[[], date] = date.today,
+                 clock: Callable[[], float] = time.monotonic) -> None:
+        self.db, self.wait, self.today, self.clock = db, wait, today, clock
         self.key = get_settings().firms_api_key
         if not self.key:
             raise firms.FirmsError("The import needs the free NASA key. Put it in the .env file as FIRMS_API_KEY.")
@@ -123,22 +127,47 @@ class WorldImport:
     def run(self) -> dict:
         """Fetch everything that is missing, and merge it stage by stage. Gives what was done."""
         self.regions = ensure_world(self.db)
-        days = missing(self.db, firms.availability(self.key), self.today())
-        plan = stages(days, self.today())
-        self.failed, stored, requests = 0, 0, 0
+        begin, looked = self.today(), self.clock()
+        days = missing(self.db, firms.availability(self.key), begin)
+        plan = stages(days, begin)
+        self.failed = self.stored = self.requests = 0
         for number, (year, first, last) in enumerate(plan):
+            recent = last >= to_day(begin) - RECENT
             work = pieces(days, first, last)
             log.info("%s to %s: %s requests", from_day(first), from_day(last), len(work))
-            for piece, rows in self._stored(self._fetch(work)):
-                stored += rows
-                self.say("loading", from_day(piece.first))
-            requests += len(work)
+            for _, month in groupby(work, key=lambda piece: month_of(piece.first)):
+                self._load(list(month))
+                if not recent and self.clock() - looked >= LOOK_AGAIN:
+                    self.new_days(to_day(begin) - RECENT)
+                    looked = self.clock()
             oldest = number == len(plan) - 1 and first <= to_day(date(2001, 1, 1))
             self.merge("scale" if oldest or (year in NEW_SCALE and first == to_day(date(year, 1, 1))) else "changed")
         if not plan:
             self.merge("changed")     # a merge that was interrupted by a restart
         self.say("waiting")
-        return {"requests": requests, "stored": stored, "failed": self.failed}
+        return {"requests": self.requests, "stored": self.stored, "failed": self.failed}
+
+    def _load(self, work: list[Piece]) -> None:
+        for piece, rows in self._stored(self._fetch(work)):
+            self.stored += rows
+            self.say("loading", from_day(piece.first))
+        self.requests += len(work)
+
+    def new_days(self, since: int) -> None:
+        """Between two months of old data: fetch what NASA has added to the latest days, and show it on the site."""
+        try:
+            days = missing(self.db, firms.availability(self.key), self.today())
+        except firms.KeyRefused:
+            raise
+        except firms.FirmsError as error:
+            log.warning("NASA did not say what is new, so the old years go on: %s", error)
+            return
+        work = pieces(days, since, to_day(self.today()))
+        log.info("New days since the round began: %s requests", len(work))
+        self._load(work)
+        self.say("merging")
+        years = {from_day(day).year for piece in work for day in (piece.first, piece.first + piece.days - 1)}
+        build(self.db, "changed", lambda message: log.info("%s", message), years)
 
     def merge(self, mode: str) -> None:
         if self.db.execute("SELECT 1 FROM changed_year LIMIT 1").fetchone() or mode == "scale":

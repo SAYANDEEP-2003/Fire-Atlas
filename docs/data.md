@@ -37,6 +37,7 @@ python -m fireatlas.cli import-file fire_archive.csv India NOAA20 2024-01-01 202
 - **It can stop at any time.** What is stored is written down day by day in `coverage`. After a restart the import looks at what is missing and goes on there.
 - **It stays inside NASA's limit** of 5,000 transactions in ten minutes. It asks NASA how much is used, and waits when it has to.
 - **A request that fails** is asked again day by day. What still fails is tried again in the next round.
+- **New days do not wait.** While the old years load, the import looks every three hours, between two months, for days that NASA has completed since it began. It fetches them and shows them at once, and then goes on where it was.
 - **After that it keeps up.** Every three hours it looks for new days. Near-real-time data of the last week is read again, because NASA still adds to it. When the final data of a day appears, it takes the place of the early data, and only the years that changed are merged again.
 
 Every hot spot gets its country from the outlines in `reference/`, on a grid of about 1 km. Hot spots at sea or in no country are kept too.

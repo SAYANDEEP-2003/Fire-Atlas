@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from datetime import date, datetime, timezone
 
 import numpy as np
@@ -118,29 +118,30 @@ def stored_years(db: Store) -> list[int]:
     return list(range(from_day(first).year, from_day(last).year + 1)) if first is not None else []
 
 
-def build(db: Store, mode: str = "all", progress: Callable[[str], None] = lambda _: None) -> dict:
+def build(db: Store, mode: str = "all", progress: Callable[[str], None] = lambda _: None, only: Collection[int] | None = None) -> dict:
     """Work out the factors, test them and rebuild the merged record.
 
     ``mode`` says how much of it is needed: "all"; "scale", which counts only the years
     with new hot spots again and then makes new factors for the whole record; or
     "changed", which keeps the factors and merges only the years with new hot spots.
-    A daily update needs no more than that.
+    A daily update needs no more than that. With ``only``, the other years with new hot
+    spots wait for a later merge, because they are still being loaded.
     """
     stable = to_day(STABLE_UNTIL)
     seen = coverage_flags(db)
     silent = leave_out_silent_days(db, seen)
     model = read_model(db)
-    changed = [row[0] for row in db.execute("SELECT year FROM changed_year ORDER BY year DESC")]
+    changed = [row[0] for row in db.execute("SELECT year FROM changed_year ORDER BY year DESC") if only is None or row[0] in only]
     with db.transaction():
         write_seen(db, seen)
     overlap = {source: _overlap(seen, FLAGS[source.upper()], stable) for source in VIIRS_SATELLITES}
     drift = any(needed for _, needed in overlap.values())
     counted = {row[0] for row in db.execute("SELECT DISTINCT year FROM shared")}
-    for year in stored_years(db):
+    for year in stored_years(db) if only is None else changed:
         if (year <= STABLE_UNTIL.year or drift) and (mode == "all" or year in changed or year not in counted):
             progress(f"Comparing the satellites: {year}")
             merging.count_shared(db, seen, [year], TERRA_YEARS)
-    if mode != "changed" or not (model and model["calibrated"]):
+    if mode != "changed" or not model or (only is None and not model["calibrated"]):
         details = _calibrate(db, overlap)
         years = stored_years(db)[::-1]
     else:
