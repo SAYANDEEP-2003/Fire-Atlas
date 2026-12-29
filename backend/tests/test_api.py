@@ -29,16 +29,53 @@ def get(client, path):
     return response
 
 
+def test_demo_data_is_marked_everywhere(client):
+    assert get(client, "/status").json()["synthetic"] is True
+    assert get(client, "/series?region=IND").json()["synthetic"] is True
+    assert get(client, "/compare?region=IND").json()["synthetic"] is True
+    assert get(client, "/harmonization").json()["synthetic"] is True
+    assert get(client, "/summary?region=IND").json()["lines"][0].startswith("MADE-UP")
+    for path in ("/reports/series.csv", "/reports/climatology.csv", "/reports/hotspots.csv?start=2024-03-10"):
+        response = get(client, path)
+        assert "DEMO-" in response.headers["content-disposition"]
+        lines = response.text.strip().splitlines()
+        assert len(lines) > 1 and all("MADE-UP" in line for line in lines[1:])
+    pdf = get(client, "/reports/summary.pdf")
+    assert pdf.content.startswith(b"%PDF-") and "DEMO-" in pdf.headers["content-disposition"]
+
+
 def test_records_begin_when_each_satellite_did(client):
     records = {r["satellite"]: r["first"] for r in get(client, "/status").json()["records"]}
     assert records == {"Terra": "2000-11-01", "Aqua": "2002-07-04", "Suomi NPP": "2012-01-20", "NOAA-20": "2018-04-01"}
 
 
+def test_the_csv_holds_every_detection(client):
+    shown = get(client, "/map/hotspots?region=IND&start=2020-01-01&end=2020-12-31&limit=500").json()
+    lines = get(client, "/reports/hotspots.csv?region=IND&start=2020-01-01&end=2020-12-31").text.strip().splitlines()
+    assert shown["shown"] < 1000 < shown["shown_of"] == len(lines) - 1
+
+
+def test_one_area_gives_one_answer(client):
+    area = "west=73&south=28&east=78&north=33&start=2020-11-01&end=2020-11-30"
+    month = get(client, f"/series?{area}").json()["series"][0]
+    cells = get(client, f"/map/grid?{area}").json()["cells"]
+    assert sum(cell["viirs"] for cell in cells) == month["viirs"]
+
+
 @pytest.mark.parametrize("path", ["/series?west=5", "/series?start=2026-02-01&end=2026-01-01", "/series?region=NOPE",
-                                  "/compare?year=2020", "/series?polygon=1,2", "/series?period=week"])
+                                  "/compare?year=2020", "/series?polygon=1,2", "/series?period=week", "/map/grid?west=200"])
 def test_wrong_requests_are_explained(client, path):
     response = client.get("/api/v1" + path)
     assert response.status_code == 422 and response.json()["detail"]
+
+
+def test_an_empty_store_is_not_an_error(empty):
+    assert get(empty, "/status").json()["regions"] == []
+    assert get(empty, "/series").json()["data_available"] is False
+    assert get(empty, "/compare").json()["available"] is False
+    assert get(empty, "/map/grid").json()["cells"] == []
+    assert "unknown" in get(empty, "/summary").json()["lines"][-1]
+    assert get(empty, "/reports/summary.pdf").content.startswith(b"%PDF-")
 
 
 def test_a_broken_store_gives_a_clear_answer_and_no_crash(empty, monkeypatch):
