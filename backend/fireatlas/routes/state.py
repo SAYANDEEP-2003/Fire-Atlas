@@ -38,7 +38,8 @@ def status(db: Db) -> dict:
     regions = [{"code": row["code"], "name": row["name"], "synthetic": bool(row["synthetic"]),
                 "bbox": [row["west"], row["south"], row["east"], row["north"]], "sensors": {**everywhere, **known.get(row["code"], {})}}
                for row in db.execute("SELECT * FROM region WHERE code <> %s ORDER BY name", (WORLD,)).fetchall()]
-    answer = {"regions": regions, "whole_world": bool(everywhere), "synthetic": is_synthetic(db), "records": RECORDS, "today": date.today().isoformat()}
+    answer = {"regions": regions, "whole_world": bool(everywhere), "synthetic": is_synthetic(db), "records": RECORDS, "today": date.today().isoformat(),
+              "maptiler_key": settings.maptiler_key or None}
     if settings.public_site:
         return {**answer, "public": True}
     return {**answer, "public": False, "key_configured": bool(settings.firms_api_key),

@@ -128,3 +128,9 @@ def test_an_import_reports_its_error(empty, monkeypatch):
 def test_the_outlines_are_sent_compressed(client):
     answer = client.get("/reference/countries.geojson")
     assert answer.headers["content-encoding"] == "gzip" and len(answer.json()["features"]) > 200
+
+
+def test_the_map_key_is_told_only_when_there_is_one(client, monkeypatch):
+    assert get(client, "/status").json()["maptiler_key"] is None
+    monkeypatch.setenv("MAPTILER_KEY", " a-key ")
+    assert get(client, "/status").json()["maptiler_key"] == "a-key"
