@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 
 from fireatlas.analysis import maps
 from fireatlas.analysis.climatology import compare_month
+from fireatlas.analysis.seasons import fire_seasons
 from fireatlas.analysis.series import time_series
 from fireatlas.analysis.summary import explain, imagery
 from fireatlas.areas import AreaError
@@ -43,6 +44,12 @@ def compare(db: Db, area: AreaQuery, year: Year = None,
     if (year is None) != (month is None):
         raise AreaError("Give both a year and a month, or neither.")
     return {**compare_month(db, area, year, month, measure, first_year, last_year), "synthetic": is_synthetic(db)}
+
+
+@router.get("/seasons", tags=["Analysis"])
+def seasons(db: Db, area: AreaQuery) -> dict:
+    """The fire seasons of a place: when they usually start, peak and end, and when they did each year."""
+    return {**fire_seasons(db, area), "synthetic": is_synthetic(db)}
 
 
 @router.get("/harmonization", tags=["Analysis"])

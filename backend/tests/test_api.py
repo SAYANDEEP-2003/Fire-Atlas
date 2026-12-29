@@ -74,7 +74,12 @@ def test_wrong_requests_are_explained(client, path):
     assert response.status_code == 422 and response.json()["detail"]
 
 
+def test_the_fire_seasons(client):
+    assert get(client, "/seasons?region=IND").json()["seasons"][0]["peak"]["usual"]
+
+
 def test_an_empty_store_is_not_an_error(empty):
+    assert get(empty, "/seasons").json()["available"] is False
     assert get(empty, "/status").json()["regions"] == []
     assert get(empty, "/series").json()["data_available"] is False
     assert get(empty, "/compare").json()["available"] is False
