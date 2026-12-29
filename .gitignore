@@ -2,6 +2,10 @@
 .env
 data/
 
+# Private notes about the project
+guidance/
+project-guidance.txt
+
 # Python
 .venv/
 venv/
