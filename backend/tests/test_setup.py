@@ -1,8 +1,7 @@
 """The setup command makes the database and its user on a fresh PostgreSQL."""
 import psycopg
-import pytest
 
-from fireatlas import cli
+from fireatlas import cli, config
 from fireatlas.database import session
 
 
@@ -25,9 +24,20 @@ def test_makes_the_database_once_and_can_be_repeated(server, monkeypatch, capsys
             db.execute(f"DROP ROLE IF EXISTS {name}")
 
 
-def test_asks_for_a_password_of_its_own_first(server, monkeypatch):
+def test_makes_up_a_password_of_its_own(server, monkeypatch, tmp_path, capsys):
+    name = "fireatlas_newcomer_test"
     target = psycopg.conninfo.conninfo_to_dict(server)
-    monkeypatch.setenv("DATABASE_URL", f"postgresql://nobody@{target['host']}:{target['port']}/nothing")
-    monkeypatch.setenv("DATABASE_PASSWORD", "")
-    with pytest.raises(SystemExit, match="DATABASE_PASSWORD"):
+    monkeypatch.setattr(config, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setenv("DATABASE_URL", f"postgresql://{name}@{target['host']}:{target['port']}/{name}")
+    monkeypatch.delenv("DATABASE_PASSWORD", raising=False)
+    monkeypatch.setattr(cli, "getpass", lambda _: target.get("password") or "none")
+    try:
         cli.set_up()
+        word = config.get_settings().database_password
+        assert len(word) > 30 and word not in capsys.readouterr().out
+        with session() as db:
+            assert db.execute("SELECT current_user").fetchone()[0] == name
+    finally:
+        with psycopg.connect(server, autocommit=True) as db:
+            db.execute(f"DROP DATABASE IF EXISTS {name} WITH (FORCE)")
+            db.execute(f"DROP ROLE IF EXISTS {name}")

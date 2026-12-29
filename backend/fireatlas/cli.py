@@ -5,6 +5,8 @@ import argparse
 import json
 import logging
 import os
+import secrets
+import socket
 import sys
 import threading
 import webbrowser
@@ -18,7 +20,7 @@ from psycopg.sql import SQL, Identifier, Literal
 
 from fireatlas import accuracy, demo, roles
 from fireatlas.areas import AreaError
-from fireatlas.config import get_settings
+from fireatlas.config import add_to_env_file, get_settings
 from fireatlas.database import StoreMissing, prepare, session
 from fireatlas.harmonization.model import read_model
 from fireatlas.ingest import importer, world
@@ -33,6 +35,8 @@ def say(message: str, _progress: float = 0) -> None:
 
 def serve(args) -> None:
     import uvicorn
+    if args.set_up:
+        set_up(quiet=True)
     address = f"http://localhost:{args.port}"
     print(f"\n  Fire Atlas is at {address}\n  Close this window, or press Ctrl+C, to stop it.\n", flush=True)
     if not args.no_browser:
@@ -40,20 +44,28 @@ def serve(args) -> None:
     uvicorn.run("fireatlas.main:app", host="127.0.0.1", port=args.port, log_level="warning")
 
 
-def set_up() -> None:
+def set_up(quiet: bool = False) -> None:
     """Make the database and its user on this computer. Asks for the password of PostgreSQL's own user, which is not kept."""
     settings = get_settings()
     try:
         with session() as db:
             prepare(db)
-        return print("The database is ready.")
+        return None if quiet else print("The database is ready.")
     except StoreMissing:
+        target = conninfo_to_dict(settings.database_url)
+        place = target.get("host", "localhost"), int(target.get("port", 5432))
+        try:
+            socket.create_connection(place, 5).close()
+        except OSError:
+            sys.exit("Fire Atlas keeps its data in PostgreSQL, and that is not running on this computer. Install it from "
+                     "https://www.postgresql.org/download/ or start it, and then start Fire Atlas again.")
         if not settings.database_password:
-            sys.exit("First choose a password for the Fire Atlas database, and write it in the .env file as DATABASE_PASSWORD=...")
-    target = conninfo_to_dict(settings.database_url)
+            add_to_env_file("DATABASE_PASSWORD", secrets.token_urlsafe(24))
+            settings = get_settings()
+            print("Fire Atlas made up a password for its own database and wrote it in the .env file, which Git ignores.")
     print("PostgreSQL asks who may make a new database. Type the password that you chose when you installed PostgreSQL.")
     try:
-        admin = psycopg.connect(host=target.get("host", "localhost"), port=target.get("port", 5432), user="postgres", dbname="postgres",
+        admin = psycopg.connect(host=place[0], port=place[1], user="postgres", dbname="postgres",
                                 password=getpass("Password of the user postgres (it stays invisible): "), autocommit=True, connect_timeout=10)
     except psycopg.OperationalError:
         sys.exit("PostgreSQL did not accept that. Check that it is running and that the password is right, and try again.")
@@ -76,6 +88,7 @@ def main() -> None:
     command = commands.add_parser("serve", help="start the web app")
     command.add_argument("--port", type=int, default=8000)
     command.add_argument("--no-browser", action="store_true")
+    command.add_argument("--set-up", action="store_true", help="first make the database if there is none yet")
     commands.add_parser("setup", help="make the database in PostgreSQL, once")
     command = commands.add_parser("server-setup", help="for the public website: make the database with a user that writes and one that only reads")
     command.add_argument("part", choices=["users", "tables"])
