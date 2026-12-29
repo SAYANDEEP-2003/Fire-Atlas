@@ -114,7 +114,7 @@ def spots(db: Store, area: Area, start: date, end: date, row: int, column: int) 
     rows: list[list] = []
     if total:
         first, last = min(int(p.day.min()) for p in parts if len(p)), max(int(p.day.max()) for p in parts if len(p))
-        scale, months = Scale(db, modis_limit(read_model(db)), first, last), months_of(first, last)
+        scale, months = Scale(db, modis_limit(read_model(db)), sorted({int(r) for part in parts for r in np.unique(part.region)})), months_of(first, last)
         for part in parts:
             if every > 1:
                 part = part.take((part.lat * 31 + part.lon * 17 + part.minute) % every == 0)

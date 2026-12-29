@@ -9,6 +9,7 @@ from fireatlas.areas import Area, countries, in_polygons, region_ids
 from fireatlas.database import Store, cell_bounds, from_day, to_day
 from fireatlas.harmonization.merging import CELL_YEAR, unpack_record
 from fireatlas.harmonization.model import read_model
+from fireatlas.harmonization.seen import read_seen
 
 Daily = dict[int, tuple[int, int, float, float, int]]  # day -> modis, viirs, harmonized, frp sum, frp count
 
@@ -60,9 +61,9 @@ def known_days(db: Store, regions: list[int]) -> dict[int, tuple[bool, bool]]:
     """Days that are known for every region of the area, and which sensors saw them."""
     if not regions:
         return {}
-    return {row[0]: (row[1], row[2]) for row in db.execute(
-        """SELECT day, bool_and(modis), bool_and(snpp OR noaa20) FROM regime WHERE region_id = ANY(%s)
-           GROUP BY day HAVING count(*) = %s""", (regions, len(regions)))}
+    seen = read_seen(db, regions)
+    modis, viirs = ((seen.flags & flag > 0).all(axis=0).tolist() for flag in (1, 6))
+    return {day: (modis[day - seen.first], viirs[day - seen.first]) for day in seen.known.tolist()}
 
 
 def bucket_start(day: int, period: str) -> date:

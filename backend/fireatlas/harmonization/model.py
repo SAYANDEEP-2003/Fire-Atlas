@@ -32,11 +32,16 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
+from collections.abc import Callable
 from datetime import date, datetime, timezone
 
-from fireatlas.database import COLUMNS, Store, to_day, zone_sql
+import numpy as np
+
+from fireatlas.database import COLUMNS, Store, from_day, to_day, zone_sql
 from fireatlas.harmonization import merging
-from fireatlas.harmonization.scale import AQUA_START, NO_LIMIT
+from fireatlas.harmonization.scale import AQUA_START, NO_LIMIT, zone_of
+from fireatlas.harmonization.seen import FLAGS, Seen, coverage_flags, write_seen
+from fireatlas.harmonization.silence import leave_out_silent_days
 
 STABLE_UNTIL = date(2022, 12, 31)
 TERRA_YEARS = (2003, 2007)
@@ -81,50 +86,83 @@ class Factors:
         by_month = self._blend(self.months, (month, daynight), base)
         return self._blend(self.cells, (zone, month, daynight), by_zone * by_month / base)
 
-
-def _regimes(db: Store) -> None:
-    """Note which sources saw each region and day."""
-    db.execute("DELETE FROM regime")
-    db.execute("""INSERT INTO regime
-                  SELECT region_id, day, bool_or(source = 'MODIS'), bool_or(source = 'SNPP'), bool_or(source = 'NOAA20')
-                  FROM coverage GROUP BY region_id, day""")
+    def many(self, zone: np.ndarray, month: np.ndarray, night: np.ndarray) -> np.ndarray:
+        """The same for whole columns."""
+        found, at = np.unique((zone.astype(np.int64) * 13 + month) * 2 + night, return_inverse=True)
+        return np.array([self(key // 26, key // 2 % 13, "DN"[key % 2]) for key in found.tolist()], float)[at]
 
 
-def _collect(db: Store, satellite: str, first_year: int, last_year: int) -> Stats:
-    """What was counted on the days that both saw, per year, zone, month and pass, from ``shared_month``."""
-    stats: Stats = defaultdict(dict)
-    for year, zone, month, daynight, target, source in db.execute(f"""
-            SELECT year, {zone_sql()} AS zone, month, daynight, sum(target), sum(source) FROM shared_month
-            WHERE satellite = %s AND year BETWEEN %s AND %s GROUP BY 1, 2, 3, 4""", (satellite, first_year, last_year)):
-        stats[year][(zone, month, daynight)] = (target, source)
-    return dict(stats)
+def _collect(db: Store, satellite: str) -> Stats:
+    """What was counted on the days that both saw, per year, zone, month and pass."""
+    stats: Stats = {}
+    for (year,) in db.execute("SELECT DISTINCT year FROM shared WHERE satellite = %s ORDER BY year", (satellite,)).fetchall():
+        rows = merging.read_shared(db, satellite, year)
+        found, at = np.unique((zone_of(rows["cell"].astype(np.int64)) * 13 + rows["month"]) * 2 + rows["night"], return_inverse=True)
+        sums = [np.bincount(at, rows[name]).tolist() for name in ("target", "source")]
+        stats[year] = {(key // 26, key // 2 % 13, "DN"[key % 2]): pair
+                       for key, pair in zip(found.tolist(), zip(*sums, strict=True), strict=True)}
+    return stats
 
 
-def _overlap(db: Store, source: str, stable: int) -> tuple[int, bool]:
+def _overlap(seen: Seen, flag: int, stable: int) -> tuple[int, bool]:
     """On how many days MODIS and this satellite both flew, and whether the years of drift are needed to have enough."""
-    shared = f"SELECT count(DISTINCT day) FROM regime WHERE modis AND {source}"
-    stable_days = db.execute(shared + " AND day <= %s", (stable,)).fetchone()[0]
-    all_days = db.execute(shared).fetchone()[0]
+    both = (seen.flags & (1 | flag) == (1 | flag)).any(axis=0)
+    stable_days, all_days = int(both[:max(0, stable - seen.first + 1)].sum()), int(both.sum())
     drift = stable_days < MIN_OVERLAP_DAYS <= all_days
     return (all_days if drift else stable_days), drift
 
 
-def build(db: Store) -> dict:
-    """Work out the factors, test them and rebuild the merged record."""
+def stored_years(db: Store) -> list[int]:
+    first, last = db.execute("SELECT min(day), max(day) FROM day_count").fetchone()
+    return list(range(from_day(first).year, from_day(last).year + 1)) if first is not None else []
+
+
+def build(db: Store, everything: bool = True, progress: Callable[[str], None] = lambda _: None) -> dict:
+    """Work out the factors, test them and rebuild the merged record.
+
+    With ``everything=False`` the factors stay as they are, and only the years with
+    new hot spots are merged again. A daily update needs no more than that.
+    """
+    stable = to_day(STABLE_UNTIL)
+    seen = coverage_flags(db)
+    silent = leave_out_silent_days(db, seen)
+    model = read_model(db)
+    changed = [row[0] for row in db.execute("SELECT year FROM changed_year ORDER BY year DESC")]
+    with db.transaction():
+        write_seen(db, seen)
+    if everything or not (model and model["calibrated"]):
+        details = _calibrate(db, seen, stable, progress)
+        years = stored_years(db)[::-1]
+    else:
+        details, years = {k: v for k, v in model.items() if k != "built_at"}, changed
+    details["silent_days"] = silent
+    with db.transaction():
+        db.execute("""INSERT INTO model VALUES (1, %s, %s)
+                      ON CONFLICT (id) DO UPDATE SET built_at = excluded.built_at, details = excluded.details""",
+                   (datetime.now(timezone.utc).isoformat(timespec="seconds"), json.dumps(details)))
+    for year in years:
+        progress(f"Putting both sensors on one scale: {year}")
+        merging.merge(db, modis_limit(details), [year])
+    db.execute("DELETE FROM changed_year WHERE NOT year = ANY(%s)", (stored_years(db),))
+    return details
+
+
+def _calibrate(db: Store, seen: Seen, stable: int, progress: Callable[[str], None]) -> dict:
+    """Work out the factors from the days that MODIS and VIIRS both saw, and test them."""
     from fireatlas.harmonization.scorecard import scorecard
-    from fireatlas.harmonization.silence import leave_out_silent_days
     from fireatlas.harmonization.validation import validate
 
-    stable = to_day(STABLE_UNTIL)
-    with db.transaction():
-        _regimes(db)
-        silent = leave_out_silent_days(db)
-    overlap = {source: _overlap(db, source, stable) for source in VIIRS_SATELLITES}
-    merging.count_shared(db, STABLE_UNTIL.year, [VIIRS_SATELLITES[s] for s, (_, drift) in overlap.items() if drift], TERRA_YEARS)
+    overlap = {source: _overlap(seen, FLAGS[source.upper()], stable) for source in VIIRS_SATELLITES}
+    any_drift = any(drift for _, drift in overlap.values())
+    for year in stored_years(db):
+        if year <= STABLE_UNTIL.year or any_drift:
+            progress(f"Comparing the satellites: {year}")
+            merging.count_shared(db, seen, [year], TERRA_YEARS)
+    db.execute("DELETE FROM shared WHERE NOT year = ANY(%s)", (stored_years(db),))
     models, sources = {}, {}
     for source, satellite in VIIRS_SATELLITES.items():
         days, drift = overlap[source]
-        stats = _collect(db, satellite, 0, 9999)
+        stats = {year: rows for year, rows in _collect(db, satellite).items() if drift or year <= STABLE_UNTIL.year}
         factors = models[source] = Factors(stats)
         usable = bool(factors.single) and days >= MIN_OVERLAP_DAYS
         sources[source] = {
@@ -134,26 +172,10 @@ def build(db: Store) -> dict:
             "validation": validate(stats) if usable else None, "scorecard": scorecard(db, satellite, stats) if usable else None}
     calibrated = any(facts["calibrated"] for facts in sources.values())
     drift_used = calibrated and all(f["drift_years_used"] for f in sources.values() if f["calibrated"])
-    limit = NO_LIMIT if drift_used else stable
 
-    terra_stats = _collect(db, "T", *TERRA_YEARS)
+    terra_stats = _collect(db, "T")
     terra = Factors(terra_stats)
     terra_scaled = bool(terra.single) and len(terra_stats) >= 2
-
-    details = {
-        "calibrated": calibrated,
-        "scale": "MODIS-equivalent detections (Terra + Aqua)",
-        "sources": sources,
-        "modis_used_until": None if drift_used else STABLE_UNTIL.isoformat(),
-        "drift_years_used": drift_used,
-        "silent_days": silent,
-        "terra_only_scaled": terra_scaled,
-        "terra_only_until": AQUA_START.isoformat(),
-        "terra_single_ratio": terra.single,
-        "terra_validation": validate(terra_stats) if terra_scaled else None,
-        "zone_size_degrees": 2,
-        "shrink": SHRINK,
-    }
     zones = [row[0] for row in db.execute(f"""SELECT DISTINCT {zone_sql("cell.cell")} FROM (
         SELECT DISTINCT tile / 360 * 4 * {COLUMNS} + mod(tile, 360) * 4 AS cell FROM (
             SELECT DISTINCT tile FROM modis_spots UNION SELECT DISTINCT tile FROM viirs_spots) tiles) cell ORDER BY 1""")]
@@ -166,11 +188,19 @@ def build(db: Store) -> dict:
                     for month in range(1, 13):
                         for daynight in "DN":
                             copy.write_row((kind, zone, month, daynight, model(zone, month, daynight)))
-        db.execute("""INSERT INTO model VALUES (1, %s, %s)
-                      ON CONFLICT (id) DO UPDATE SET built_at = excluded.built_at, details = excluded.details""",
-                   (datetime.now(timezone.utc).isoformat(timespec="seconds"), json.dumps(details)))
-        merging.merge(db, limit)
-    return details
+    return {
+        "calibrated": calibrated,
+        "scale": "MODIS-equivalent detections (Terra + Aqua)",
+        "sources": sources,
+        "modis_used_until": None if drift_used else STABLE_UNTIL.isoformat(),
+        "drift_years_used": drift_used,
+        "terra_only_scaled": terra_scaled,
+        "terra_only_until": AQUA_START.isoformat(),
+        "terra_single_ratio": terra.single,
+        "terra_validation": validate(terra_stats) if terra_scaled else None,
+        "zone_size_degrees": 2,
+        "shrink": SHRINK,
+    }
 
 
 def modis_limit(model: dict | None) -> int:

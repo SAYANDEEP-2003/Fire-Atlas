@@ -14,6 +14,7 @@ from fireatlas.database import Store, cell_bounds, from_day, to_day
 from fireatlas.harmonization.merging import MAP, block_of, months_of, unpack_record
 from fireatlas.harmonization.model import modis_limit, read_model
 from fireatlas.harmonization.scale import Scale
+from fireatlas.harmonization.seen import read_seen, stored_days
 
 SATELLITE_NAMES = ("Terra", "Aqua", "Suomi NPP", "NOAA-20")
 STEADY_YEARS, STEADY_MONTHS = 5, 10
@@ -104,11 +105,7 @@ def difference_grid(db: Store, area: Area, year: int, month: int) -> dict:
     regions = regions_for(db, area)
     if not regions:
         return {"years": [], "cells": []}
-    complete = [row[0] for row in db.execute(
-        """SELECT c.year FROM regime r JOIN calendar c ON c.day = r.day
-            WHERE r.region_id = ANY(%s) AND c.month = %s GROUP BY c.year, c.month
-            HAVING count(*) = %s * (SELECT count(*) FROM calendar x WHERE x.year = c.year AND x.month = c.month)""",
-        (regions, month, len(regions)))]
+    complete = read_seen(db, regions).complete(month)
     years = [y for y in complete if y < year]
     if len(years) < 5 or year not in complete:
         return {"years": years, "cells": []}
@@ -155,10 +152,7 @@ def steady_cells(db: Store, area: Area) -> dict:
     nothing = {"years": [], "cells": [], "share": None}
     if not regions:
         return nothing
-    complete = [row[0] for row in db.execute(
-        """SELECT c.year FROM regime r JOIN calendar c ON c.day = r.day WHERE r.region_id = ANY(%s) GROUP BY c.year
-            HAVING count(*) = %s * (SELECT count(*) FROM calendar x WHERE x.year = c.year) ORDER BY c.year""",
-        (regions, len(regions)))]
+    complete = read_seen(db, regions).complete()
     years = complete[-STEADY_YEARS:]
     if len(years) < 3:
         return nothing
@@ -181,9 +175,10 @@ def steady_cells(db: Store, area: Area) -> dict:
 
 def _days(db: Store, regions: list[int], start: date | None, end: date | None) -> tuple[int, int] | None:
     """The stored days of the period."""
-    first, last = db.execute("SELECT min(day), max(day) FROM regime WHERE region_id = ANY(%s)", (regions,)).fetchone()
-    if first is None:
+    limits = stored_days(db, regions)
+    if not limits:
         return None
+    first, last = limits
     first, last = max(first, to_day(start) if start else first), min(last, to_day(end) if end else last)
     return (first, last) if first <= last else None
 
@@ -234,7 +229,7 @@ def detections(db: Store, area: Area, start: date | None, end: date | None, sens
     if not days:
         return
     first, last = days
-    scale = Scale(db, modis_limit(read_model(db)), first, last, regions)
+    scale = Scale(db, modis_limit(read_model(db)), regions)
     months = months_of(first, last)
     early = {tuple(row) for row in db.execute("""SELECT region_id, source, day FROM coverage WHERE region_id = ANY(%s)
                 AND day BETWEEN %s AND %s AND quality = 'near-real-time'""", (regions, first, last))}

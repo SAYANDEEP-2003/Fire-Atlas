@@ -77,6 +77,10 @@ def from_detections(region: int, detections: Sequence) -> Spots:
     return spots
 
 
+def together(parts: list[Spots]) -> Spots:
+    return Spots(*(np.concatenate([getattr(part, name) for part in parts]) for name in Spots.__dataclass_fields__))
+
+
 def _confidence(text: str) -> int:
     value = text.strip().lower()
     return CONFIDENCE[value] if value in CONFIDENCE else min(100, max(0, round(float(value))))

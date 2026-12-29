@@ -24,6 +24,7 @@ COLUMNS = 1440
 ROWS = 720
 ZONE_CELLS = 8  # a calibration zone is 8 x 8 cells, which is 2 x 2 degrees
 EPOCH = date(1970, 1, 1)
+WORLD = "WORLD"   # the region that holds what lies in no country. What is known for it is known for the whole world
 Store = psycopg.Connection
 
 SCHEMA = """
@@ -42,11 +43,14 @@ CREATE TABLE IF NOT EXISTS coverage (
     quality text NOT NULL CHECK (quality IN ('standard', 'near-real-time')),
     PRIMARY KEY (region_id, source, day)
 );
--- The same as one row per day: did each source see it?
-CREATE TABLE IF NOT EXISTS regime (
-    region_id integer NOT NULL, day integer NOT NULL,
-    modis boolean NOT NULL, snpp boolean NOT NULL, noaa20 boolean NOT NULL,
-    PRIMARY KEY (region_id, day)
+-- The same without the days on which a satellite was silent, as one byte for each day (see harmonization/seen.py).
+CREATE TABLE IF NOT EXISTS seen (region_id integer PRIMARY KEY, first_day integer NOT NULL, flags bytea NOT NULL);
+-- Years with new hot spots, which the merged record does not hold yet.
+CREATE TABLE IF NOT EXISTS changed_year (year integer PRIMARY KEY);
+-- What MODIS and each VIIRS satellite counted on the days that both saw: the factors and their tests are made from it.
+CREATE TABLE IF NOT EXISTS shared (
+    satellite text NOT NULL, year integer NOT NULL, part integer NOT NULL, record bytea NOT NULL,
+    PRIMARY KEY (satellite, year, part)
 );
 CREATE TABLE IF NOT EXISTS import_log (
     id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

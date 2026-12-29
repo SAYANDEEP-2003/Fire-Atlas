@@ -20,10 +20,13 @@ detections were independent. Fires come in clusters, so the real floor is higher
 from __future__ import annotations
 
 import math
-from collections import defaultdict
 
-from fireatlas.database import COLUMNS, Store, zone_sql
+import numpy as np
+
+from fireatlas.database import COLUMNS, Store
+from fireatlas.harmonization.merging import read_shared
 from fireatlas.harmonization.model import Factors, Stats
+from fireatlas.harmonization.scale import zone_of
 
 SIZES = {"2": 8, "1": 4, "0.5": 2, "0.25": 1}      # degrees -> cells along one side
 PIXEL_AREA = (0.375 / 1.0) ** 2                    # one 375 m pixel is this share of a 1 km pixel
@@ -46,12 +49,13 @@ class Tally:
         self.errors = dict.fromkeys(METHODS, 0.0)
         self.areas = 0
 
-    def add(self, observed: float, estimates: list[float]) -> None:
-        self.observed += observed
-        self.chance += chance_error(estimates[0])
-        self.areas += 1
+    def add(self, observed: np.ndarray, estimates: list[np.ndarray]) -> None:
+        self.observed += float(observed.sum())
+        expected, times = np.unique(np.round(estimates[0], 3), return_counts=True)
+        self.chance += sum(chance_error(value) * n for value, n in zip(expected.tolist(), times.tolist(), strict=True))
+        self.areas += len(observed)
         for method, estimate in zip(METHODS, estimates, strict=True):
-            self.errors[method] += abs(estimate - observed)
+            self.errors[method] += float(np.abs(estimate - observed).sum())
 
     def result(self) -> dict | None:
         if not self.observed:
@@ -64,24 +68,19 @@ def _score(db: Store, satellite: str, models: dict[int, Factors]) -> dict:
     """Compare what each year's model makes of VIIRS with what MODIS reported, month by month."""
     tallies = {name: Tally() for name in ("country", *SIZES)}
     for year, factors in models.items():
-        if not factors.single:
+        rows = read_shared(db, satellite, year)
+        if not factors.single or not len(rows):
             continue
-        sums = {name: defaultdict(lambda: [0.0] * (1 + len(METHODS))) for name in tallies}
-        for row in db.execute(f"""
-                SELECT region_id AS region, cell, {zone_sql()} AS zone, month, daynight, target AS modis, source AS viirs
-                FROM shared_month WHERE satellite = %s AND year = %s""", (satellite, year)):
-            viirs, line, column = row["viirs"], row["cell"] // COLUMNS, row["cell"] % COLUMNS
-            values = (row["modis"], viirs * factors(row["zone"], row["month"], row["daynight"]),
-                      viirs * factors.single, viirs * PIXEL_AREA)
-            keys = {"country": (row["region"], row["month"])}
-            keys.update({name: (line // side, column // side, row["month"]) for name, side in SIZES.items()})
-            for name, key in keys.items():
-                total = sums[name][key]
-                for index, value in enumerate(values):
-                    total[index] += value
-        for name, places in sums.items():
-            for observed, *estimates in places.values():
-                tallies[name].add(observed, estimates)
+        cell, month, viirs = rows["cell"].astype(np.int64), rows["month"].astype(np.int64), rows["source"].astype(float)
+        line, column = cell // COLUMNS, cell % COLUMNS
+        values = (rows["target"].astype(float), viirs * factors.many(zone_of(cell), month, rows["night"]),
+                  viirs * factors.single, viirs * PIXEL_AREA)
+        places = {"country": rows["region"].astype(np.int64)}
+        places.update({name: line // side * COLUMNS + column // side for name, side in SIZES.items()})
+        for name, place in places.items():
+            _, at = np.unique(place * 13 + month, return_inverse=True)
+            observed, *estimates = (np.bincount(at, value) for value in values)
+            tallies[name].add(observed, estimates)
     return {name: tally.result() for name, tally in tallies.items()}
 
 
