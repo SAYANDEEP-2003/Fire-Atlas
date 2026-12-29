@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import hashlib
 import tempfile
-from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -17,6 +16,7 @@ import numpy as np
 from fireatlas.areas import COUNTRY_FILE, countries, rows_inside
 from fireatlas.config import get_settings
 from fireatlas.database import COLUMNS, GRID, ROWS
+from fireatlas.once import once
 
 FINE = 25                 # fine squares along one side of a 0.25 degree square
 MIXED = 255
@@ -55,7 +55,7 @@ def _make() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     return coarse, mixed, fine
 
 
-@lru_cache(maxsize=1)
+@once(1)
 def _table() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     mark = hashlib.sha256(COUNTRY_FILE.read_bytes()).hexdigest()[:12]
     file = get_settings().data_dir / f"places-{mark}.npz"
@@ -70,6 +70,11 @@ def _table() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     where = np.zeros(ROWS * COLUMNS, np.int32)
     where[mixed] = np.arange(len(mixed))
     return coarse, where, fine
+
+
+def get_ready() -> None:
+    """Make the grid before the first visitor needs it."""
+    _table()
 
 
 def country_numbers(lon: np.ndarray, lat: np.ndarray) -> np.ndarray:

@@ -123,3 +123,8 @@ def test_an_import_reports_its_error(empty, monkeypatch):
     jobs._state.update(running=True, error=None)
     jobs._work("India", 2003, 2003, True, False, False)
     assert jobs.state()["running"] is False and "could not be reached" in jobs.state()["error"]
+
+
+def test_the_outlines_are_sent_compressed(client):
+    answer = client.get("/reference/countries.geojson")
+    assert answer.headers["content-encoding"] == "gzip" and len(answer.json()["features"]) > 200

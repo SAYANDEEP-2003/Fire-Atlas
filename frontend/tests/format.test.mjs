@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { rampColor, share } from '../src/colors.ts';
 import { addDays, dateIndex, dateName, daysBetween, number, parseBounds, rankName, signed } from '../src/format.ts';
 
 test('typed edges are checked before they are used', () => {
@@ -28,4 +29,10 @@ test('a place among other years is said in words', () => {
   assert.equal(rankName(50), 'about usual');
   assert.equal(rankName(100), 'more than nearly every other year');
   assert.equal(rankName(null), 'cannot be compared yet');
+});
+test('ramps start and end on their own colours', () => {
+  assert.equal(rampColor(['#000000', '#ffffff'], 0), 'rgb(0,0,0)');
+  assert.equal(rampColor(['#000000', '#ffffff'], 1), 'rgb(255,255,255)');
+  assert.equal(share(25, 100), 0.5);
+  assert.equal(share(5, 0), 0);
 });

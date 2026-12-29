@@ -1,14 +1,17 @@
 """The Fire Atlas web app: the API and the pages on one address, for one computer or as a public website."""
 from __future__ import annotations
 
+import gzip
 import logging
 from contextlib import asynccontextmanager
+from functools import lru_cache
 from pathlib import Path
+from threading import Thread
 from typing import Literal
 
 import psycopg
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from psycopg_pool import PoolTimeout
 from starlette.middleware.gzip import GZipMiddleware
@@ -18,6 +21,7 @@ from fireatlas import __version__
 from fireatlas.areas import COUNTRY_FILE, AreaError
 from fireatlas.config import get_settings
 from fireatlas.database import StoreMissing, prepare, session
+from fireatlas.places import get_ready
 from fireatlas.reading import close_readers
 from fireatlas.routes import routes_for
 from fireatlas.security import hide_secrets_in_logs, protect
@@ -28,12 +32,19 @@ PAGES = Path(__file__).parent / "pages"
 OWN = ["localhost", "127.0.0.1"]
 
 
+@lru_cache
+def packed_outlines() -> bytes:
+    """The outlines of all countries, compressed once and not for every visitor."""
+    return gzip.compress(COUNTRY_FILE.read_bytes())
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     hide_secrets_in_logs()
     if not get_settings().public_site:      # the website's user may not make tables, the import does that
         with session() as db:
             prepare(db)
+    Thread(target=get_ready, name="country grid", daemon=True).start()
     yield
     close_readers()
 
@@ -63,8 +74,8 @@ def create_app() -> FastAPI:
     app.include_router(routes_for(settings), prefix="/api/v1")
 
     @app.get("/reference/countries.geojson", include_in_schema=False)
-    def country_outlines() -> FileResponse:
-        return FileResponse(COUNTRY_FILE, media_type="application/geo+json", headers={"Cache-Control": "max-age=86400"})
+    def country_outlines() -> Response:
+        return Response(packed_outlines(), media_type="application/geo+json", headers={"Cache-Control": "max-age=86400", "Content-Encoding": "gzip"})
 
     @app.get("/progress", include_in_schema=False)
     def progress_page() -> FileResponse:

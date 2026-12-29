@@ -1,4 +1,6 @@
+import { SERVER } from './server';
 import { useEffect, useState } from 'react';
+import { waiting } from './loading';
 
 export type Bounds = [west: number, south: number, east: number, north: number];
 export type Measure = 'harmonized' | 'modis' | 'viirs';
@@ -7,6 +9,8 @@ export type Period = 'day' | 'month' | 'year';
 
 export interface Selection {
   region: string | null;
+  /** A state or province of the region, by its name. */
+  state?: string;
   bbox?: Bounds;
   polygon?: [number, number][];
   start: string;
@@ -14,10 +18,17 @@ export interface Selection {
 }
 export interface SensorDays { first: string; last: string; days: number; near_real_time_days: number }
 export interface Region { code: string; name: string; synthetic: boolean; bbox: Bounds; sensors: Partial<Record<Source, SensorDays>> }
-export interface SensorRecord { source: Source; sensor: 'MODIS' | 'VIIRS'; satellite: string; first: string; last: string | null; needs_key: boolean }
+/** `launched` and `first_picture` belong to the satellite and its camera. `first` is the first day of its fire record. */
+export interface SensorRecord { source: Source; sensor: 'MODIS' | 'VIIRS'; satellite: string; launched: string; first_picture: string | null; first: string; last: string | null; needs_key: boolean }
 export interface Status {
-  regions: Region[]; synthetic: boolean; key_configured: boolean; explain_configured: boolean; today: string; records: SensorRecord[];
-  import: { running: boolean; message: string; progress: number; error: string | null };
+  regions: Region[]; synthetic: boolean; today: string; records: SensorRecord[];
+  /** The record covers every country, and not only those that were imported one by one. */
+  whole_world: boolean;
+  /** MapTiler's key for the sharp satellite pictures, when the server has one. Everyone who opens the page can see it, so it only works for this site. */
+  maptiler_key?: string | null;
+  /** The public website leaves the rest out, because nobody can import there. */
+  public: boolean; key_configured?: boolean; explain_configured?: boolean;
+  import?: { running: boolean; message: string; progress: number; error: string | null };
 }
 export interface Bucket {
   period_start: string; modis: number | null; viirs: number | null; total: number; harmonized: number | null;
@@ -62,7 +73,7 @@ export interface SourceModel {
 }
 export interface Model {
   built_at: string; calibrated: boolean; sources: { snpp: SourceModel; noaa20: SourceModel };
-  silent_days?: Record<string, number>; modis_used_until: string | null; drift_years_used: boolean; terra_only_scaled: boolean; terra_only_until: string;
+  silent_days?: Record<string, number>; modis_used_until: string | null; drift_years_used: boolean; terra_only_scaled: boolean; terra_single_ratio?: number | null; terra_only_until: string;
 }
 export interface GridCell { west: number; south: number; harmonized: number; modis?: number; viirs?: number }
 export interface MonthsCell { west: number; south: number; months: number[] }
@@ -73,15 +84,35 @@ export interface Point {
   acq_datetime: string; latitude: number; longitude: number; sensor: 'MODIS' | 'VIIRS'; satellite: string;
   confidence: string; frp_mw: number | null; daynight: 'D' | 'N'; quality: string; modis_equivalent: number;
 }
+/** One day in detail: where it burned, by state or country and by map square, and its strongest hot spot. */
+export interface DayDetail {
+  available: boolean; day: string; night_percent: number | null;
+  places: { name: string; share: number }[];
+  /** `place` is a position in the list above. */
+  cells: { west: number; south: number; amount: number; place: number }[];
+  /** Hot spots in each hour of the day in UTC. Empty when there were none. */
+  hours: number[];
+  strongest: { frp_mw: number; latitude: number; longitude: number; satellite: string; time_utc: string; daynight: 'D' | 'N'; place: string } | null;
+}
+export interface Shapes { states: { name: string; rings: [number, number][][] }[] }
+export interface Weather {
+  available: boolean; warmest_c: number; coolest_c: number | null; usual_warmest_c: number | null; rain_mm: number | null; rain_week_mm: number | null; humidity_percent: number | null; wind_kmh: number | null;
+  source: string; source_url: string;
+  /** Only when an hour was asked for. */
+  hour?: { available: boolean; utc?: string; temperature_c?: number; humidity_percent?: number | null; rain_mm?: number | null; wind_kmh?: number | null; source?: string; source_url?: string };
+}
+/** `place` is the place that the stories name, and `why` says why there are none. */
+export interface News { available: boolean; place?: string; items: { kind: string; title: string; outlet: string; day: string; url: string; translated_from?: string | null; summary?: string | null }[]; why?: string; source?: string; source_url?: string }
 export interface Summary { lines: string[]; imagery: { day: string; browse_url: string } }
 
-const BASE = '/api/v1';
+const BASE = `${SERVER}/api/v1`;
 
 export function areaQuery(selection: Selection, withDates = true): string {
   const query = new URLSearchParams();
   if (selection.region) query.set('region', selection.region);
   if (selection.polygon) query.set('polygon', selection.polygon.map(([lon, lat]) => `${lon.toFixed(4)},${lat.toFixed(4)}`).join(';'));
   else if (selection.bbox) (['west', 'south', 'east', 'north'] as const).forEach((edge, i) => query.set(edge, String(selection.bbox![i])));
+  else if (selection.region && selection.state) query.set('state', selection.state);
   if (withDates) { query.set('start', selection.start); query.set('end', selection.end); }
   return query.toString();
 }
@@ -101,6 +132,17 @@ export async function send<T>(path: string, body?: unknown): Promise<T> {
   }));
 }
 
+const NO_ANSWER = /^(localhost|127\.)/.test(globalThis.location?.hostname ?? '') ? 'Fire Atlas is not running. Start it again, then open this page.' : 'Fire Atlas cannot be reached right now. Check the connection.';
+/** A busy server says how long to wait. Then the question is asked again. */
+async function patient(address: string, signal: AbortSignal): Promise<Response> {
+  for (let turn = 0; ; turn++) {
+    const response = await fetch(address, { signal });
+    if (response.status !== 429 || turn > 3) return response;
+    await new Promise(done => setTimeout(done, 1000 * Math.min(15, Number(response.headers.get('Retry-After')) || 2)));
+    signal.throwIfAborted();
+  }
+}
+
 export interface Resource<T> { data: T | null; error: string | null; loading: boolean }
 
 /** Loads an address and keeps the last answer on screen while the next one is on its way. */
@@ -109,15 +151,17 @@ export function useApi<T>(address: string | null, refresh = 0): Resource<T> {
   useEffect(() => {
     if (!address) { setState({ data: null, error: null, loading: false }); return; }
     const controller = new AbortController();
+    let open = true;
+    const done = () => { if (open) { open = false; waiting(-1); } };
+    waiting(1);
     setState(previous => ({ ...previous, loading: true, error: null }));
-    fetch(address, { signal: controller.signal }).then(response => read<T>(response))
+    patient(address, controller.signal).then(response => read<T>(response))
       .then(data => setState({ data, error: null, loading: false }))
       .catch((error: Error) => {
         if (error.name === 'AbortError') return;
-        const message = error instanceof TypeError ? 'Fire Atlas is not running. Start it again with start.bat.' : error.message;
-        setState({ data: null, error: message, loading: false });
-      });
-    return () => controller.abort();
+        setState({ data: null, error: error instanceof TypeError ? NO_ANSWER : error.message, loading: false });
+      }).finally(done);
+    return () => { controller.abort(); done(); };
   }, [address, refresh]);
   return state;
 }
