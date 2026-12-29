@@ -64,8 +64,13 @@ def from_detections(region: int, detections: Sequence) -> Spots:
         lat=column(round((d.lat + 90) * STEPS) for d in detections), lon=column(round((d.lon + 180) * STEPS) for d in detections),
         minute=column((d.minute for d in detections), np.int32),
         power=column(NO_POWER if d.frp is None else min(NO_POWER - 1, round(d.frp * 100)) for d in detections),
-        confidence=column((_confidence(d.confidence) for d in detections), np.int16),
+        confidence=column((confidence_number(d.confidence) for d in detections), np.int16),
         night=column((d.daynight == "N" for d in detections), bool))
+    return in_order(spots)
+
+
+def in_order(spots: Spots) -> Spots:
+    """Each hot spot once and in a fixed order."""
     order = np.lexsort((spots.lon, spots.lat, spots.minute, spots.satellite, spots.tile, spots.day))
     spots = spots.take(order)
     if len(spots) > 1:
@@ -81,9 +86,17 @@ def together(parts: list[Spots]) -> Spots:
     return Spots(*(np.concatenate([getattr(part, name) for part in parts]) for name in Spots.__dataclass_fields__))
 
 
-def _confidence(text: str) -> int:
+def confidence_number(text: str) -> int:
     value = text.strip().lower()
     return CONFIDENCE[value] if value in CONFIDENCE else min(100, max(0, round(float(value))))
+
+
+def power_number(text: str) -> int:
+    """The fire power in steps of 0.01 MW, from the text of a FIRMS file."""
+    try:
+        return min(NO_POWER - 1, round(max(0.0, float(text)) * 100))
+    except ValueError:
+        return NO_POWER
 
 
 def confidence_text(value: int) -> str:

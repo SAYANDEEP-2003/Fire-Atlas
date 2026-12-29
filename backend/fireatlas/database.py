@@ -45,6 +45,8 @@ CREATE TABLE IF NOT EXISTS coverage (
 );
 -- The same without the days on which a satellite was silent, as one byte for each day (see harmonization/seen.py).
 CREATE TABLE IF NOT EXISTS seen (region_id integer PRIMARY KEY, first_day integer NOT NULL, flags bytea NOT NULL);
+-- How far the import of the whole world is. The website shows it, so it holds numbers and dates and nothing else.
+CREATE TABLE IF NOT EXISTS import_state (id integer PRIMARY KEY CHECK (id = 1), state jsonb NOT NULL, at timestamptz NOT NULL DEFAULT now());
 -- Years with new hot spots, which the merged record does not hold yet.
 CREATE TABLE IF NOT EXISTS changed_year (year integer PRIMARY KEY);
 -- What MODIS and each VIIRS satellite counted on the days that both saw: the factors and their tests are made from it.

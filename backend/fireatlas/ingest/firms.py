@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import time
 import urllib.error
 import urllib.request
@@ -59,6 +60,10 @@ class FirmsError(RuntimeError):
 
 class KeyRefused(FirmsError):
     """NASA answered, but not to this map key."""
+
+
+class Limited(FirmsError):
+    """NASA answered with a message, as it does when the allowance of ten minutes is used up."""
 
 
 def _open(url: str, headers: dict | None = None, attempts: int = 4):
@@ -164,12 +169,30 @@ def availability(key: str) -> dict[str, tuple[date, date]]:
     return products
 
 
+def transactions(key: str) -> tuple[int, int] | None:
+    """How much of the allowance of ten minutes is used, and how large it is. None when NASA does not say."""
+    try:
+        with _open(f"{SITE}/mapserver/mapkey_status/?MAP_KEY={quote(key, safe='')}", attempts=1) as response:
+            answer = json.loads(response.read())
+        return int(answer["current_transactions"]), int(answer["transaction_limit"])
+    except (FirmsError, ValueError, KeyError, TypeError):
+        return None
+
+
+def fetch_world(key: str, product: str, first: date, days: int) -> bytes:
+    """Up to five days of one product for the whole world."""
+    return _area(key, product, "world", first, days)
+
+
 def fetch_area(key: str, product: str, bbox: tuple, first: date, days: int) -> bytes:
     """Up to five days of one product for a rectangle."""
-    area = ",".join(f"{edge:g}" for edge in bbox)
+    return _area(key, product, ",".join(f"{edge:g}" for edge in bbox), first, days)
+
+
+def _area(key: str, product: str, area: str, first: date, days: int) -> bytes:
     with _open(f"{SITE}/api/area/csv/{quote(key, safe='')}/{product}/{area}/{days}/{first}") as response:
         body = response.read()
     if not body.lstrip(b"\xef\xbb\xbf \r\n").lower().startswith((b"latitude", b"country_id")):
-        raise FirmsError("NASA FIRMS answered with a message instead of data. "
-                         "The map key may be wrong or over its limit.")
+        raise Limited("NASA FIRMS answered with a message instead of data. "
+                      "The map key may be wrong or over its limit.")
     return body
