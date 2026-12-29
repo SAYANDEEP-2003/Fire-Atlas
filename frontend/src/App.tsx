@@ -1,0 +1,144 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { readAddress, writeAddress } from './address';
+import { link, useApi, type Bounds, type Selection, type Shapes, type Status } from './api';
+import Controls, { dateChoices, type Extent } from './components/Controls';
+import DayTab from './components/DayTab';
+import Empty from './components/Empty';
+import { Icon } from './components/ui';
+import { day, longDay } from './format';
+import CalendarPage from './pages/CalendarPage';
+import DayPage from './pages/DayPage';
+import DownloadsPage from './pages/DownloadsPage';
+import MapPage from './pages/MapPage';
+import Overview from './pages/Overview';
+import ScalePage from './pages/ScalePage';
+import type { PageName, PageProps, Steps } from './pages/types';
+import { useLoading } from './loading';
+import { ownZone } from './zone';
+
+const PAGES: { id: PageName; label: string; short: string }[] = [
+  { id: 'overview', label: 'Overview', short: 'Overview' }, { id: 'map', label: 'Fire map', short: 'Map' },
+  { id: 'calendar', label: 'Burning calendar', short: 'Calendar' },
+  { id: 'scale', label: 'One scale for two sensors', short: 'One scale' }, { id: 'downloads', label: 'Downloads', short: 'Downloads' },
+];
+
+interface Progress { percent: number; doing: string }
+/** The country that the page opens on, when it is stored. */
+const HOME = 'IND';
+const CLOCK = { time: '', zone: ownZone() };
+const stepsOf = (iso: string | null): Steps => ({ year: iso ? Number(iso.slice(0, 4)) : null, month: iso ? Number(iso.slice(5, 7)) - 1 : null, day: iso });
+
+export default function App() {
+  const [page, setPage] = useState<PageName>(() => readAddress(window.location.hash).page);
+  const [tick, setTick] = useState(0);
+  const [version, setVersion] = useState(0);
+  const [wanted, setWanted] = useState<Selection | null>(() => readAddress(window.location.hash).selection);
+  const [openDay, setOpenDay] = useState<string | null>(() => readAddress(window.location.hash).day ?? null);
+  const [steps, setSteps] = useState<Steps>(() => stepsOf(openDay));
+  const [cameBack, setCameBack] = useState(false);
+  const before = useRef(page);
+  const [copied, setCopied] = useState(false);
+  const { data: status, error } = useApi<Status>(link('/status'), tick);
+  const busy = useLoading();
+  const running = status?.import?.running ?? false;
+  const loading = useApi<{ progress: Progress | null }>(status?.whole_world || status?.public ? link('/progress') : null, tick).data?.progress;
+
+  useEffect(() => { if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual'; }, []);
+  useEffect(() => {
+    const follow = () => {
+      const place = readAddress(window.location.hash);
+      setCameBack(before.current === 'day' && place.page === 'calendar');
+      before.current = place.page;
+      setPage(place.page);
+      // The tab of a day lives only as long as its page is open.
+      setOpenDay(place.page === 'day' ? place.day! : null);
+      if (place.page === 'day') setSteps(stepsOf(place.day!));
+      if (place.selection) setWanted(place.selection);
+      window.scrollTo(0, 0);
+    };
+    window.addEventListener('hashchange', follow);
+    return () => window.removeEventListener('hashchange', follow);
+  }, []);
+  // On a narrow screen the row of tabs scrolls sideways, so the open tab moves into view.
+  useEffect(() => { const row = document.querySelector<HTMLElement>('.top nav'), tab = row?.querySelector<HTMLElement>('[aria-current]'); if (row && tab && row.scrollWidth > row.clientWidth) row.scrollTo({ left: tab.offsetLeft - (row.clientWidth - tab.offsetWidth) / 2, behavior: 'smooth' }); }, [page, openDay]);
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => setTick(value => value + 1), 1500);
+    return () => { clearInterval(timer); setVersion(value => value + 1); setWanted(null); };
+  }, [running]);
+  const open = useCallback((next: PageName) => { window.location.hash = next; }, []);
+  const showDay = useCallback((iso: string) => { window.location.hash = `day?day=${iso}`; }, []);
+  // From one day to the next inside its own tab. The browser's Back button still leads to the calendar.
+  const turnTo = useCallback((iso: string) => { setOpenDay(iso); setSteps(stepsOf(iso)); }, []);
+
+  const extent = useMemo<Extent | null>(() => {
+    if (!status?.regions.length) return null;
+    const chosen = wanted?.region ? status.regions.filter(region => region.code === wanted.region) : status.regions;
+    const sensors = (chosen.length ? chosen : status.regions).flatMap(region => Object.values(region.sensors));
+    if (!sensors.length) return null;
+    return { first: sensors.map(item => item!.first).sort()[0], last: sensors.map(item => item!.last).sort().reverse()[0] };
+  }, [status, wanted?.region]);
+  const selection = useMemo<Selection | null>(() => {
+    if (!extent || !status) return null;
+    const known = wanted && (!wanted.region || status.regions.some(region => region.code === wanted.region));
+    if (known) return { ...wanted, start: wanted.start < extent.first ? extent.first : wanted.start, end: wanted.end > extent.last ? extent.last : wanted.end };
+    const [latest] = dateChoices(extent);
+    return { region: (status.regions.find(region => region.code === HOME) ?? status.regions[0]).code, start: latest.start, end: latest.end };
+  }, [extent, status, wanted]);
+
+  // Keep the address in step, so that it can be bookmarked or shared. This adds nothing to the browser's history.
+  const address = selection ? writeAddress({ page, selection, day: openDay }) : writeAddress({ page, selection: null, day: openDay });
+  useEffect(() => { if (selection && window.location.hash !== address) try { window.history.replaceState(null, '', address); } catch { /* some frames do not let a page change its address */ } }, [address, selection]);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(window.location.href); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { /* the address bar holds the same link */ }
+  };
+
+  // The states of the chosen country.
+  const shapes = useApi<Shapes>(selection?.region ? link('/shapes', `region=${selection.region}`) : null);
+  const states = useMemo(() => shapes.data?.states.map(state => state.name) ?? [], [shapes.data]);
+  const drawn = Boolean(selection?.bbox || selection?.polygon);
+  const outline = useMemo(() => (!drawn && selection?.state && shapes.data?.states.find(state => state.name === selection.state)?.rings) || null, [drawn, selection?.state, shapes.data]);
+  const frame = useMemo<Bounds | null>(() => {
+    if (!selection) return null;
+    const points = selection.polygon ?? (outline ? outline.flat() : null);
+    if (points) { const xs = points.map(point => point[0]), ys = points.map(point => point[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; }
+    return selection.bbox ?? status?.regions.find(region => region.code === selection.region)?.bbox ?? null;
+  }, [selection?.polygon, selection?.bbox, selection?.region, outline, status]);
+  const title = page === 'day' ? longDay(openDay!) : PAGES.find(item => item.id === page)!.label;
+  const props: PageProps | null = status && selection ? { selection, setSelection: setWanted, status, regions: status.regions, version, open, states, clock: CLOCK, outline, frame } : null;
+  return <div className="shell">
+    {busy && <div className="loading-line" role="status"><span className="sr-only">Loading</span></div>}
+    <a className="skip" href="#main" onClick={event => { event.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to the content</a>
+    <header className="top">
+      <button className="brand" onClick={() => open('overview')}><span>Fire Atlas</span></button>
+      <nav aria-label="Pages">{PAGES.map(item => {
+        const button = <button key={item.id} aria-current={item.id === page ? 'page' : undefined} onClick={() => open(item.id)}>{item.short}</button>;
+        return item.id === 'calendar' ? <DayTab key={item.id} day={page === 'day' ? openDay : null} onOpen={() => showDay(openDay!)} onClose={() => open('calendar')}>{button}</DayTab> : button;
+      })}</nav>
+      {props && <div className="top-actions">
+        <button className="button quiet small" onClick={() => void copy()} title="Copy a link to this view"><Icon name="link" size={15} /><span>{copied ? 'Copied' : 'Copy link'}</span></button></div>}
+    </header>
+    <main id="main" tabIndex={-1} className={props ? `is-${page}` : ''}>
+      {loading && loading.percent < 100 && !status?.synthetic && <div className="demo-bar" role="status"><b>The record is still loading: {loading.percent}%.</b> The newest years come first, so older dates are not here yet. <a href="/progress">See how far it is</a></div>}
+      {status?.synthetic && <div className="demo-bar" role="status"><b>Made-up data.</b> These fires are invented and are not NASA observations.</div>}
+      {error && <div className="notice is-error" role="alert">{error}<button className="button small" onClick={() => setTick(value => value + 1)}>Try again</button></div>}
+      {!status && !error && <div className="waiting" role="status">Loading…</div>}
+      {status && !props && <Empty isPublic={Boolean(status.public)} />}
+      {props && <>
+        <header className="page-head">{page === 'overview' ? <span /> : <h1>{title}</h1>}
+          {page !== 'scale' && extent && <Controls states={states} everywhere={status?.whole_world} regions={props.regions} selection={props.selection} extent={extent} withDates={page !== 'calendar' && page !== 'day'} onChange={setWanted} />}</header>
+        {page === 'overview' && <Overview {...props} />}
+        {page === 'map' && <MapPage {...props} />}
+        {page === 'calendar' && <CalendarPage {...props} steps={steps} onSteps={setSteps} onDay={showDay} cameBack={cameBack} />}
+        {page === 'day' && openDay && <DayPage {...props} day={openDay} onDay={turnTo} />}
+        {page === 'scale' && <ScalePage {...props} />}
+        {page === 'downloads' && <DownloadsPage {...props} />}
+      </>}
+    </main>
+    <footer className="foot">
+      <p>{extent && !status?.synthetic ? `NASA FIRMS hot spots up to ${day(extent.last)}. ` : ''}A detection is a satellite observation, not a separate fire. Country outlines from Natural Earth.</p>
+      <div className="foot-team"><img src="/beyond-gravity.svg" alt="Beyond Gravity" width={56} height={73} loading="lazy" />
+        <p>Fire data: NASA FIRMS.<br />Created at the NASA Space Apps Challenge 2026 hackathon by Team Beyond Gravity.<br />Website design and development © 2026 Developers of Team Beyond Gravity. All rights reserved.</p></div>
+    </footer>
+  </div>;
+}
