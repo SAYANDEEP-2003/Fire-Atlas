@@ -4,9 +4,13 @@ import { link, useApi, type Bounds, type Selection, type Shapes, type Status } f
 import Controls, { dateChoices, type Extent } from './components/Controls';
 import DayTab from './components/DayTab';
 import Empty from './components/Empty';
+import Tour from './components/Tour';
+import HomePage from './home/HomePage';
+import { noAnswers, toClock, toSelection, type Answers } from './home/StartForm';
 import { Icon } from './components/ui';
 import { day, longDay } from './format';
 import CalendarPage from './pages/CalendarPage';
+import ComparePage from './pages/ComparePage';
 import DayPage from './pages/DayPage';
 import DownloadsPage from './pages/DownloadsPage';
 import MapPage from './pages/MapPage';
@@ -14,18 +18,17 @@ import Overview from './pages/Overview';
 import ScalePage from './pages/ScalePage';
 import type { PageName, PageProps, Steps } from './pages/types';
 import { useLoading } from './loading';
-import { ownZone } from './zone';
+import { clockName, minutesOf, ownZone, zoneName } from './zone';
 
 const PAGES: { id: PageName; label: string; short: string }[] = [
-  { id: 'overview', label: 'Overview', short: 'Overview' }, { id: 'map', label: 'Fire map', short: 'Map' },
-  { id: 'calendar', label: 'Burning calendar', short: 'Calendar' },
+  { id: 'home', label: 'Fire Atlas', short: 'Home' }, { id: 'overview', label: 'Overview', short: 'Overview' }, { id: 'map', label: 'Fire map', short: 'Map' },
+  { id: 'calendar', label: 'Burning calendar', short: 'Calendar' }, { id: 'compare', label: 'Compare', short: 'Compare' },
   { id: 'scale', label: 'One scale for two sensors', short: 'One scale' }, { id: 'downloads', label: 'Downloads', short: 'Downloads' },
 ];
 
 interface Progress { percent: number; doing: string }
 /** The country that the page opens on, when it is stored. */
 const HOME = 'IND';
-const CLOCK = { time: '', zone: ownZone() };
 const stepsOf = (iso: string | null): Steps => ({ year: iso ? Number(iso.slice(0, 4)) : null, month: iso ? Number(iso.slice(5, 7)) - 1 : null, day: iso });
 
 export default function App() {
@@ -37,7 +40,10 @@ export default function App() {
   const [steps, setSteps] = useState<Steps>(() => stepsOf(openDay));
   const [cameBack, setCameBack] = useState(false);
   const before = useRef(page);
+  const [touring, setTouring] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [answers, setAnswers] = useState<Answers>(() => noAnswers(ownZone()));
+  const [ran, setRan] = useState<Answers | null>(null);
   const { data: status, error } = useApi<Status>(link('/status'), tick);
   const busy = useLoading();
   const running = status?.import?.running ?? false;
@@ -70,6 +76,7 @@ export default function App() {
   const showDay = useCallback((iso: string) => { window.location.hash = `day?day=${iso}`; }, []);
   // From one day to the next inside its own tab. The browser's Back button still leads to the calendar.
   const turnTo = useCallback((iso: string) => { setOpenDay(iso); setSteps(stepsOf(iso)); }, []);
+  const leaveTour = useCallback(() => setTouring(false), []);
 
   const extent = useMemo<Extent | null>(() => {
     if (!status?.regions.length) return null;
@@ -93,9 +100,9 @@ export default function App() {
     try { await navigator.clipboard.writeText(window.location.href); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { /* the address bar holds the same link */ }
   };
 
-  // The states of the chosen country.
-  const shapes = useApi<Shapes>(selection?.region ? link('/shapes', `region=${selection.region}`) : null);
-  const states = useMemo(() => shapes.data?.states.map(state => state.name) ?? [], [shapes.data]);
+  // The states of the chosen country, and those of the country that is being picked on the Home page.
+  const shapes = useApi<Shapes>(selection?.region ? link('/shapes', `region=${selection.region}`) : null), asked = useApi<Shapes>(answers.country && answers.country !== selection?.region ? link('/shapes', `region=${answers.country}`) : null);
+  const states = useMemo(() => shapes.data?.states.map(state => state.name) ?? [], [shapes.data]), askStates = useMemo(() => (answers.country === selection?.region ? shapes : asked).data?.states.map(state => state.name) ?? [], [answers.country, selection?.region, shapes.data, asked.data]);
   const drawn = Boolean(selection?.bbox || selection?.polygon);
   const outline = useMemo(() => (!drawn && selection?.state && shapes.data?.states.find(state => state.name === selection.state)?.rings) || null, [drawn, selection?.state, shapes.data]);
   const frame = useMemo<Bounds | null>(() => {
@@ -104,13 +111,19 @@ export default function App() {
     if (points) { const xs = points.map(point => point[0]), ys = points.map(point => point[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; }
     return selection.bbox ?? status?.regions.find(region => region.code === selection.region)?.bbox ?? null;
   }, [selection?.polygon, selection?.bbox, selection?.region, outline, status]);
+  const clock = useMemo(() => toClock(ran ?? answers), [ran, answers]);
+  // The new place and dates travel in the address, together with the page.
+  const run = () => { if (!status || !extent) return; setRan(answers); window.location.hash = writeAddress({ page: 'overview', selection: toSelection(answers, status.regions, extent) }); };
+  const chosen = ran && status && extent && selection ? toSelection(ran, status.regions, extent) : null;
+  const stillChosen = Boolean(chosen && selection && chosen.start === selection.start && chosen.end === selection.end && chosen.region === selection.region && chosen.state === selection.state && !selection.bbox && !selection.polygon);
+  const changeChoice = () => { open('home'); setTimeout(() => document.querySelector('.home-ask')?.scrollIntoView({ block: 'center' }), 120); };
   const title = page === 'day' ? longDay(openDay!) : PAGES.find(item => item.id === page)!.label;
-  const props: PageProps | null = status && selection ? { selection, setSelection: setWanted, status, regions: status.regions, version, open, states, clock: CLOCK, outline, frame } : null;
+  const props: PageProps | null = status && selection ? { selection, setSelection: setWanted, status, regions: status.regions, version, open, states, clock, outline, frame } : null;
   return <div className="shell">
     {busy && <div className="loading-line" role="status"><span className="sr-only">Loading</span></div>}
     <a className="skip" href="#main" onClick={event => { event.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to the content</a>
     <header className="top">
-      <button className="brand" onClick={() => open('overview')}><span>Fire Atlas</span></button>
+      <button className="brand" onClick={() => open('home')}><span>Fire Atlas</span></button>
       <nav aria-label="Pages">{PAGES.map(item => {
         const button = <button key={item.id} aria-current={item.id === page ? 'page' : undefined} onClick={() => open(item.id)}>{item.short}</button>;
         return item.id === 'calendar' ? <DayTab key={item.id} day={page === 'day' ? openDay : null} onOpen={() => showDay(openDay!)} onClose={() => open('calendar')}>{button}</DayTab> : button;
@@ -119,22 +132,27 @@ export default function App() {
         <button className="button quiet small" onClick={() => void copy()} title="Copy a link to this view"><Icon name="link" size={15} /><span>{copied ? 'Copied' : 'Copy link'}</span></button></div>}
     </header>
     <main id="main" tabIndex={-1} className={props ? `is-${page}` : ''}>
-      {loading && loading.percent < 100 && !status?.synthetic && <div className="demo-bar" role="status"><b>The record is still loading: {loading.percent}%.</b> The newest years come first, so older dates are not here yet. <a href="/progress">See how far it is</a></div>}
-      {status?.synthetic && <div className="demo-bar" role="status"><b>Made-up data.</b> These fires are invented and are not NASA observations.</div>}
+      {loading && loading.percent < 100 && !status?.synthetic && page !== 'home' && <div className="demo-bar" role="status"><b>The record is still loading: {loading.percent}%.</b> The newest years come first, so older dates are not here yet. <a href="/progress">See how far it is</a></div>}
+      {status?.synthetic && page !== 'home' && <div className="demo-bar" role="status"><b>Made-up data.</b> These fires are invented and are not NASA observations.</div>}
       {error && <div className="notice is-error" role="alert">{error}<button className="button small" onClick={() => setTick(value => value + 1)}>Try again</button></div>}
       {!status && !error && <div className="waiting" role="status">Loading…</div>}
       {status && !props && <Empty isPublic={Boolean(status.public)} />}
-      {props && <>
+      {props && page === 'home' && extent && <HomePage {...props} extent={extent} answers={answers} onAnswers={setAnswers} states={askStates} onRun={run} onTour={() => setTouring(true)} />}
+      {props && page !== 'home' && <>
         <header className="page-head">{page === 'overview' ? <span /> : <h1>{title}</h1>}
-          {page !== 'scale' && extent && <Controls states={states} everywhere={status?.whole_world} regions={props.regions} selection={props.selection} extent={extent} withDates={page !== 'calendar' && page !== 'day'} onChange={setWanted} />}</header>
+          {page !== 'scale' && page !== 'compare' && extent && <Controls states={states} everywhere={status?.whole_world} regions={props.regions} selection={props.selection} extent={extent} withDates={page !== 'calendar' && page !== 'day'} onChange={setWanted} />}</header>
+        {page === 'overview' && stillChosen && ran && <div className="chosen" role="status"><b>You chose</b><span>{ran.state ? `${ran.state}, ` : ''}{props.regions.find(region => region.code === selection!.region)?.name}</span><span>{selection!.start === selection!.end ? day(selection!.start) : `${day(selection!.start)} to ${day(selection!.end)}`}</span>{ran.time && <span>{clockName(minutesOf(ran.time))}, {zoneName(ran.zone)} time</span>}
+          <button className="link" onClick={changeChoice}>Change</button>{selection!.start === selection!.end && <button className="button small" onClick={() => showDay(selection!.start)}>Open that day</button>}</div>}
         {page === 'overview' && <Overview {...props} />}
         {page === 'map' && <MapPage {...props} />}
         {page === 'calendar' && <CalendarPage {...props} steps={steps} onSteps={setSteps} onDay={showDay} cameBack={cameBack} />}
         {page === 'day' && openDay && <DayPage {...props} day={openDay} onDay={turnTo} />}
+        {page === 'compare' && <ComparePage {...props} />}
         {page === 'scale' && <ScalePage {...props} />}
         {page === 'downloads' && <DownloadsPage {...props} />}
       </>}
     </main>
+    {touring && props && <Tour open={open} showDay={showDay} lastDay={extent!.last} onClose={leaveTour} />}
     <footer className="foot">
       <p>{extent && !status?.synthetic ? `NASA FIRMS hot spots up to ${day(extent.last)}. ` : ''}A detection is a satellite observation, not a separate fire. Country outlines from Natural Earth.</p>
       <div className="foot-team"><img src="/beyond-gravity.svg" alt="Beyond Gravity" width={56} height={73} loading="lazy" />

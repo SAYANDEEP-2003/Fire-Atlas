@@ -1,7 +1,7 @@
 import type { Bounds, Selection } from './api';
 import type { PageName } from './pages/types';
 
-const PAGES: PageName[] = ['overview', 'map', 'calendar', 'day', 'scale', 'downloads'];
+const PAGES: PageName[] = ['home', 'overview', 'map', 'calendar', 'day', 'compare', 'scale', 'downloads'];
 const DAY = /^\d{4}-\d\d-\d\d$/;
 
 export interface Place { page: PageName; selection: Selection | null; day?: string | null }
@@ -11,7 +11,7 @@ export function readAddress(hash: string): Place {
   const [name, query = ''] = hash.replace(/^#/, '').split('?');
   const values = new URLSearchParams(query);
   const day = DAY.test(values.get('day') ?? '') && !Number.isNaN(Date.parse(values.get('day')!)) ? values.get('day') : null;
-  const asked = PAGES.find(item => item === name) ?? 'overview';
+  const asked = PAGES.find(item => item === name) ?? 'home';
   const page = asked === 'day' && !day ? 'calendar' : asked;
   const start = values.get('start') ?? '', end = values.get('end') ?? '';
   if (!DAY.test(start) || !DAY.test(end) || start > end) return { page, selection: null, day };

@@ -9,7 +9,7 @@ class Safe extends Component<{ children: ReactNode }, { error: string }> {
   static getDerivedStateFromError(error: Error) { return { error: error?.message || 'unknown' }; }
   render() {
     return this.state.error ? <div className="crash" role="alert"><h1>Fire Atlas stopped</h1><p>Something went wrong while this page was drawn. Open it again to carry on.</p>
-      <button className="button" onClick={() => { window.location.hash = 'overview'; this.setState({ error: '' }); }}>Open the Overview</button><small>What the browser said: {this.state.error}</small></div> : this.props.children;
+      <button className="button" onClick={() => { window.location.hash = 'home'; this.setState({ error: '' }); }}>Go to Home</button><small>What the browser said: {this.state.error}</small></div> : this.props.children;
   }
 }
 // The words "Fire Atlas" and the turning ring are drawn first. Then the page starts.
