@@ -10,7 +10,7 @@ import numpy as np
 from fireatlas import spots
 from fireatlas.analysis.series import regions_for
 from fireatlas.areas import Area
-from fireatlas.database import Store, cell_bounds, from_day, to_day
+from fireatlas.database import COLUMNS, ROWS, Store, cell_bounds, from_day, to_day
 from fireatlas.harmonization.merging import MAP, block_of, months_of, unpack_record
 from fireatlas.harmonization.model import modis_limit, read_model
 from fireatlas.harmonization.scale import Scale
@@ -21,17 +21,26 @@ STEADY_YEARS, STEADY_MONTHS = 5, 10
 SENSORS = {"ALL": ("MODIS", "VIIRS"), "MODIS": ("MODIS",), "VIIRS": ("VIIRS",)}
 
 
-def _split(start: date, end: date) -> tuple[tuple[date, date] | None, list[tuple[int, int]]]:
-    """A period as whole months, which are summed already, and the days left over at both ends."""
+Span = tuple[int, int]
+
+
+def _split(start: date, end: date) -> tuple[Span | None, list[Span], list[Span]]:
+    """A period as whole years and whole months, which are summed already, and the days left over.
+
+    Years are given as numbers, months as year * 12 + month - 1, and days as days since 1970.
+    """
     first, last = to_day(start), to_day(end)
-    begin = start if start.day == 1 else (date(start.year + start.month // 12, start.month % 12 + 1, 1))
-    stop = date(end.year, end.month, 1)
-    if from_day(last + 1).day == 1:
-        stop = from_day(last + 1)
-    if to_day(begin) >= to_day(stop):
-        return None, [(first, last)]
-    ends = [(first, to_day(begin) - 1), (to_day(stop), last)]
-    return (begin, from_day(to_day(stop) - 1)), [(a, b) for a, b in ends if a <= b]
+    begin = start.year * 12 + start.month - (start.day == 1)              # the first whole month
+    stop = end.year * 12 + end.month - (from_day(last + 1).day != 1)      # the month after the last whole one
+    if begin >= stop:
+        return None, [], [(first, last)]
+    edge = [to_day(date(m // 12, m % 12 + 1, 1)) for m in (begin, stop)]
+    days = [span for span in ((first, edge[0] - 1), (edge[1], last)) if span[0] <= span[1]]
+    year, after = -(-begin // 12), stop // 12
+    if year >= after:
+        return None, [(begin, stop - 1)], days
+    months = [span for span in ((begin, year * 12 - 1), (after * 12, stop - 1)) if span[0] <= span[1]]
+    return (year, after - 1), months, days
 
 
 def map_blocks(area: Area) -> list[int] | None:
@@ -39,48 +48,62 @@ def map_blocks(area: Area) -> list[int] | None:
     return None if area.is_whole else np.unique(block_of(np.array(area.cells()))).tolist()
 
 
-def _read(db: Store, table: str, when: str, values: tuple, regions: list[int] | None, blocks: list[int] | None,
-          cells: np.ndarray | None, names: tuple[str, ...] = ()) -> np.ndarray:
-    """Packed cells of ``merged_day`` or ``merged_month`` as one table, with the asked columns beside them."""
+def _records(db: Store, table: str, when: str, values: tuple, regions: list[int] | None, blocks: list[int] | None,
+             cells: np.ndarray | None, names: tuple[str, ...] = ()) -> Iterator[tuple[list, np.ndarray]]:
+    """Packed cells of ``merged_day`` or ``merged_month``, one piece after the other, with the asked columns beside them."""
     where, more = ("", ()) if blocks is None else ("AND block = ANY(%s)", (blocks,))
-    parts = []
     for *named, record in db.execute(f"SELECT {''.join(name + ', ' for name in names)}record FROM {table} WHERE {when} {where}",
                                      (*values, *more)):
         rows = unpack_record(record, MAP)
+        if regions is not None:
+            rows = rows[np.isin(rows["region"], regions)]
+        if cells is not None:
+            rows = rows[np.isin(rows["cell"], cells)]
+        yield named, rows
+
+
+def monthly_cells(db: Store, area: Area, regions: list[int], years: Span, month: int | None = None) -> np.ndarray:
+    """The cells of an area for each month of some years, or for one calendar month of them."""
+    when, values = ("year BETWEEN %s AND %s AND month > 0", years) if month is None else ("year BETWEEN %s AND %s AND month = %s", (*years, month))
+    parts = [np.zeros(0, WIDE)]
+    for (year, its_month), rows in _records(db, "merged_month", when, values, regions, map_blocks(area),
+                                            None if area.is_whole else np.array(area.cells()), ("year", "month")):
         part = np.zeros(len(rows), WIDE)
         for name in MAP.names:
             part[name] = rows[name]
-        for name, value in zip(names, named, strict=True):
-            part[name] = value
-        if regions is not None:
-            part = part[np.isin(part["region"], regions)]
-        if cells is not None:
-            part = part[np.isin(part["cell"], cells)]
+        part["year"], part["month"] = year, its_month
         parts.append(part)
-    return np.concatenate(parts) if parts else np.zeros(0, WIDE)
-
-
-def monthly_cells(db: Store, area: Area, regions: list[int], years: tuple[int, int], month: int | None = None) -> np.ndarray:
-    """The cells of an area for each month of some years, or for one calendar month of them."""
-    when, values = ("year BETWEEN %s AND %s", years) if month is None else ("year BETWEEN %s AND %s AND month = %s", (*years, month))
-    return _read(db, "merged_month", when, values, regions, map_blocks(area), None if area.is_whole else np.array(area.cells()),
-                 ("year", "month"))
+    return np.concatenate(parts)
 
 
 def cell_sums(db: Store, start: date, end: date, regions: list[int] | None = None, blocks: list[int] | None = None,
               cells: np.ndarray | None = None) -> np.ndarray:
     """Everything of the period added up per cell. ``regions``, ``blocks`` and ``cells`` limit it to a part of the world."""
-    months, days = _split(start, end)
-    parts = [_read(db, "merged_day", "day BETWEEN %s AND %s", span, regions, blocks, cells) for span in days]
-    if months:
-        parts.append(_read(db, "merged_month", "year * 12 + month BETWEEN %s AND %s", tuple(d.year * 12 + d.month for d in months),
-                           regions, blocks, cells))
-    rows = np.concatenate(parts)
-    found, at = np.unique(rows["cell"], return_inverse=True)
+    years, months, days = _split(start, end)
+    asked = [("merged_day", "day BETWEEN %s AND %s", span) for span in days]
+    asked += [("merged_month", "month > 0 AND year * 12 + month - 1 BETWEEN %s AND %s AND year BETWEEN %s AND %s",
+               (*span, span[0] // 12, span[1] // 12)) for span in months]
+    asked += [("merged_month", "month = 0 AND year BETWEEN %s AND %s", years)] if years else []
+    totals = {name: np.zeros(ROWS * COLUMNS) for name in ("modis", "viirs", "one")}
+    waiting: list[np.ndarray] = []
+
+    def add() -> None:
+        rows = np.concatenate(waiting) if waiting else np.zeros(0, MAP)
+        for name, total in totals.items():
+            total += np.bincount(rows["cell"], rows[name], ROWS * COLUMNS)
+        waiting.clear()
+
+    for table, when, values in asked:
+        for _, rows in _records(db, table, when, values, regions, blocks, cells):
+            waiting.append(rows)
+            if len(waiting) >= 300:
+                add()
+    add()
+    found = np.flatnonzero(totals["modis"] + totals["viirs"])
     result = np.zeros(len(found), WIDE)
     result["cell"] = found
-    for name in ("modis", "viirs", "one"):
-        result[name] = np.bincount(at, rows[name], len(found))
+    for name, total in totals.items():
+        result[name] = total[found]
     return result
 
 

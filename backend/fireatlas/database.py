@@ -109,6 +109,7 @@ CREATE TABLE IF NOT EXISTS merged_total (
     frp_sum double precision NOT NULL, frp_n integer NOT NULL,
     PRIMARY KEY (region_id, day)
 );
+-- Month 0 is the whole year.
 CREATE TABLE IF NOT EXISTS merged_month (
     year integer NOT NULL, month integer NOT NULL, block integer NOT NULL, record bytea NOT NULL,
     PRIMARY KEY (year, month, block)

@@ -1,7 +1,7 @@
 """Go through all stored hot spots, a year and a part of the world at a time, and write the sums that the pages read.
 
 Working in portions keeps the memory small enough for a server with 1 GB: the whole
-world has several hundred million hot spots, and a portion has about three million.
+world has several hundred million hot spots, and a portion has one or two million.
 """
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from fireatlas.harmonization.seen import Seen
 
 BLOCK = 60                                   # a map block is 60 x 60 cells, which is 15 x 15 degrees
 BLOCK_COLUMNS = COLUMNS // BLOCK
-PORTION = 3_000_000                          # hot spots that are worked on together
+PORTION = 1_500_000                          # hot spots that are worked on together
 CELL_YEAR = np.dtype([("day", "<u2"), ("modis", "<u2"), ("viirs", "<u2"), ("one", "<f4"), ("power", "<f4"), ("measured", "<u2")])
 MAP = np.dtype([("cell", "<u4"), ("region", "<u2"), ("modis", "<u4"), ("viirs", "<u4"), ("one", "<f4")])
 
@@ -178,10 +178,11 @@ def _write(db: Store, year: int, c: Counts, scale: Scale) -> None:
     with db.cursor() as cursor, cursor.copy("COPY part_total (region_id, day, modis, viirs, harmonized, frp_sum, frp_n) FROM STDIN") as copy:
         for row in zip(*columns, strict=True):
             copy.write_row(row)
-    order, begin = spots.grouped(month, cell, region)
-    first = order[begin]
-    _write_maps(db, "merged_month (year, month, block, record)", (np.full(len(first), year), month[first]), cell[first], region[first],
-                *(np.add.reduceat(values[order], begin) for values in (n_modis, n_viirs, one)))
+    for month_of_row in (month, np.zeros(len(month), month.dtype)):          # the twelve months, and as month 0 the whole year
+        order, begin = spots.grouped(month_of_row, cell, region)
+        first = order[begin]
+        _write_maps(db, "merged_month (year, month, block, record)", (np.full(len(first), year), month_of_row[first]), cell[first],
+                    region[first], *(np.add.reduceat(values[order], begin) for values in (n_modis, n_viirs, one)))
 
 
 def _write_maps(db: Store, table: str, when: tuple, cell, region, modis, viirs, one) -> None:
