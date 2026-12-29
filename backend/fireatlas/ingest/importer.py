@@ -102,7 +102,7 @@ def import_with_key(db: sqlite3.Connection, country: str, progress: Progress,
                 continue
             quality = "standard" if product.endswith("_SP") else "near-real-time"
             low, high = available[product]
-            day, high = max(start, low), min(high, yesterday)
+            day, high = max(start, low), min(high, yesterday, firms.LAST_DAY.get(source, yesterday))
             while day <= high:
                 stored = known.get(to_day(day))
                 # The last week of near-real-time data is still being completed, so read it again.
