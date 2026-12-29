@@ -1,0 +1,27 @@
+import { areaQuery, link, useApi, type Summary } from '../api';
+import Ask from '../components/Ask';
+import { Icon, Panel, Waiting } from '../components/ui';
+import { day } from '../format';
+import type { PageProps } from './types';
+
+export default function DownloadsPage({ selection, version, status }: PageProps) {
+  const query = areaQuery(selection), place = areaQuery(selection, false);
+  const summary = useApi<Summary>(link('/summary', query), version);
+  const files = [
+    { title: 'Months', type: 'CSV', about: 'MODIS, VIIRS and the common scale for every month', to: link('/reports/series.csv', `${query}&period=month`) },
+    { title: 'Days', type: 'CSV', about: 'The same for every day', to: link('/reports/series.csv', `${query}&period=day`) },
+    { title: 'Usual months', type: 'CSV', about: 'Median, middle half and range of each month across all years', to: link('/reports/climatology.csv', place) },
+    { title: 'Hot spots', type: 'CSV', about: 'Every single detection, with what it counts for on the common scale. Can be large', to: link('/reports/hotspots.csv', query) },
+    { title: 'Summary', type: 'PDF', about: 'One page with the months and the summary in sentences', to: link('/reports/summary.pdf', query) },
+  ];
+  return <div className="pair wide-left">
+    <Panel title="Files" note={`For the chosen area, ${day(selection.start)} to ${day(selection.end)}`}>
+      <ul className="files">{files.map(file => <li key={file.title}><a href={file.to} download><span className="file-type">{file.type}</span><span><b>{file.title}</b><small>{file.about}</small></span><Icon name="download" /></a></li>)}</ul>
+    </Panel>
+    <Panel title="In words">
+      {summary.data ? <><ul className="sentences">{summary.data.lines.map(line => <li key={line}>{line}</li>)}</ul>
+        <a className="button quiet" href={summary.data.imagery.browse_url} target="_blank" rel="noreferrer">NASA satellite picture of {day(summary.data.imagery.day)}</a>
+        <Ask selection={selection} ready={Boolean(status.explain_configured)} /></> : <Waiting resource={summary} />}
+    </Panel>
+  </div>;
+}
