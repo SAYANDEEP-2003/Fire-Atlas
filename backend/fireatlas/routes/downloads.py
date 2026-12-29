@@ -8,7 +8,7 @@ from fireatlas import reports
 from fireatlas.analysis import maps
 from fireatlas.analysis.climatology import compare_month
 from fireatlas.analysis.series import regions_for, time_series
-from fireatlas.database import session
+from fireatlas.reading import reading
 from fireatlas.routes.common import (
     AreaQuery,
     Db,
@@ -34,12 +34,12 @@ def _csv(rows, columns: list[str], name: str, synthetic: bool) -> StreamingRespo
 @router.get("/reports/hotspots.csv", tags=["Downloads"])
 def hotspots_csv(area: AreaQuery, dates: Range, sensor: Sensor = "ALL") -> StreamingResponse:
     """Every detection of the selection, each with its MODIS-equivalent weight."""
-    with session() as db:
+    with reading() as db:
         synthetic = is_synthetic(db)
         regions_for(db, area)
 
     def rows():
-        with session() as own:  # stays open while the file is being sent
+        with reading() as own:  # stays open while the file is being sent
             yield from maps.detections(own, area, *dates, sensor)
     return _csv(rows(), reports.DETECTION_COLUMNS, "fire-atlas-hotspots.csv", synthetic)
 

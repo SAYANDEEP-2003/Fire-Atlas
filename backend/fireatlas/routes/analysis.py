@@ -5,14 +5,13 @@ from datetime import date, timedelta
 
 import numpy as np
 from fastapi import APIRouter
-from pydantic import BaseModel, Field
 
 from fireatlas.analysis import maps
 from fireatlas.analysis.climatology import compare_month
 from fireatlas.analysis.days import day_record
 from fireatlas.analysis.seasons import fire_seasons
 from fireatlas.analysis.series import regions_for, time_series
-from fireatlas.analysis.summary import explain, imagery
+from fireatlas.analysis.summary import imagery
 from fireatlas.areas import AreaError
 from fireatlas.harmonization.model import read_model
 from fireatlas.kept import KeptRoute
@@ -104,15 +103,3 @@ def summary(db: Db, area: AreaQuery, dates: Range) -> dict:
     stored = stored_range(db, area)
     day = dates[1] or (stored[1] if stored else date.today() - timedelta(days=1))
     return {"lines": lines, "imagery": imagery(day, extent), "synthetic": is_synthetic(db)}
-
-
-class Question(BaseModel):
-    question: str = Field(min_length=3, max_length=500)
-
-
-@router.post("/explain", tags=["Analysis"])
-def explain_selection(request: Question, db: Db, area: AreaQuery, dates: Range) -> dict:
-    """Optional: a language model answers from the summary. Needs LLM_API_KEY and LLM_MODEL."""
-    lines = written_summary(db, area, dates)
-    answer, source = explain(lines, request.question.strip())
-    return {"answer": answer, "source": source, "lines": lines}

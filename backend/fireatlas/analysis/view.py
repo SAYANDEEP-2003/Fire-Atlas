@@ -18,18 +18,19 @@ from functools import lru_cache
 import h3
 import numpy as np
 
-from fireatlas.analysis.maps import cell_sums, found_spots
+from fireatlas.analysis.maps import cell_sums
 from fireatlas.analysis.series import regions_for
-from fireatlas.areas import Area, AreaError, region_ids
-from fireatlas.database import COLUMNS, ROWS, Store
+from fireatlas.areas import Area, AreaError
+from fireatlas.database import COLUMNS, ROWS, Store, to_day
 from fireatlas.harmonization.merging import block_of, months_of
 from fireatlas.harmonization.model import modis_limit, read_model
 from fireatlas.harmonization.scale import Scale
-from fireatlas.spots import NO_POWER, STEPS
+from fireatlas.spots import NO_POWER, STEPS, how_many, read
 
 DEGREES = {"far": 30, "near": 10, "spots": 2}
 HONEYCOMB = 4                    # the H3 size: 288,122 cells for the whole world
 MOST_SPOTS = 1500                # in one piece; more would lie on top of each other
+MOST_READ = 300_000              # hot spots that are unpacked for one piece
 FULL_COLOR = 0.995               # the brightest colour stands for this share of all squares, not for one extreme place
 HEXAGON_SQUARES = 2.3            # how many 0.25 degree squares an H3 cell of this size covers, about
 
@@ -104,9 +105,12 @@ def near(db: Store, area: Area, start: date, end: date, row: int, column: int) -
 def spots(db: Store, area: Area, start: date, end: date, row: int, column: int) -> dict:
     """Single hot spots. A piece with very many is thinned evenly, and ``shown_of`` says from how many."""
     west, south, east, north = piece("spots", row, column)
-    edge = 1 / STEPS / 2                       # a place on the line between two pieces belongs to one of them
-    box = Area(None, (west, south, east - edge if east < 180 else east, north - edge if north < 90 else north))
-    parts = list(found_spots(db, box, start, end, regions=regions_for(db, area) if area.region else region_ids(db, Area())))
+    tiles = [y * 360 + x for y in range(south + 90, north + 90) for x in range(west + 180, east + 180)]
+    first, last = to_day(start), to_day(end)
+    regions = regions_for(db, area) if area.region else None
+    # A place that burns a lot has more hot spots in many years than anyone could see, so only some of its months are read.
+    part_of = max(1, -(-how_many(db, first, last, regions, tiles) // MOST_READ))
+    parts = list(read(db, first, last, regions, tiles, every=part_of))
     if not area.is_whole:
         parts = [part.take(area.contains(part.lon / STEPS - 180, part.lat / STEPS - 90)) for part in parts]
     total = sum(map(len, parts))
@@ -123,7 +127,7 @@ def spots(db: Store, area: Area, start: date, end: date, row: int, column: int) 
             rows += [[round(lon / STEPS - 180, 5), round(lat / STEPS - 90, 5), satellite, None if power == NO_POWER else power / 100,
                       day, minute, confidence, int(night), round(one, 3)]
                      for lon, lat, satellite, power, day, minute, confidence, night, one in zip(*(c.tolist() for c in columns), strict=True)]
-    return {"level": "spots", "shown_of": total, "rows": rows,
+    return {"level": "spots", "shown_of": total * part_of, "exact": part_of == 1, "rows": rows,
             "columns": ["longitude", "latitude", "satellite", "frp_mw", "day", "minute", "confidence", "night", "modis_equivalent"]}
 
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import math
+from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -63,6 +64,25 @@ def in_polygons(lon: float, lat: float, polygons: list) -> bool:
                for p in polygons)
 
 
+def rows_inside(polygons: list, first: int, last: int, step: float) -> Iterator[tuple[int, int, int]]:
+    """For each row of squares of ``step`` degrees, the columns whose middle is inside, as (row, first column, column after the last)."""
+    edges = [np.concatenate([points := np.asarray(ring, float)[:, :2], points[:1]]) for polygon in polygons for ring in polygon]
+    x1, y1 = np.concatenate([e[:-1] for e in edges]).T
+    x2, y2 = np.concatenate([e[1:] for e in edges]).T
+    slanted = y1 != y2
+    x1, y1, x2, y2 = x1[slanted], y1[slanted], x2[slanted], y2[slanted]
+    low, high = np.minimum(y1, y2), np.maximum(y1, y2)
+    for row in range(first, last):
+        middle = (row + 0.5) * step - 90
+        cut = (low <= middle) & (high > middle)
+        if cut.any():
+            x = np.sort(x1[cut] + (middle - y1[cut]) * (x2[cut] - x1[cut]) / (y2[cut] - y1[cut]))
+            columns = np.ceil((x + 180) / step - 0.5).astype(int)
+            for begin, end in zip(columns[::2].tolist(), columns[1::2].tolist(), strict=True):
+                if end > begin:
+                    yield row, max(0, begin), end
+
+
 @dataclass(frozen=True)
 class Area:
     region: str | None = None
@@ -109,26 +129,7 @@ class Area:
 
     def cells(self) -> list[int]:
         """Grid cells whose centre is in the area, or that hold it when it is smaller than a cell."""
-        west, south, east, north = self.extent
-        first_row, last_row = int((south + 90) // GRID), min(ROWS - 1, int((north + 90) // GRID))
-        first_col, last_col = int((west + 180) // GRID), int((east + 180) // GRID)
-        if east <= 180:
-            last_col = min(COLUMNS - 1, last_col)
-        result = []
-        for row in range(first_row, last_row + 1):
-            lat = (row + 0.5) * GRID - 90
-            for column in range(first_col, last_col + 1):
-                lon = (column + 0.5) * GRID - 180
-                if self.polygon:
-                    if in_ring(lon, lat, self.polygon):
-                        result.append(row * COLUMNS + column % COLUMNS)
-                elif west <= lon <= east and south <= lat <= north:
-                    result.append(row * COLUMNS + column % COLUMNS)
-        if not result:
-            centre_row = min(ROWS - 1, int(((south + north) / 2 + 90) // GRID))
-            centre_col = int(((west + east) / 2 + 180) // GRID) % COLUMNS
-            result = [centre_row * COLUMNS + centre_col]
-        return result
+        return _cells(self)
 
     def contains(self, lon: np.ndarray | float, lat: np.ndarray | float) -> np.ndarray | bool:
         """Which places are in the area. Takes single numbers or whole columns."""
@@ -140,6 +141,23 @@ class Area:
         if self.polygon:
             inside &= in_ring(lon, lat, self.polygon)
         return inside[()]
+
+
+@lru_cache(maxsize=32)
+def _cells(area: Area) -> list[int]:
+    west, south, east, north = area.extent
+    if area.polygon:
+        rows = rows_inside([[area.polygon]], int((south + 90) // GRID), min(ROWS, int((north + 90) // GRID) + 1), GRID)
+        result = [row * COLUMNS + column % COLUMNS for row, begin, end in rows for column in range(begin, end)]
+    else:
+        first, last = (math.ceil((edge + 90) / GRID - 0.5) for edge in (south, north + GRID))
+        left, right = (math.ceil((edge + 180) / GRID - 0.5) for edge in (west, east + GRID))
+        result = [row * COLUMNS + column % COLUMNS for row in range(max(0, first), min(ROWS, last)) for column in range(left, min(right, left + COLUMNS))
+                  if (row + 0.5) * GRID - 90 <= north and (column + 0.5) * GRID - 180 <= east]
+    if not result:
+        row = min(ROWS - 1, int(((south + north) / 2 + 90) // GRID))
+        result = [row * COLUMNS + int(((west + east) / 2 + 180) // GRID) % COLUMNS]
+    return result
 
 
 def region_ids(db: Store, area: Area) -> list[int]:

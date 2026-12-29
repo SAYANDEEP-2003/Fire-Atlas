@@ -9,8 +9,9 @@ import numpy as np
 
 from fireatlas import spots
 from fireatlas.analysis.series import regions_for
-from fireatlas.areas import Area
-from fireatlas.database import COLUMNS, ROWS, Store, cell_bounds, from_day, to_day
+from fireatlas.areas import Area, AreaError
+from fireatlas.config import get_settings
+from fireatlas.database import COLUMNS, MOST_SPOTS, ROWS, Store, cell_bounds, from_day, to_day
 from fireatlas.harmonization.merging import MAP, block_of, months_of, unpack_record
 from fireatlas.harmonization.model import modis_limit, read_model
 from fireatlas.harmonization.scale import Scale
@@ -223,7 +224,10 @@ def found_spots(db: Store, area: Area, start: date | None, end: date | None, sen
     days = _days(db, regions, start, end) if regions else None
     if not days:
         return
-    for part in spots.read(db, *days, regions=regions, tiles=tiles_of(db, area, regions), sensors=SENSORS[sensor]):
+    tiles = tiles_of(db, area, regions)
+    if spots.how_many(db, *days, regions=regions, tiles=tiles, sensors=SENSORS[sensor]) > MOST_SPOTS[bool(get_settings().public_site)]:
+        raise AreaError("There are too many hot spots in this choice to list each one. Choose a smaller area or fewer days.")
+    for part in spots.read(db, *days, regions=regions, tiles=tiles, sensors=SENSORS[sensor]):
         if not area.is_whole:
             part = part.take(area.contains(part.lon / spots.STEPS - 180, part.lat / spots.STEPS - 90))
         if every > 1:
