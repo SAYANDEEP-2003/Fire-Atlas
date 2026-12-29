@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { addDays, dateIndex, dateName, daysBetween, number, parseBounds, rankName, signed } from '../src/format.ts';
+
+test('typed edges are checked before they are used', () => {
+  assert.deepEqual(parseBounds('73, 28, 78, 33'), [73, 28, 78, 33]);
+  assert.deepEqual(parseBounds('-10.5 -5 0 5'), [-10.5, -5, 0, 5]);
+  for (const wrong of ['', '1,2,3', 'a,b,c,d', '78,28,73,33', '73,33,78,28', '-200,0,0,10']) assert.equal(typeof parseBounds(wrong), 'string');
+});
+test('numbers read well, and a missing number is not a zero', () => {
+  assert.equal(number(12345.6), '12,346');
+  assert.equal(number(null), '–');
+  assert.equal(signed(5.4), '+5%');
+  assert.equal(signed(-5.4), '−5%');
+  assert.equal(signed(0.2), '0%');
+});
+test('days count both ends', () => {
+  assert.equal(daysBetween('2024-02-28', '2024-03-01'), 3);
+  assert.equal(addDays('2024-02-28', 2), '2024-03-01');
+});
+test('dates of the year do not depend on leap years', () => {
+  assert.equal(dateName('03-04'), '4 March');
+  assert.equal(dateIndex('2024-12-31'), 364);
+  assert.equal(dateIndex('2023-12-31'), 364);
+  assert.equal(dateIndex('2024-02-29'), dateIndex('2024-02-28'));
+});
+test('a place among other years is said in words', () => {
+  assert.equal(rankName(50), 'about usual');
+  assert.equal(rankName(100), 'more than nearly every other year');
+  assert.equal(rankName(null), 'cannot be compared yet');
+});
