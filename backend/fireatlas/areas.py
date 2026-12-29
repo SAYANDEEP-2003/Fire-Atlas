@@ -88,10 +88,11 @@ class Area:
     region: str | None = None
     bbox: Bounds | None = None
     polygon: tuple[tuple[float, float], ...] | None = None
+    state: str | None = None                  # a state or province of the region, by its name
 
     @classmethod
     def parse(cls, region: str | None, west: float | None, south: float | None,
-              east: float | None, north: float | None, polygon: str | None) -> Area:
+              east: float | None, north: float | None, polygon: str | None, state: str | None = None) -> Area:
         box = (west, south, east, north)
         if any(v is not None for v in box):
             if any(v is None for v in box):
@@ -113,11 +114,17 @@ class Area:
                 raise AreaError("A polygon needs 3 to 500 points with valid longitude and latitude.")
             if max(x for x, _ in points) - min(x for x, _ in points) > 180:
                 points = tuple((x + 360 if x < 0 else x, y) for x, y in points)  # it crosses the 180 degree line
-        return cls(region or None, (west, south, east, north) if west is not None else None, points)
+        area = cls(region or None, (west, south, east, north) if west is not None else None, points, state or None)
+        if area.state:
+            from fireatlas.states import state_number
+            if not area.region or area.bbox or area.polygon:
+                raise AreaError("Give a state together with its country, and no rectangle or drawing.")
+            state_number(area.region, area.state)
+        return area
 
     @property
     def is_whole(self) -> bool:
-        return self.bbox is None and self.polygon is None
+        return self.bbox is None and self.polygon is None and self.state is None
 
     @property
     def extent(self) -> Bounds | None:
@@ -125,6 +132,10 @@ class Area:
         if self.polygon:
             xs, ys = [p[0] for p in self.polygon], [p[1] for p in self.polygon]
             return min(xs), min(ys), max(xs), max(ys)
+        if self.state:
+            cells = np.array(self.cells())
+            row, column = cells // COLUMNS, cells % COLUMNS
+            return tuple(float(edge) for edge in (column.min() * GRID - 180, row.min() * GRID - 90, column.max() * GRID - 179.75, row.max() * GRID - 89.75))
         return self.bbox
 
     def cells(self) -> list[int]:
@@ -135,6 +146,9 @@ class Area:
         """Which places are in the area. Takes single numbers or whole columns."""
         if self.is_whole:
             return np.ones(np.shape(lon), bool)[()]
+        if self.state:
+            from fireatlas.states import layout, state_number
+            return (layout(self.region).at(np.asarray(lon), np.asarray(lat)) == state_number(self.region, self.state))[()]
         west, south, east, north = self.extent
         lon, lat = np.where(np.less(lon, west), np.add(lon, 360), lon), np.asarray(lat)
         inside = (lon >= west) & (lon <= east) & (lat >= south) & (lat <= north)
@@ -145,6 +159,10 @@ class Area:
 
 @lru_cache(maxsize=32)
 def _cells(area: Area) -> list[int]:
+    if area.state:
+        from fireatlas.states import cell_states, state_number
+        cells, numbers = cell_states(area.region)
+        return cells[numbers == state_number(area.region, area.state)].tolist()
     west, south, east, north = area.extent
     if area.polygon:
         rows = rows_inside([[area.polygon]], int((south + 90) // GRID), min(ROWS, int((north + 90) // GRID) + 1), GRID)

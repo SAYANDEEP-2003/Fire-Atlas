@@ -78,13 +78,26 @@ def monthly_cells(db: Store, area: Area, regions: list[int], years: Span, month:
 
 
 def cell_sums(db: Store, start: date, end: date, regions: list[int] | None = None, blocks: list[int] | None = None,
-              cells: np.ndarray | None = None) -> np.ndarray:
-    """Everything of the period added up per cell. ``regions``, ``blocks`` and ``cells`` limit it to a part of the world."""
+              cells: np.ndarray | None = None, by_region: bool = False) -> np.ndarray:
+    """Everything of the period added up per cell. ``regions``, ``blocks`` and ``cells`` limit it to a part of the world.
+
+    With ``by_region``, a cell on a border has a row for each country in it. That is for short periods.
+    """
     years, months, days = _split(start, end)
     asked = [("merged_day", "day BETWEEN %s AND %s", span) for span in days]
     asked += [("merged_month", "month > 0 AND year * 12 + month - 1 BETWEEN %s AND %s AND year BETWEEN %s AND %s",
                (*span, span[0] // 12, span[1] // 12)) for span in months]
     asked += [("merged_month", "month = 0 AND year BETWEEN %s AND %s", years)] if years else []
+    if by_region:
+        rows = np.concatenate([np.zeros(0, MAP), *(rows for table, when, values in asked
+                                                   for _, rows in _records(db, table, when, values, regions, blocks, cells))])
+        order, starts = spots.grouped(rows["cell"], rows["region"])
+        result = np.zeros(len(starts), WIDE)
+        for name in ("cell", "region"):
+            result[name] = rows[name][order[starts]]
+        for name in ("modis", "viirs", "one"):
+            result[name] = np.add.reduceat(rows[name][order], starts) if len(starts) else 0
+        return result
     totals = {name: np.zeros(ROWS * COLUMNS) for name in ("modis", "viirs", "one")}
     waiting: list[np.ndarray] = []
 

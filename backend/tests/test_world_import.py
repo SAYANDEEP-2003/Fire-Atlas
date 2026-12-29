@@ -194,3 +194,18 @@ def test_columns_and_rows_are_read_alike():
             assert slow == quick and len(one) == len(many) > 0
             for name in spots.Spots.__dataclass_fields__:
                 assert (getattr(one, name) == getattr(many, name)).all(), name
+
+
+def test_a_new_place_counts_from_its_first_day(nasa, db, monkeypatch):
+    """A daily update keeps its factors, and a zone that never burned before must not count as nothing."""
+    importer(db).run()
+    real = PretendNasa.rows
+
+    def rows(self, product, day):
+        yield from real(self, product, day)
+        if product == "VIIRS_NOAA20_NRT" and day == date(2022, 2, 27):
+            yield "-53.0,-71.0,320,1,1,2022-02-27,0512,N20,X,n,6.1,290,5,D"
+    monkeypatch.setattr(PretendNasa, "rows", rows)
+    importer(db).run()
+    chile = time_series(db, Area("CHL"), date(2022, 2, 27), date(2022, 2, 27), "day")["series"][0]
+    assert chile["viirs"] == 1 and 0 < chile["harmonized"] < 1

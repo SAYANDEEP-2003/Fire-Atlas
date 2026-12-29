@@ -8,6 +8,8 @@ from fastapi import APIRouter
 
 from fireatlas.analysis import maps
 from fireatlas.analysis.climatology import compare_month
+from fireatlas.analysis.day import day_detail
+from fireatlas.analysis.day import satellites as satellite_months
 from fireatlas.analysis.days import day_record
 from fireatlas.analysis.seasons import fire_seasons
 from fireatlas.analysis.series import regions_for, time_series
@@ -56,6 +58,23 @@ def days(db: Db, area: AreaQuery, measure: Measure = "harmonized") -> dict:
     ``seen`` has one letter per day: M for MODIS, V for VIIRS, B for both and - for an unknown day.
     """
     return {**day_record(db, area, measure), "synthetic": is_synthetic(db)}
+
+
+@router.get("/day", tags=["Analysis"])
+def day(db: Db, area: AreaQuery, day: date) -> dict:
+    """One day in detail. ``places`` are the states of a country, or the countries of a wider area, with their share of the day's fire.
+
+    A cell's ``place`` is a position in that list, and ``hours`` counts the hot spots of each hour of the day in UTC.
+    """
+    return {**day_detail(db, area, day), "synthetic": is_synthetic(db)}
+
+
+@router.get("/satellites", tags=["Analysis"])
+def satellites(db: Db, area: AreaQuery) -> dict:
+    """What each of the four satellites counted, month by month, before harmonisation."""
+    if not area.is_whole:
+        raise AreaError("The satellites are counted for whole countries. Leave out the state, the rectangle or the drawing.")
+    return {**satellite_months(db, area), "synthetic": is_synthetic(db)}
 
 
 @router.get("/seasons", tags=["Analysis"])

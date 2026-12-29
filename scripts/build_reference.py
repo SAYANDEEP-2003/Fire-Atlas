@@ -1,10 +1,10 @@
-"""Build the small country outline file that the app ships with.
+"""Build the small outline files that the app ships with: countries, and the states or provinces of each.
 
 Input is the Natural Earth 1:10m "countries, India point of view" GeoJSON
 (public domain). Rings are simplified so that the result is small enough to
 load in a browser and accurate enough to decide which country a hot spot is in.
 
-    python scripts/build_reference.py ne_10m_admin_0_countries_ind.geojson
+    python scripts/build_reference.py ne_10m_admin_0_countries_ind.geojson ne_10m_admin_1_states_provinces.geojson
 """
 import json
 import sys
@@ -12,6 +12,7 @@ from pathlib import Path
 
 TOLERANCE = 0.02      # degrees, about 2 km
 MIN_RING_AREA = 0.002  # square degrees; smaller islands are dropped unless it is all a country has
+STATE_TOLERANCE = 0.05
 OUT = Path(__file__).resolve().parents[1] / "backend" / "fireatlas" / "reference" / "countries.geojson"
 
 
@@ -42,12 +43,12 @@ def ring_area(ring):
     return abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(ring, ring[1:]))) / 2
 
 
-def simplify_ring(ring):
+def simplify_ring(ring, tolerance=TOLERANCE):
     ring = [(p[0], p[1]) for p in ring]
     if len(ring) < 5:
         return ring
     half = len(ring) // 2  # a closed ring has equal end points, so split it once
-    line = simplify(ring[:half + 1], TOLERANCE) + simplify(ring[half:], TOLERANCE)[1:]
+    line = simplify(ring[:half + 1], tolerance) + simplify(ring[half:], tolerance)[1:]
     return line if len(line) >= 4 else ring
 
 
@@ -74,5 +75,27 @@ def main(source):
     print(f"{len(features)} countries, {OUT.stat().st_size / 1e6:.2f} MB -> {OUT}")
 
 
+def states(source):
+    """The first level below a country: states, provinces, regions. Each with its name and its outer rings."""
+    known = {f["properties"]["code"] for f in json.loads(OUT.read_text(encoding="utf-8"))["features"]}
+    found = {}
+    for feature in json.loads(Path(source).read_text(encoding="utf-8"))["features"]:
+        props, geometry = feature["properties"], feature["geometry"]
+        if not geometry or props["adm0_a3"] not in known or not props.get("name"):
+            continue
+        polygons = geometry["coordinates"] if geometry["type"] == "MultiPolygon" else [geometry["coordinates"]]
+        biggest = max(ring_area(p[0]) for p in polygons)
+        rings = [[[round(x, 2), round(y, 2)] for x, y in simplify_ring(p[0], STATE_TOLERANCE)]
+                 for p in polygons if ring_area(p[0]) > 0.01 or ring_area(p[0]) == biggest]
+        found.setdefault(props["adm0_a3"], {}).setdefault(props["name"], []).extend(rings)
+    out = OUT.with_name("states.json")
+    out.write_text(json.dumps({code: dict(sorted(names.items())) for code, names in sorted(found.items())},
+                              ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+    print(f"states of {len(found)} countries, {out.stat().st_size / 1e6:.2f} MB -> {out}")
+
+
 if __name__ == "__main__":
-    main(sys.argv[1])
+    if sys.argv[1] != "-":
+        main(sys.argv[1])
+    if len(sys.argv) > 2:
+        states(sys.argv[2])

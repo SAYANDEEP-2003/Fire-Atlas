@@ -26,11 +26,13 @@ class Scale:
     def __init__(self, db: Store, limit: int, regions: list[int] | None = None) -> None:
         self.limit = limit
         self.seen = read_seen(db, regions)
-        zones = [row[0] for row in db.execute("SELECT DISTINCT zone FROM factor ORDER BY 1")]
-        self.zones = np.array(zones or [-1])
+        # One row more than there are zones: it is for places that had no fire yet when the factors were made.
+        stored = {kind: (np.frombuffer(zones, "<i4"), np.frombuffer(k, "<f8").reshape(-1, 12, 2)) for kind, zones, k in
+                  db.execute("SELECT kind, zones, k FROM factor")}
+        self.zones = next((zones for zones, _ in stored.values()), np.array([-1]))
         self.k = {kind: np.full((len(self.zones) + 1, 13, 2), np.nan) for kind in ("snpp", "noaa20", "terra")}
-        for kind, zone, month, daynight, k in db.execute("SELECT kind, zone, month, daynight, k FROM factor"):
-            self.k[kind][np.searchsorted(self.zones, zone), month, int(daynight == "N")] = k
+        for kind, (_, k) in stored.items():
+            self.k[kind][:, 1:] = k
 
     def weights(self, region, day, month, cell, satellite, night) -> np.ndarray:
         """``satellite`` holds the numbers 0 Terra, 1 Aqua, 2 Suomi NPP and 3 NOAA-20."""

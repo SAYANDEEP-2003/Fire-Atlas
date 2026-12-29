@@ -28,9 +28,9 @@ retry apt-get update -q
 retry apt-get install -yq git curl ca-certificates python3-venv caddy postgresql-16 redis-server unattended-upgrades ufw
 
 # --- Who may do what ---
-for user in fireatlas_web fireatlas_import; do
+for user in fireatlas_web fireatlas_import fireatlas_outside; do
   id "$user" >/dev/null 2>&1 || useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$user"
-  usermod -aG redis "$user"
+  [ "$user" = fireatlas_outside ] || usermod -aG redis "$user"
 done
 
 # --- The program: owned by root, so that no service can change it ---
@@ -107,12 +107,12 @@ CONF
 )
 unset FIRMS_KEY_B64
 
-# --- The two services, each in a box of its own ---
+# --- The three services, each in a box of its own ---
 box() {
   cat <<UNIT
 User=$1
 Group=$1
-SupplementaryGroups=redis
+$4
 WorkingDirectory=$APP/app/backend
 Environment=OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MALLOC_ARENA_MAX=2 PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 StateDirectory=$2
@@ -158,7 +158,26 @@ RestartSec=3
 MemoryMax=420M
 IPAddressDeny=any
 IPAddressAllow=localhost
-$(box fireatlas_web fireatlas-web "AF_INET AF_UNIX")
+$(box fireatlas_web fireatlas-web "AF_INET AF_UNIX" SupplementaryGroups=redis)
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+# Weather and news come from the internet. The part that fetches them can reach neither the database nor any secret.
+cat > /etc/systemd/system/fireatlas-outside.service <<UNIT
+[Unit]
+Description=Fire Atlas, weather and news of a day
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Environment=PUBLIC_SITE=$DOMAIN
+ExecStart=$APP/venv/bin/python -m uvicorn --factory fireatlas.outside:create_app --host 127.0.0.1 --port 8001 --no-access-log --no-server-header --no-proxy-headers --limit-concurrency 20 --timeout-keep-alive 20 --log-level warning
+RestartSec=5
+MemoryMax=150M
+InaccessiblePaths=-/run/postgresql -/run/redis -/var/lib/postgresql
+$(box fireatlas_outside fireatlas-outside "AF_INET AF_INET6 AF_UNIX" "")
 
 [Install]
 WantedBy=multi-user.target
@@ -178,7 +197,7 @@ Nice=10
 CPUWeight=20
 IOWeight=20
 MemoryHigh=550M
-$(box fireatlas_import fireatlas-import "AF_INET AF_INET6 AF_UNIX")
+$(box fireatlas_import fireatlas-import "AF_INET AF_INET6 AF_UNIX" SupplementaryGroups=redis)
 
 [Install]
 WantedBy=multi-user.target
@@ -232,7 +251,7 @@ use() {
   /opt/fireatlas/venv/bin/pip install -q --no-cache-dir --require-hashes --only-binary :all: -r backend/requirements-server.txt || return 1
   (cd backend && runuser -u fireatlas_import -- env IMPORT_DATABASE_URL='postgresql:///fireatlas?host=/var/run/postgresql' \
     /opt/fireatlas/venv/bin/python -B -m fireatlas.cli server-setup tables) || return 1
-  systemctl restart fireatlas-web
+  systemctl restart fireatlas-web fireatlas-outside
   for _ in $(seq 60); do curl -fsS -o /dev/null http://127.0.0.1:8000/api/v1/health 2>/dev/null && return 0; sleep 1; done
   return 1
 }
@@ -285,6 +304,10 @@ $DOMAIN {
 		Strict-Transport-Security "max-age=31536000"
 		-Server
 	}
+	@outside path /api/v1/day/*/weather /api/v1/day/*/news
+	reverse_proxy @outside 127.0.0.1:8001 {
+		header_up X-Forwarded-For {remote_host}
+	}
 	reverse_proxy 127.0.0.1:8000 {
 		header_up X-Forwarded-For {remote_host}
 	}
@@ -312,9 +335,9 @@ mkdir -p /etc/systemd/journald.conf.d
 printf '[Journal]\nSystemMaxUse=100M\n' > /etc/systemd/journald.conf.d/size.conf
 
 systemctl daemon-reload
-systemctl enable --now fireatlas-web.service fireatlas-update.timer fireatlas-backup.timer
+systemctl enable --now fireatlas-web.service fireatlas-outside.service fireatlas-update.timer fireatlas-backup.timer
 systemctl enable caddy
-systemctl restart fireatlas-web caddy
+systemctl restart fireatlas-web fireatlas-outside caddy
 for _ in $(seq 60); do curl -fsS http://127.0.0.1:8000/api/v1/health >/dev/null 2>&1 && break; sleep 1; done
 curl -fsS http://127.0.0.1:8000/api/v1/health >/dev/null && echo "Fire Atlas is running for https://$DOMAIN"
 if grep -q '^FIRMS_API_KEY=.' /etc/fireatlas/import.env; then

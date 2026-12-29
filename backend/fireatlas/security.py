@@ -78,6 +78,8 @@ def cost_of(path: str) -> float:
         return 0.2
     if "/reports/" in path:
         return 20
+    if path.endswith(("/news", "/weather")):
+        return 12
     return 1 if "/map/piece/" in path or path.endswith(("/health", "/progress")) else 3
 
 

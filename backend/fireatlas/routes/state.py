@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 from datetime import date
+from typing import Annotated
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
+from fastapi.responses import JSONResponse
 
 from fireatlas import jobs
 from fireatlas.areas import countries
@@ -12,6 +14,7 @@ from fireatlas.database import WORLD, from_day
 from fireatlas.ingest import world
 from fireatlas.ingest.firms import RECORDS
 from fireatlas.routes.common import Db, is_synthetic
+from fireatlas.states import outlines
 
 router = APIRouter()
 
@@ -46,6 +49,13 @@ def status(db: Db) -> dict:
 def progress(db: Db) -> dict:
     """How far the import of the whole world is: numbers and dates."""
     return {"progress": world.progress(db)}
+
+
+@router.get("/shapes", tags=["App"])
+def shapes(region: Annotated[str, Query(pattern="^[A-Z0-9]{3}$")]) -> JSONResponse:
+    """The outlines of a country's states or provinces."""
+    states = [{"name": name, "rings": rings} for name, rings in outlines(region).items()]
+    return JSONResponse({"states": states}, headers={"Cache-Control": "max-age=86400"})
 
 
 @router.get("/countries", tags=["App"])

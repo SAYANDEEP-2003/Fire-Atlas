@@ -92,10 +92,9 @@ CREATE TABLE IF NOT EXISTS calendar (
     day integer PRIMARY KEY, year integer NOT NULL, month integer NOT NULL, dom integer NOT NULL
 );
 CREATE TABLE IF NOT EXISTS factor (
-    kind text NOT NULL,               -- snpp, noaa20 or terra: MODIS detections per detection of that source
-    zone integer NOT NULL, month integer NOT NULL, daynight text NOT NULL,
-    k double precision NOT NULL,
-    PRIMARY KEY (kind, zone, month, daynight)
+    kind text PRIMARY KEY,            -- snpp, noaa20 or terra: MODIS detections per detection of that source
+    zones bytea NOT NULL,             -- the calibration zones, as whole numbers of 4 bytes in rising order
+    k bytea NOT NULL                  -- for each zone, and at the end for all other places, the 12 months with day and night, as numbers of 8 bytes
 );
 CREATE TABLE IF NOT EXISTS model (id integer PRIMARY KEY CHECK (id = 1), built_at text, details text);
 -- The merged record, in MODIS-equivalent detections, with the raw counts beside it. The same numbers are kept

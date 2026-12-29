@@ -181,18 +181,16 @@ def _calibrate(db: Store, overlap: dict[str, tuple[int, bool]]) -> dict:
     terra_stats = _collect(db, "T")
     terra = Factors(terra_stats)
     terra_scaled = bool(terra.single) and len(terra_stats) >= 2
-    zones = [row[0] for row in db.execute(f"""SELECT DISTINCT {zone_sql("cell.cell")} FROM (
-        SELECT DISTINCT tile / 360 * 4 * {COLUMNS} + mod(tile, 360) * 4 AS cell FROM (
-            SELECT DISTINCT tile FROM modis_spots UNION SELECT DISTINCT tile FROM viirs_spots) tiles) cell ORDER BY 1""")]
+    zones = np.array([row[0] for row in db.execute(f"""SELECT DISTINCT {zone_sql("cell.cell")} FROM (
+        SELECT DISTINCT tile / 360 * 4 * {COLUMNS} + mod(tile, 360) * 4 AS cell FROM region_tile) cell ORDER BY 1""")], np.int64)
+    zone, month, night = (values.ravel() for values in np.meshgrid(np.append(zones, -1), np.arange(1, 13), np.arange(2), indexing="ij"))
+    # The last zone, -1, is nowhere: its factors are the wide averages, for a place that burns for the first time later on.
     with db.transaction():
         db.execute("DELETE FROM factor")
-        with db.cursor() as cursor, cursor.copy("COPY factor (kind, zone, month, daynight, k) FROM STDIN") as copy:
-            for kind, model, usable in (*((name, models[name], sources[name]["calibrated"]) for name in models),
-                                        ("terra", terra, terra_scaled)):
-                for zone in zones if usable else ():
-                    for month in range(1, 13):
-                        for daynight in "DN":
-                            copy.write_row((kind, zone, month, daynight, model(zone, month, daynight)))
+        for kind, model, usable in (*((name, models[name], sources[name]["calibrated"]) for name in models), ("terra", terra, terra_scaled)):
+            if usable:
+                db.execute("INSERT INTO factor VALUES (%s, %s, %s)",
+                           (kind, zones.astype("<i4").tobytes(), model.many(zone, month, night).astype("<f8").tobytes()))
     return {
         "calibrated": calibrated,
         "scale": "MODIS-equivalent detections (Terra + Aqua)",
