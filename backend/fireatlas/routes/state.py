@@ -30,8 +30,8 @@ def status(db: Db) -> dict:
         sensors = {r["source"]: {"first": from_day(r["first"]).isoformat(), "last": from_day(r["last"]).isoformat(),
                                  "days": r["days"], "near_real_time_days": r["nrt"]}
                    for r in db.execute("""SELECT source, min(day) AS first, max(day) AS last, count(*) AS days,
-                                          sum(quality = 'near-real-time') AS nrt
-                                          FROM coverage WHERE region_id = ? GROUP BY source""", (row["id"],))}
+                                          count(*) FILTER (WHERE quality = 'near-real-time') AS nrt
+                                          FROM coverage WHERE region_id = %s GROUP BY source""", (row["id"],))}
         regions.append({"code": row["code"], "name": row["name"], "synthetic": bool(row["synthetic"]),
                         "bbox": [row["west"], row["south"], row["east"], row["north"]], "sensors": sensors})
     return {"regions": regions, "synthetic": is_synthetic(db), "key_configured": bool(settings.firms_api_key),
@@ -79,7 +79,7 @@ def stop_import() -> dict:
 @router.post("/demo", status_code=202, tags=["App"])
 def start_demo(db: Db) -> dict:
     """Fill an empty store with made-up data for trying the app."""
-    if db.execute("SELECT 1 FROM region WHERE synthetic = 0 LIMIT 1").fetchone():
+    if db.execute("SELECT 1 FROM region WHERE NOT synthetic LIMIT 1").fetchone():
         raise HTTPException(409, "Real data is stored here already, so the demo data is not added.")
     if not jobs.start_demo():
         raise HTTPException(409, "Another import is running.")

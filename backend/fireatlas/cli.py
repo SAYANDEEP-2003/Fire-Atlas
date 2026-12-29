@@ -8,11 +8,17 @@ import sys
 import threading
 import webbrowser
 from datetime import date
+from getpass import getpass
 from pathlib import Path
+
+import psycopg
+from psycopg.conninfo import conninfo_to_dict
+from psycopg.sql import SQL, Identifier, Literal
 
 from fireatlas import accuracy, demo
 from fireatlas.areas import AreaError
-from fireatlas.database import prepare, session
+from fireatlas.config import get_settings
+from fireatlas.database import StoreMissing, prepare, session
 from fireatlas.harmonization.model import read_model
 from fireatlas.ingest import importer
 from fireatlas.ingest.firms import FirmsError
@@ -32,6 +38,34 @@ def serve(args) -> None:
     uvicorn.run("fireatlas.main:app", host="127.0.0.1", port=args.port, log_level="warning")
 
 
+def set_up() -> None:
+    """Make the database and its user on this computer. Asks for the password of PostgreSQL's own user, which is not kept."""
+    settings = get_settings()
+    try:
+        with session() as db:
+            prepare(db)
+        return print("The database is ready.")
+    except StoreMissing:
+        if not settings.database_password:
+            sys.exit("First choose a password for the Fire Atlas database, and write it in the .env file as DATABASE_PASSWORD=...")
+    target = conninfo_to_dict(settings.database_url)
+    print("PostgreSQL asks who may make a new database. Type the password that you chose when you installed PostgreSQL.")
+    try:
+        admin = psycopg.connect(host=target.get("host", "localhost"), port=target.get("port", 5432), user="postgres", dbname="postgres",
+                                password=getpass("Password of the user postgres (it stays invisible): "), autocommit=True, connect_timeout=10)
+    except psycopg.OperationalError:
+        sys.exit("PostgreSQL did not accept that. Check that it is running and that the password is right, and try again.")
+    user, name, word = Identifier(target.get("user", "fireatlas")), target.get("dbname", "fireatlas"), Literal(settings.database_password)
+    with admin:
+        known = admin.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (target.get("user", "fireatlas"),)).fetchone()
+        admin.execute(SQL("ALTER ROLE {} LOGIN PASSWORD {}" if known else "CREATE ROLE {} LOGIN PASSWORD {}").format(user, word))
+        if not admin.execute("SELECT 1 FROM pg_database WHERE datname = %s", (name,)).fetchone():
+            admin.execute(SQL("CREATE DATABASE {} OWNER {} ENCODING 'UTF8' TEMPLATE template0").format(Identifier(name), user))
+    with session() as db:
+        prepare(db)
+    print("The database is ready.")
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     parser = argparse.ArgumentParser(prog="fire-atlas", description="Fire Atlas")
@@ -39,6 +73,7 @@ def main() -> None:
     command = commands.add_parser("serve", help="start the web app")
     command.add_argument("--port", type=int, default=8000)
     command.add_argument("--no-browser", action="store_true")
+    commands.add_parser("setup", help="make the database in PostgreSQL, once")
     command = commands.add_parser("import", help="download a country's history from NASA (no key needed)")
     command.add_argument("country")
     command.add_argument("--from", dest="first", type=int, default=2000)
@@ -61,6 +96,8 @@ def main() -> None:
     args = parser.parse_args()
     if args.command == "serve":
         return serve(args)
+    if args.command == "setup":
+        return set_up()
     if args.command == "key":
         return print(check_key()["message"])
     try:
@@ -93,7 +130,7 @@ def main() -> None:
                     (facts["validation"] or {}).pop("months", None)
                     facts.pop("scorecard", None)
                 print(json.dumps(model, indent=2) if model else "Nothing is imported yet.")
-    except (AreaError, FirmsError, ValueError, OSError) as error:
+    except (AreaError, FirmsError, StoreMissing, ValueError, OSError) as error:
         sys.exit(str(error))
 
 

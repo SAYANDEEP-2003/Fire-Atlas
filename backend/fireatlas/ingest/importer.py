@@ -4,14 +4,13 @@ from __future__ import annotations
 import gzip
 import hashlib
 import io
-import sqlite3
 from collections.abc import Callable
 from datetime import date, timedelta
 from pathlib import Path
 
 from fireatlas.areas import Area, find_country, in_polygons
 from fireatlas.config import get_settings
-from fireatlas.database import from_day, to_day
+from fireatlas.database import Store, from_day, to_day
 from fireatlas.harmonization.model import build
 from fireatlas.ingest import firms
 from fireatlas.ingest.firms_csv import read_csv
@@ -32,7 +31,7 @@ def _keep_download(body: bytes, name: str) -> str:
     return hashlib.sha256(body).hexdigest()
 
 
-def import_file(db: sqlite3.Connection, path: Path, country: str, source: str, first: date, last: date,
+def import_file(db: Store, path: Path, country: str, source: str, first: date, last: date,
                 quality: str = "standard") -> int:
     """Import a FIRMS CSV that was downloaded by hand."""
     place = find_country(country)
@@ -44,7 +43,7 @@ def import_file(db: sqlite3.Connection, path: Path, country: str, source: str, f
                             path.name, hashlib.sha256(body).hexdigest(), counter["read"])
 
 
-def import_history(db: sqlite3.Connection, country: str, first_year: int, last_year: int,
+def import_history(db: Store, country: str, first_year: int, last_year: int,
                    progress: Progress) -> int:
     """Yearly standard data. A year that is stored already is skipped, so a stop costs little."""
     place = find_country(country)
@@ -56,8 +55,8 @@ def import_history(db: sqlite3.Connection, country: str, first_year: int, last_y
     for index, (source, year) in enumerate(jobs):
         first = max(date(year, 1, 1), firms.FIRST_DAY[source])
         first_day, last_day = to_day(first), to_day(date(year, 12, 31))
-        done = db.execute("""SELECT count(*) FROM coverage WHERE region_id = ? AND source = ?
-                             AND day BETWEEN ? AND ? AND quality = 'standard'""",
+        done = db.execute("""SELECT count(*) FROM coverage WHERE region_id = %s AND source = %s
+                             AND day BETWEEN %s AND %s AND quality = 'standard'""",
                           (region, source, first_day, last_day)).fetchone()[0]
         if done == last_day - first_day + 1:
             continue
@@ -78,7 +77,7 @@ def import_history(db: sqlite3.Connection, country: str, first_year: int, last_y
     return total
 
 
-def import_with_key(db: sqlite3.Connection, country: str, progress: Progress,
+def import_with_key(db: Store, country: str, progress: Progress,
                     recent: bool = True, suomi: bool = False) -> int:
     """What the yearly files lack, from the Area API: the latest months, and VIIRS on Suomi NPP from 2012."""
     key = get_settings().firms_api_key
@@ -94,7 +93,7 @@ def import_with_key(db: sqlite3.Connection, country: str, progress: Progress,
         if not (suomi if source == "SNPP" else recent):
             continue
         known = {row[0]: row[1] for row in db.execute(
-            "SELECT day, quality FROM coverage WHERE region_id = ? AND source = ?", (region, source))}
+            "SELECT day, quality FROM coverage WHERE region_id = %s AND source = %s", (region, source))}
         start = firms.FIRST_DAY[source] if source == "SNPP" else max(
             yesterday - timedelta(days=RECENT_DAYS), firms.FIRST_DAY[source])
         for product in products:
@@ -130,7 +129,7 @@ def import_with_key(db: sqlite3.Connection, country: str, progress: Progress,
     return total
 
 
-def rebuild(db: sqlite3.Connection, progress: Progress) -> dict:
+def rebuild(db: Store, progress: Progress) -> dict:
     progress("Putting both sensors on one scale", 0.97)
     return build(db)
 

@@ -14,22 +14,23 @@ included, and nothing is said when no other satellite was watching.
 """
 from __future__ import annotations
 
-import sqlite3
 from collections import defaultdict
 from itertools import groupby
+
+from fireatlas.database import Store
 
 SOURCE = {"T": "modis", "A": "modis", "NPP": "snpp", "N20": "noaa20"}
 NAMES = {"T": "Terra", "A": "Aqua", "NPP": "Suomi NPP", "N20": "NOAA-20"}
 ENOUGH = 15
 
 
-def silent_days(db: sqlite3.Connection) -> dict[tuple[int, str], list[tuple[int, int]]]:
+def silent_days(db: Store) -> dict[tuple[int, str], list[tuple[int, int]]]:
     """The silent spans per region and satellite, as first and last day."""
     counts: dict[int, dict[int, dict[str, int]]] = defaultdict(lambda: defaultdict(dict))
     months = {}
     for region, day, month, satellite, n in db.execute(
-            """SELECT d.region_id, d.day, c.month, d.satellite, sum(d.n) FROM daily d
-               JOIN calendar c ON c.day = d.day GROUP BY 1, 2, 4"""):
+            """SELECT d.region_id, d.day, c.month, d.satellite, sum(d.n) FROM day_count d
+               JOIN calendar c ON c.day = d.day GROUP BY 1, 2, 3, 4"""):
         counts[region][day][satellite] = n
         months[day] = month
     covered = defaultdict(set)
@@ -71,15 +72,15 @@ def silent_days(db: sqlite3.Connection) -> dict[tuple[int, str], list[tuple[int,
     return found
 
 
-def leave_out_silent_days(db: sqlite3.Connection) -> dict[str, int]:
+def leave_out_silent_days(db: Store) -> dict[str, int]:
     """Mark the silent days in ``regime``. MODIS is left out for a day only when VIIRS can stand in for it."""
     left_out: dict[str, int] = {}
     for (region, satellite), spans in silent_days(db).items():
         source = SOURCE[satellite]
-        condition = "AND (snpp OR noaa20)" if source == "modis" else "AND (modis OR snpp + noaa20 > 1)"
+        condition = "AND (snpp OR noaa20)" if source == "modis" else "AND (modis OR (snpp AND noaa20))"
         for first, last in spans:
-            changed = db.execute(f"""UPDATE regime SET {source} = 0
-                                     WHERE region_id = ? AND day BETWEEN ? AND ? AND {source} {condition}""",
+            changed = db.execute(f"""UPDATE regime SET {source} = false
+                                     WHERE region_id = %s AND day BETWEEN %s AND %s AND {source} {condition}""",
                                  (region, first, last)).rowcount
             left_out[NAMES[satellite]] = left_out.get(NAMES[satellite], 0) + changed
     return {name: days for name, days in left_out.items() if days}

@@ -13,13 +13,12 @@ which 90 % has. Its peak is the middle of the busiest seven days.
 """
 from __future__ import annotations
 
-import sqlite3
 from datetime import date, timedelta
 
 from fireatlas.analysis.climatology import MIN_YEARS, quantile
 from fireatlas.analysis.series import daily_counts, known_days, regions_for
 from fireatlas.areas import Area
-from fireatlas.database import from_day, to_day
+from fireatlas.database import Store, from_day, to_day
 from fireatlas.harmonization.model import read_model
 
 YEAR = 365
@@ -100,7 +99,7 @@ def _one_year(values: dict[int, float], known: set[int], first: int, last: int) 
     return {"start": start, "peak": peak, "end": end, "total": round(total, 1)}
 
 
-def fire_seasons(db: sqlite3.Connection, area: Area) -> dict:
+def fire_seasons(db: Store, area: Area) -> dict:
     regions = regions_for(db, area)
     model = read_model(db)
     column = 2 if model and model["calibrated"] else 0

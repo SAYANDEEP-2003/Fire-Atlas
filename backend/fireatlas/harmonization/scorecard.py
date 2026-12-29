@@ -20,10 +20,9 @@ detections were independent. Fires come in clusters, so the real floor is higher
 from __future__ import annotations
 
 import math
-import sqlite3
 from collections import defaultdict
 
-from fireatlas.database import COLUMNS, zone_sql
+from fireatlas.database import COLUMNS, Store, zone_sql
 from fireatlas.harmonization.model import Factors, Stats
 
 SIZES = {"2": 8, "1": 4, "0.5": 2, "0.25": 1}      # degrees -> cells along one side
@@ -61,7 +60,7 @@ class Tally:
                 "chance_percent": round(100 * self.chance / self.observed, 4), "compared": self.areas}
 
 
-def _score(db: sqlite3.Connection, satellite: str, source: str, last_day: int, models: dict[int, Factors]) -> dict:
+def _score(db: Store, satellite: str, models: dict[int, Factors]) -> dict:
     """Compare what each year's model makes of VIIRS with what MODIS reported, month by month."""
     tallies = {name: Tally() for name in ("country", *SIZES)}
     for year, factors in models.items():
@@ -69,12 +68,8 @@ def _score(db: sqlite3.Connection, satellite: str, source: str, last_day: int, m
             continue
         sums = {name: defaultdict(lambda: [0.0] * (1 + len(METHODS))) for name in tallies}
         for row in db.execute(f"""
-                SELECT d.region_id AS region, d.cell, {zone_sql('d.cell')} AS zone, c.month, d.daynight,
-                       sum(d.n * (d.satellite IN ('T', 'A'))) AS modis, sum(d.n * (d.satellite = ?)) AS viirs
-                FROM daily d JOIN calendar c ON c.day = d.day
-                JOIN regime r ON r.region_id = d.region_id AND r.day = d.day
-                WHERE r.modis AND r.{source} AND d.day <= ? AND c.year = ?
-                GROUP BY 1, 2, 4, 5""", (satellite, last_day, year)):
+                SELECT region_id AS region, cell, {zone_sql()} AS zone, month, daynight, target AS modis, source AS viirs
+                FROM shared_month WHERE satellite = %s AND year = %s""", (satellite, year)):
             viirs, line, column = row["viirs"], row["cell"] // COLUMNS, row["cell"] % COLUMNS
             values = (row["modis"], viirs * factors(row["zone"], row["month"], row["daynight"]),
                       viirs * factors.single, viirs * PIXEL_AREA)
@@ -90,7 +85,7 @@ def _score(db: sqlite3.Connection, satellite: str, source: str, last_day: int, m
     return {name: tally.result() for name, tally in tallies.items()}
 
 
-def scorecard(db: sqlite3.Connection, satellite: str, source: str, last_day: int, stats: Stats) -> dict | None:
+def scorecard(db: Store, satellite: str, stats: Stats) -> dict | None:
     """The typical monthly error for every size of area, for one VIIRS satellite."""
     years = sorted(stats)
     if len(years) < 2:
@@ -100,9 +95,9 @@ def scorecard(db: sqlite3.Connection, satellite: str, source: str, last_day: int
     frozen = Factors({year: stats[year] for year in early})
     return {
         "years": years,
-        "left_out": _score(db, satellite, source, last_day, {y: Factors(stats, skip_year=y) for y in years}),
+        "left_out": _score(db, satellite, {y: Factors(stats, skip_year=y) for y in years}),
         "later_years": {"made_from": early, "tested_on": later,
-                        **_score(db, satellite, source, last_day, dict.fromkeys(later, frozen))},
+                        **_score(db, satellite, dict.fromkeys(later, frozen))},
     }
 
 

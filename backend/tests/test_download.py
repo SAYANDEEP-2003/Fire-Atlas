@@ -10,6 +10,7 @@ import pytest
 from fireatlas.database import to_day
 from fireatlas.ingest import firms, importer
 from fireatlas.key import check_key
+from fireatlas.spots import STEPS, read
 
 HEAD = "latitude,longitude,brightness,scan,track,acq_date,acq_time,satellite,instrument,confidence,version,bright_t31,frp,daynight"
 
@@ -123,7 +124,7 @@ def test_latest_months_use_the_key_and_keep_only_the_country(nasa, db, monkeypat
     importer.import_with_key(db, "India", lambda *_: None)
     qualities = dict(db.execute("SELECT quality, count(*) FROM coverage GROUP BY quality").fetchall())
     assert qualities == {"standard": 12, "near-real-time": 9}
-    assert db.execute("SELECT count(*) FROM detection WHERE lat > 25").fetchone()[0] == 0
+    assert all((part.lat / STEPS - 90 <= 25).all() for part in read(db, 0, 10 ** 6))
     requests = len(seen)
     importer.import_with_key(db, "India", lambda *_: None)
     assert len(seen) - requests <= 3  # only the unfinished last week is read again

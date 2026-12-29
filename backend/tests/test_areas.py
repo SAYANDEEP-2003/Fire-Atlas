@@ -14,7 +14,7 @@ def test_areas_are_checked():
     assert find_country("united states")["code"] == "USA"
     with pytest.raises(AreaError):
         find_country("Atlantis")
-    for wrong in ((None, 1, None, None, None, None), (None, 5, 0, 1, 1, None), (None, None, None, None, None, "1,2;3,4"),
+    for wrong in ((None, 1, None, None, None, None), (None, 5, 0, 5, 1, None), (None, None, None, None, None, "1,2;3,4"),
                   (None, None, None, None, None, "a,b;c,d;e,f")):
         with pytest.raises(AreaError):
             Area.parse(*wrong)

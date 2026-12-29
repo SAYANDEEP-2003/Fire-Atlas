@@ -1,5 +1,4 @@
-import sqlite3
-
+import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
@@ -9,15 +8,15 @@ from fireatlas.main import app
 
 @pytest.fixture
 def client(world, monkeypatch):
-    monkeypatch.setenv("FIREATLAS_DATA_DIR", str(world[2]))
+    monkeypatch.setenv("DATABASE_URL", world[2])
     monkeypatch.setenv("FIRMS_API_KEY", "")
     with TestClient(app) as test_client:
         yield test_client
 
 
 @pytest.fixture
-def empty(tmp_path, monkeypatch):
-    monkeypatch.setenv("FIREATLAS_DATA_DIR", str(tmp_path))
+def empty(new_database, monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", new_database())
     monkeypatch.setenv("FIRMS_API_KEY", "")
     with TestClient(app) as test_client:
         yield test_client
@@ -95,7 +94,7 @@ def test_an_empty_store_is_not_an_error(empty):
 
 def test_a_broken_store_gives_a_clear_answer_and_no_crash(empty, monkeypatch):
     def broken(*_args, **_values):
-        raise sqlite3.OperationalError("disk I/O error")
+        raise psycopg.OperationalError("disk I/O error")
     monkeypatch.setattr("fireatlas.routes.analysis.time_series", broken)
     response = empty.get("/api/v1/series")
     assert response.status_code == 503 and "disk" not in response.json()["detail"]

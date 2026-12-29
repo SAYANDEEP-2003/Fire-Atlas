@@ -1,10 +1,10 @@
 """The accuracy of the common scale as a page of text, from the data that is stored here."""
 from __future__ import annotations
 
-import sqlite3
 from datetime import date
 from pathlib import Path
 
+from fireatlas.database import Store
 from fireatlas.harmonization.model import STABLE_UNTIL, read_model
 
 FIRST_YEAR, LAST_YEAR = 2018, STABLE_UNTIL.year   # NOAA-20 begins in 2018; the MODIS satellites drift after 2022
@@ -23,7 +23,7 @@ def _table(card: dict) -> list[str]:
     return lines
 
 
-def accuracy_page(db: sqlite3.Connection) -> str:
+def accuracy_page(db: Store) -> str:
     """Markdown with the measured errors. Raises ValueError when there is nothing to report."""
     model = read_model(db)
     tested = {k: f for k, f in (model or {}).get("sources", {}).items() if f.get("calibrated") and f.get("scorecard")}
@@ -59,9 +59,9 @@ def accuracy_page(db: sqlite3.Connection) -> str:
     return "\n".join(lines)
 
 
-def write_page(db: sqlite3.Connection, path: Path) -> None:
+def write_page(db: Store, path: Path) -> None:
     """Save the page. Made-up data is refused, so that its figures never stand in the documentation."""
-    if db.execute("SELECT 1 FROM region WHERE synthetic = 1").fetchone():
+    if db.execute("SELECT 1 FROM region WHERE synthetic").fetchone():
         raise ValueError("The stored data is made up, so its accuracy is not written to a file. Import a country first.")
     text = accuracy_page(db)
     path.parent.mkdir(parents=True, exist_ok=True)
