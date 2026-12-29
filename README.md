@@ -6,8 +6,8 @@ Fire Atlas takes the fire hot spots of two kinds of NASA sensor and turns them i
 
 - **Challenge:** [NASA Space Apps 2026](https://www.spaceappschallenge.org/), "Harmonization of MODIS and VIIRS Hot Spots"
 - **Data:** [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/)
-- **Needs:** Python 3.10 or newer. No Docker and no database server.
-- **Status:** The whole Python part works: data, common scale, counts, downloads, commands and web API. The pages are being built.
+- **Needs:** Python 3.10 or newer and PostgreSQL. No Docker.
+- **Status:** The whole back end works: the import of the whole world, the common scale, the web API and the server. The pages are being built.
 
 > A hot spot is one satellite observation, not one fire. A big fire gives many hot spots, and clouds hide some.
 
@@ -26,11 +26,12 @@ Fire Atlas takes the fire hot spots of two kinds of NASA sensor and turns them i
 9. [Folder structure](#folder-structure)
 10. [Run it locally](#run-it-locally)
 11. [API](#api)
-12. [Limitations](#limitations)
-13. [What comes next](#what-comes-next)
-14. [Changes by date](#changes-by-date)
-15. [Credits](#credits)
-16. [License](#license)
+12. [Security](#security)
+13. [Limitations](#limitations)
+14. [What comes next](#what-comes-next)
+15. [Changes by date](#changes-by-date)
+16. [Credits](#credits)
+17. [License](#license)
 
 ---
 
@@ -46,24 +47,27 @@ Fire Atlas was built to answer one question: **how do you compare 26 years of fi
 
 ```mermaid
 flowchart LR
-    A["Yearly country files<br/>since November 2000, no key"] --> C["Read and filter"]
-    B["FIRMS Area API<br/>latest months and Suomi NPP, free key"] --> C
-    C --> D[("SQLite store<br/>each day counted once")]
+    A["Yearly country files<br/>one country, no key"] --> C["Read and filter"]
+    B["FIRMS Area API<br/>the whole world, free key"] --> C
+    C --> D[("PostgreSQL<br/>MODIS and VIIRS tables,<br/>each day counted once")]
     D --> E["Compare MODIS and VIIRS<br/>per 2° zone, month, day or night"]
     E --> F["One record in<br/>MODIS-equivalent detections"]
     E --> G["Test on years left out"]
     F --> H["Counts, usual month,<br/>map cells, summary"]
     H --> I["Web API"]
+    I --> K[("Redis<br/>views in use")]
     H --> J["CSV files and PDF"]
 ```
 
-1. **Download.** The history of a country comes from NASA's yearly country files. Fire Atlas reads the index of each large zip first and then only the part with your country.
+1. **Download.** The whole world comes from NASA's Area API, newest first. A single country can also come from the yearly country files, without a key.
 2. **Read and filter.** Hot spots with low confidence are left out: under 30% for MODIS, and `l` for VIIRS.
-3. **Store.** Everything goes into one SQLite file. Standard data replaces near-real-time data for the same day, so no day is counted twice.
+3. **Store.** Everything goes into one PostgreSQL database, with a table for MODIS and one for VIIRS. Final data replaces near-real-time data for the same day, so no day is counted twice.
 4. **Compare.** Where both sensors flew, their ratio is worked out for each place, month, and day or night pass.
 5. **Merge.** Every day becomes one number in the same unit, whichever satellites saw it.
 6. **Test.** Each year is left out in turn and worked out from VIIRS alone, then compared with what MODIS reported.
-7. **Analyse.** The merged record gives counts over time, the usual month, map cells and a written summary. The web API serves them.
+7. **Analyse.** The merged record gives counts over time, the usual month, maps and a written summary.
+8. **Answer.** The web API sends only what is asked for: the side of the globe that faces you, and more of a region as you zoom in. Views in use are kept in Redis.
+9. **Keep up.** New days from NASA are added every three hours.
 
 ## The data
 
@@ -77,6 +81,7 @@ flowchart LR
 - **Standard and near-real-time:** NASA publishes near-real-time data within hours and replaces it some months later. Standard data takes over the days that it covers.
 - **Zero and unknown:** a day that was imported and has no hot spot is zero. A day that was not imported is unknown and is never counted as zero.
 - **Place and time:** hot spots are kept with their exact place, and also counted on a 0.25° grid per UTC day.
+- **The store:** [how the data is fetched and kept](docs/data.md) has the tables and the commands.
 - **Made-up data:** `demo.py` makes an invented world with a known answer, for the tests and for trying things out. It never mixes with NASA data.
 
 ## The common scale
@@ -154,11 +159,14 @@ For each year, the season starts when a tenth of its fire has happened, ends whe
 | Part | Tools |
 |---|---|
 | Language | Python 3.10 or newer |
-| Store | SQLite, through Python's own `sqlite3` |
+| Store | PostgreSQL 16 or newer, read with psycopg |
+| Sums and packing | NumPy, and H3 for the honeycomb |
+| Views in use | Redis, optional |
 | Web API | FastAPI, uvicorn |
 | Pages | React 18, TypeScript, Vite |
 | Charts and map | Apache ECharts 5, MapLibre GL JS 5 |
 | Country outlines | Natural Earth 1:10m, simplified |
+| Server | Ubuntu, Caddy, systemd |
 | Tests and checks | pytest, Ruff, GitHub Actions |
 
 ## Folder structure
@@ -168,30 +176,36 @@ fire-atlas/
 ├── backend/
 │   ├── fireatlas/
 │   │   ├── config.py             settings from .env
-│   │   ├── key.py                checks the NASA key without showing it
-│   │   ├── database.py           the SQLite store and its tables
+│   │   ├── database.py           the PostgreSQL store and its tables
+│   │   ├── spots.py              how hot spots are packed
 │   │   ├── areas.py              study areas: country, rectangle or drawn shape
+│   │   ├── states.py, places.py  states of a country, and the country of a hot spot
 │   │   ├── demo.py               the made-up data set with a known answer
-│   │   ├── jobs.py               imports in the background, with progress and a stop button
-│   │   ├── reports.py            CSV files and the PDF
-│   │   ├── main.py               the web app
-│   │   ├── cli.py                commands for the terminal
-│   │   ├── accuracy.py           the measured accuracy as a page of text
-│   │   ├── ingest/               read FIRMS files, download them, store each day once
+│   │   ├── main.py, cli.py       the web app, and the commands for the terminal
+│   │   ├── reading.py, kept.py   connections that only read, and views in Redis
+│   │   ├── security.py, roles.py what protects the public website and its database
+│   │   ├── outside.py            weather and news of a day
+│   │   ├── ingest/               read FIRMS files, download them, import the whole world
 │   │   ├── harmonization/        the common scale, its tests, and silent satellites
-│   │   ├── analysis/             counts, days, seasons, the usual month, map cells, the summary
+│   │   ├── analysis/             counts, days, seasons, the usual month, pieces of the map
 │   │   ├── routes/               the web API
-│   │   └── reference/            country outlines
+│   │   ├── pages/                the page that shows how far the import is
+│   │   └── reference/            outlines of countries and states
 │   ├── tests/                    automatic tests, no internet needed
 │   ├── pyproject.toml            project, test and lint settings
-│   └── requirements.txt          the two Python packages for the web part
+│   ├── requirements.txt          the Python packages
+│   └── requirements-server.txt   the same with exact versions, for the server
+├── server/                       sets up the public server
 ├── frontend/
 │   ├── src/                      the app, the API client, formats, colours and styles
 │   └── tests/                    tests for numbers, dates and links
 ├── docs/
-│   └── method.md                 the method in full, with formulas and limits
+│   ├── method.md                 the method in full, with formulas and limits
+│   ├── data.md                   how the data is fetched and kept
+│   ├── api.md                    the web API
+│   └── server.md                 the public server and what protects it
 ├── scripts/
-│   └── build_reference.py        makes the country outlines from Natural Earth
+│   └── build_reference.py        makes the outlines from Natural Earth
 ├── .github/
 │   └── workflows/                automatic checks on every push
 └── LICENSE
@@ -199,7 +213,7 @@ fire-atlas/
 
 ## Run it locally
 
-You need Python 3.10 or newer. The commands are for PowerShell.
+You need Python 3.10 or newer and PostgreSQL. The commands are for PowerShell.
 
 ```powershell
 git clone https://github.com/SAYANDEEP-2003/Fire-Atlas.git
@@ -209,13 +223,26 @@ cd Fire-Atlas
 ```powershell
 python -m venv .venv
 .venv\Scripts\python -m pip install -r backend\requirements.txt
-cd backend
 ```
+
+### The database, once
+
+1. Get PostgreSQL from <https://www.postgresql.org/download/windows/> and install it. It asks you to choose a password for its own user `postgres`. Keep the port 5432.
+2. Choose another password for Fire Atlas. Make a file named `.env` in the project folder with this line: `DATABASE_PASSWORD=your-own-password`. Git ignores the file.
+3. Make the database. It asks once for the password of `postgres` and does not keep it.
+
+```powershell
+cd backend
+..\.venv\Scripts\python -m fireatlas.cli setup
+```
+
+### Fill it and start it
 
 ```powershell
 ..\.venv\Scripts\python -m fireatlas.cli import India   # the whole history of a country, no key needed
 ..\.venv\Scripts\python -m fireatlas.cli accuracy       # how accurate the common scale is on it, by size of area
 ..\.venv\Scripts\python -m fireatlas.cli demo           # made-up numbers instead, to look around
+..\.venv\Scripts\python -m fireatlas.cli keep-up        # or the whole world, which takes days and needs the key
 ..\.venv\Scripts\python -m fireatlas.cli serve --no-browser
 ```
 
@@ -223,10 +250,10 @@ While `serve` runs, <http://localhost:8000/docs> lists the web API and lets you 
 
 ### The NASA key
 
-The history needs no key. The latest months and VIIRS on Suomi NPP do.
+The history of a country needs no key. The latest months, VIIRS on Suomi NPP and the whole world do.
 
 1. Ask for a free key at <https://firms.modaps.eosdis.nasa.gov/api/map_key/>.
-2. Make a file named `.env` in the project folder with this one line: `FIRMS_API_KEY=your-key`. Git ignores the file, so the key is not published.
+2. Add this line to the file `.env` in the project folder: `FIRMS_API_KEY=your-key`. Git ignores the file, so the key is not published.
 3. Check it. The answer never shows the key.
 
 ```powershell
@@ -238,28 +265,32 @@ python -m fireatlas.key
 
 ```powershell
 cd backend
-python -m pip install -r requirements.txt pytest ruff httpx
-python -m pytest
-python -m ruff check .
+..\.venv\Scripts\python -m pip install -e ".[dev]"
+..\.venv\Scripts\python -m pytest
+..\.venv\Scripts\python -m ruff check .
 ```
+
+The tests start a small PostgreSQL server of their own in a temporary folder and never touch your data.
 
 ## API
 
-The API answers on your own computer only. All addresses start with `/api/v1`.
+All addresses start with `/api/v1`. [The API in full](docs/api.md) has every address, with the errors and how to choose a place.
 
 | Address | What it gives |
 |---|---|
-| `/status`, `/countries`, `/key` | what is stored, the countries, and whether NASA accepts your key |
-| `/import`, `/import/stop`, `/demo` | start or stop an import, or fill an empty store with made-up data |
-| `/series` | counts per day, month or year |
-| `/compare` | a month against its history |
-| `/days`, `/seasons` | every day against other years, and the fire seasons |
-| `/harmonization` | the scale's settings and its test |
-| `/sensors` | both sensors side by side, as reported |
-| `/summary`, `/explain` | the selection in sentences, and optional answers from a language model |
-| `/map/grid`, `/map/months`, `/map/difference`, `/map/hotspots`, `/map/steady` | what the map draws |
-| `/imagery` | links to NASA satellite pictures of a day |
-| `/reports/...` | hot spots, counts and usual months as CSV, and a PDF |
+| `/status`, `/progress`, `/countries`, `/shapes` | what is stored, how far the import is, countries and states |
+| `/series`, `/compare`, `/days`, `/seasons` | counts, a month against its history, every day against other years, fire seasons |
+| `/sensors`, `/satellites`, `/harmonization` | the sensors as reported, and the common scale with its test |
+| `/map/piece/...`, `/map/brightest` | one piece of the globe: density, honeycomb or single hot spots |
+| `/map/grid`, `/map/months`, `/map/difference`, `/map/hotspots`, `/map/steady` | whole areas for the map |
+| `/day`, `/day/.../weather`, `/day/.../news` | one day in detail, its weather and its news |
+| `/summary`, `/imagery`, `/reports/...` | the selection in sentences, NASA pictures of a day, CSV files and a PDF |
+
+On your own computer there are also addresses to import, to make demo data and to ask a language model. The public website does not have them.
+
+## Security
+
+The public website can only read. The database and Redis have no network address, there is no database password to steal, and the NASA key is known to the import alone. [The public server](docs/server.md) lists what protects it, and the tests attack a private copy of the website.
 
 ## Limitations
 
@@ -276,7 +307,7 @@ The API answers on your own computer only. All addresses start with `/api/v1`.
 
 - The pages: overview, fire map, calendar, comparison and the scale itself
 - One double-click to start everything
-- Later: the app online, with a daily automatic update from NASA on the server
+- The app online, with the record of the whole world
 
 ## Changes by date
 
@@ -295,6 +326,12 @@ The newest day comes first.
 - **Fixed:** Suomi NPP ends with its last whole day, November 1, 2026
 - **Added:** the launch date of every satellite beside the first day of its fire record
 - **Added:** the web project with React and TypeScript, and a client for the API
+- **Changed:** the store is now PostgreSQL, with a table for MODIS and one for VIIRS, because one file was too small for the whole world
+- **Added:** the import of the whole world, newest first, which goes on after a stop and then adds new NASA data by itself
+- **Added:** the map in pieces: only the side of the globe in view, and more detail for a region as you zoom in
+- **Added:** Redis for the views in use, optional
+- **Added:** the states and provinces of 245 countries, one day in detail, and its weather and news
+- **Added:** the public server: a website that only reads, limits for each visitor, and tests that attack it
 
 ### December 28, 2026
 
@@ -335,7 +372,10 @@ The newest day comes first.
 ## Credits
 
 - **Fire data:** [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/), part of NASA's Earth Science Data and Information System. NASA does not endorse this project.
-- **Country outlines:** [Natural Earth](https://www.naturalearthdata.com/), public domain, India's point of view.
+- **Weather:** [NASA POWER](https://power.larc.nasa.gov/), and [Open-Meteo](https://open-meteo.com/) (CC BY 4.0) as the second source.
+- **News:** [the GDELT Project](https://www.gdeltproject.org/). Fire Atlas shows titles and links only.
+- **Honeycomb:** [H3](https://h3geo.org/), Apache License 2.0.
+- **Outlines of countries and states:** [Natural Earth](https://www.naturalearthdata.com/), public domain, India's point of view.
 - **Satellite pictures:** [NASA GIBS](https://nasa-gibs.github.io/gibs-api-docs/) and Worldview.
 - **Ideas from research and from other teams:** the sources are listed in [the method](docs/method.md).
 
