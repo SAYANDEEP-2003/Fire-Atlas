@@ -2,11 +2,11 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Path, Query
 
-from fireatlas.analysis import maps
+from fireatlas.analysis import maps, view
 from fireatlas.analysis.summary import imagery
 from fireatlas.routes.common import AreaQuery, Db, Range, Sensor, stored_range
 
@@ -22,6 +22,29 @@ def map_grid(db: Db, area: AreaQuery, dates: Range) -> dict:
     if not stored:
         return {"resolution": 0.25, "cells": []}
     return {"resolution": 0.25, "cells": maps.grid(db, area, dates[0] or stored[0], dates[1] or stored[1])}
+
+
+@router.get("/map/piece/{level}/{row}/{column}", tags=["Map"])
+def map_piece(db: Db, area: AreaQuery, dates: Range, level: Literal["far", "near", "spots"],
+              row: Annotated[int, Path(ge=0)], column: Annotated[int, Path(ge=0)]) -> dict:
+    """One piece of the globe: soft density from far, a honeycomb from near, and single hot spots close by.
+
+    Pieces measure 30, 10 and 2 degrees and are counted from 90° S and 180° W. The page asks only for those in view.
+    """
+    view.piece(level, row, column)
+    stored = stored_range(db, area)
+    if not stored:
+        return {"level": level, "columns": [], "rows": []}
+    return view.LEVELS[level](db, area, dates[0] or stored[0], dates[1] or stored[1], row, column)
+
+
+@router.get("/map/brightest", tags=["Map"])
+def map_brightest(db: Db, area: AreaQuery, dates: Range) -> dict:
+    """What the brightest colour of the map stands for, so that every piece uses the same colours."""
+    stored = stored_range(db, area)
+    if not stored:
+        return {measure: {"far": 0, "near": 0} for measure in ("modis", "viirs", "harmonized")}
+    return view.brightest(db, area, dates[0] or stored[0], dates[1] or stored[1])
 
 
 @router.get("/map/difference", tags=["Map"])

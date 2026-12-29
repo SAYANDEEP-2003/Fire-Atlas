@@ -88,7 +88,7 @@ CREATE TABLE IF NOT EXISTS factor (
 );
 CREATE TABLE IF NOT EXISTS model (id integer PRIMARY KEY CHECK (id = 1), built_at text, details text);
 -- The merged record, in MODIS-equivalent detections, with the raw counts beside it. The same numbers are kept
--- by place and year (for a series) and by day and part of the world (for a map), packed like the hot spots.
+-- by place and year (for a series) and by day or month and part of the world (for a map), packed like the hot spots.
 CREATE TABLE IF NOT EXISTS merged_cell (
     cell integer NOT NULL, year integer NOT NULL, region_id integer NOT NULL, record bytea NOT NULL,
     PRIMARY KEY (cell, year, region_id)
@@ -104,11 +104,9 @@ CREATE TABLE IF NOT EXISTS merged_total (
     PRIMARY KEY (region_id, day)
 );
 CREATE TABLE IF NOT EXISTS merged_month (
-    year integer NOT NULL, month integer NOT NULL, cell integer NOT NULL, region_id integer NOT NULL,
-    modis integer NOT NULL, viirs integer NOT NULL, harmonized double precision NOT NULL,
-    PRIMARY KEY (year, month, cell, region_id)
+    year integer NOT NULL, month integer NOT NULL, block integer NOT NULL, record bytea NOT NULL,
+    PRIMARY KEY (year, month, block)
 );
-CREATE INDEX IF NOT EXISTS merged_month_place ON merged_month (region_id, cell);
 """
 
 

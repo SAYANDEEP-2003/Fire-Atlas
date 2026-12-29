@@ -19,7 +19,7 @@ BLOCK = 60                                   # a map block is 60 x 60 cells, whi
 BLOCK_COLUMNS = COLUMNS // BLOCK
 BANDS = [range(row * 360, (row + 30) * 360) for row in range(0, 180, 30)]
 CELL_YEAR = np.dtype([("day", "<u2"), ("modis", "<u2"), ("viirs", "<u2"), ("one", "<f4"), ("power", "<f4"), ("measured", "<u2")])
-MAP_DAY = np.dtype([("cell", "<u4"), ("region", "<u2"), ("modis", "<u2"), ("viirs", "<u2"), ("one", "<f4")])
+MAP = np.dtype([("cell", "<u4"), ("region", "<u2"), ("modis", "<u4"), ("viirs", "<u4"), ("one", "<f4")])
 
 
 def pack_record(rows: np.ndarray) -> bytes:
@@ -154,21 +154,27 @@ def _write(db: Store, year: int, c: Counts, scale: Scale) -> None:
         for a, b in zip(begin.tolist(), np.append(begin[1:], len(rows)).tolist(), strict=True):
             copy.write_row((int(cell[a]), year, int(region[a]), pack_record(rows[a:b])))
 
-    rows = np.zeros(len(at), MAP_DAY)
-    for name, values in (("cell", cell), ("region", region), ("modis", clip(n_modis)), ("viirs", clip(n_viirs)), ("one", one)):
-        rows[name] = values
-    block = block_of(cell)
-    order, begin = spots.grouped(day, block)
-    rows = rows[order]
-    with db.cursor() as cursor, cursor.copy("COPY merged_day (day, block, record) FROM STDIN") as copy:
-        for a, b in zip(begin.tolist(), np.append(begin[1:], len(rows)).tolist(), strict=True):
-            copy.write_row((int(day[order[a]]), int(block[order[a]]), pack_record(rows[a:b])))
+    _write_maps(db, "merged_day (day, block, record)", (day,), cell, region, n_modis, n_viirs, one)
+    order, begin = spots.grouped(region, day)
+    columns = [region[order[begin]].tolist(), day[order[begin]].tolist()]
+    columns += [np.add.reduceat(values[order], begin).tolist() for values in (n_modis, n_viirs, one, power, measured)]
+    with db.cursor() as cursor, cursor.copy("COPY part_total (region_id, day, modis, viirs, harmonized, frp_sum, frp_n) FROM STDIN") as copy:
+        for row in zip(*columns, strict=True):
+            copy.write_row(row)
+    order, begin = spots.grouped(month, cell, region)
+    first = order[begin]
+    _write_maps(db, "merged_month (year, month, block, record)", (np.full(len(first), year), month[first]), cell[first], region[first],
+                *(np.add.reduceat(values[order], begin) for values in (n_modis, n_viirs, one)))
 
-    for table, keys, more in (("part_total (region_id, day, modis, viirs, harmonized, frp_sum, frp_n)", (region, day), (power, measured)),
-                              ("merged_month (region_id, cell, month, year, modis, viirs, harmonized)", (region, cell, month), ())):
-        order, begin = spots.grouped(*keys)
-        columns = [key[order[begin]].tolist() for key in keys] + ([[year] * len(begin)] if not more else [])
-        columns += [np.add.reduceat(values[order], begin).tolist() for values in (n_modis, n_viirs, one, *more)]
-        with db.cursor() as cursor, cursor.copy(f"COPY {table} FROM STDIN") as copy:
-            for row in zip(*columns, strict=True):
-                copy.write_row(row)
+
+def _write_maps(db: Store, table: str, when: tuple, cell, region, modis, viirs, one) -> None:
+    """Pack the cells of each day or month, one piece for every block of the world."""
+    rows = np.zeros(len(cell), MAP)
+    for name, values in (("cell", cell), ("region", region), ("modis", modis), ("viirs", viirs), ("one", one)):
+        rows[name] = values
+    keys = (*when, block_of(cell))
+    order, begin = spots.grouped(*keys)
+    rows, names = rows[order], [key[order[begin]].tolist() for key in keys]
+    with db.cursor() as cursor, cursor.copy(f"COPY {table} FROM STDIN") as copy:
+        for *name, a, b in zip(*names, begin.tolist(), np.append(begin[1:], len(rows)).tolist(), strict=True):
+            copy.write_row((*name, pack_record(rows[a:b])))

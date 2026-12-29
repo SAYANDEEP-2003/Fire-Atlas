@@ -11,18 +11,13 @@ from fireatlas import spots
 from fireatlas.analysis.series import regions_for
 from fireatlas.areas import Area
 from fireatlas.database import Store, cell_bounds, from_day, to_day
-from fireatlas.harmonization.merging import MAP_DAY, block_of, months_of, unpack_record
+from fireatlas.harmonization.merging import MAP, block_of, months_of, unpack_record
 from fireatlas.harmonization.model import modis_limit, read_model
 from fireatlas.harmonization.scale import Scale
 
 SATELLITE_NAMES = ("Terra", "Aqua", "Suomi NPP", "NOAA-20")
 STEADY_YEARS, STEADY_MONTHS = 5, 10
 SENSORS = {"ALL": ("MODIS", "VIIRS"), "MODIS": ("MODIS",), "VIIRS": ("VIIRS",)}
-
-
-def _place(area: Area) -> tuple[str, tuple]:
-    """The condition for the cells of an area, with its value."""
-    return ("", ()) if area.is_whole else ("AND m.cell = ANY(%s)", (area.cells(),))
 
 
 def _split(start: date, end: date) -> tuple[tuple[date, date] | None, list[tuple[int, int]]]:
@@ -38,34 +33,48 @@ def _split(start: date, end: date) -> tuple[tuple[date, date] | None, list[tuple
     return (begin, from_day(to_day(stop) - 1)), [(a, b) for a, b in ends if a <= b]
 
 
-def cell_sums(db: Store, area: Area, regions: list[int] | None, start: date, end: date,
-              blocks: list[int] | None = None) -> np.ndarray:
-    """Everything of the period added up per cell. ``regions`` and ``blocks`` limit it to some regions or map blocks."""
-    months, days = _split(start, end)
+def map_blocks(area: Area) -> list[int] | None:
+    """The blocks of the world that an area touches, or None for all of them."""
+    return None if area.is_whole else np.unique(block_of(np.array(area.cells()))).tolist()
+
+
+def _read(db: Store, table: str, when: str, values: tuple, regions: list[int] | None, blocks: list[int] | None,
+          cells: np.ndarray | None, names: tuple[str, ...] = ()) -> np.ndarray:
+    """Packed cells of ``merged_day`` or ``merged_month`` as one table, with the asked columns beside them."""
+    where, more = ("", ()) if blocks is None else ("AND block = ANY(%s)", (blocks,))
     parts = []
-    cells = None if area.is_whole else np.array(area.cells())
-    if months:
-        where, values = _place(area)
+    for *named, record in db.execute(f"SELECT {''.join(name + ', ' for name in names)}record FROM {table} WHERE {when} {where}",
+                                     (*values, *more)):
+        rows = unpack_record(record, MAP)
+        part = np.zeros(len(rows), WIDE)
+        for name in MAP.names:
+            part[name] = rows[name]
+        for name, value in zip(names, named, strict=True):
+            part[name] = value
         if regions is not None:
-            where, values = where + " AND m.region_id = ANY(%s)", (*values, regions)
-        if blocks is not None:
-            where += " AND (m.cell / 1440 / 60 * 24 + mod(m.cell, 1440) / 60) = ANY(%s)"
-            values = (*values, blocks)
-        rows = db.execute(f"""SELECT m.cell, 0, sum(m.modis), sum(m.viirs), sum(m.harmonized) FROM merged_month m
-                              WHERE (m.year, m.month) >= (%s, %s) AND (m.year, m.month) <= (%s, %s) {where} GROUP BY m.cell""",
-                          (months[0].year, months[0].month, months[1].year, months[1].month, *values)).fetchall()
-        parts.append(np.array([tuple(row) for row in rows], WIDE))
-    wanted = blocks if blocks is not None else None if cells is None else np.unique(block_of(cells)).tolist()
-    for first, last in days:
-        where, values = ("", ()) if wanted is None else ("AND block = ANY(%s)", (wanted,))
-        for (record,) in db.execute(f"SELECT record FROM merged_day WHERE day BETWEEN %s AND %s {where}", (first, last, *values)):
-            rows = unpack_record(record, MAP_DAY)
-            if regions is not None:
-                rows = rows[np.isin(rows["region"], regions)]
-            parts.append(rows.astype(WIDE))
-    rows = np.concatenate(parts) if parts else np.zeros(0, WIDE)
-    if cells is not None and len(rows):
-        rows = rows[np.isin(rows["cell"], cells)]
+            part = part[np.isin(part["region"], regions)]
+        if cells is not None:
+            part = part[np.isin(part["cell"], cells)]
+        parts.append(part)
+    return np.concatenate(parts) if parts else np.zeros(0, WIDE)
+
+
+def monthly_cells(db: Store, area: Area, regions: list[int], years: tuple[int, int], month: int | None = None) -> np.ndarray:
+    """The cells of an area for each month of some years, or for one calendar month of them."""
+    when, values = ("year BETWEEN %s AND %s", years) if month is None else ("year BETWEEN %s AND %s AND month = %s", (*years, month))
+    return _read(db, "merged_month", when, values, regions, map_blocks(area), None if area.is_whole else np.array(area.cells()),
+                 ("year", "month"))
+
+
+def cell_sums(db: Store, start: date, end: date, regions: list[int] | None = None, blocks: list[int] | None = None,
+              cells: np.ndarray | None = None) -> np.ndarray:
+    """Everything of the period added up per cell. ``regions``, ``blocks`` and ``cells`` limit it to a part of the world."""
+    months, days = _split(start, end)
+    parts = [_read(db, "merged_day", "day BETWEEN %s AND %s", span, regions, blocks, cells) for span in days]
+    if months:
+        parts.append(_read(db, "merged_month", "year * 12 + month BETWEEN %s AND %s", tuple(d.year * 12 + d.month for d in months),
+                           regions, blocks, cells))
+    rows = np.concatenate(parts)
     found, at = np.unique(rows["cell"], return_inverse=True)
     result = np.zeros(len(found), WIDE)
     result["cell"] = found
@@ -74,7 +83,7 @@ def cell_sums(db: Store, area: Area, regions: list[int] | None, start: date, end
     return result
 
 
-WIDE = np.dtype([("cell", "<i8"), ("region", "<i4"), ("modis", "<i8"), ("viirs", "<i8"), ("one", "<f8")])
+WIDE = np.dtype([("cell", "<i8"), ("region", "<i4"), ("modis", "<i8"), ("viirs", "<i8"), ("one", "<f8"), ("year", "<i4"), ("month", "<i4")])
 
 
 def grid(db: Store, area: Area, start: date, end: date) -> list[dict]:
@@ -83,7 +92,8 @@ def grid(db: Store, area: Area, start: date, end: date) -> list[dict]:
     if not regions:
         return []
     result = []
-    for cell, _, modis, viirs, merged in cell_sums(db, area, regions, start, end).tolist():
+    cells = None if area.is_whole else np.array(area.cells())
+    for cell, _, modis, viirs, merged, *_ in cell_sums(db, start, end, regions, map_blocks(area), cells).tolist():
         west, south, _, _ = cell_bounds(cell)
         result.append({"west": west, "south": south, "modis": modis, "viirs": viirs, "harmonized": round(merged, 2)})
     return result
@@ -102,12 +112,10 @@ def difference_grid(db: Store, area: Area, year: int, month: int) -> dict:
     years = [y for y in complete if y < year]
     if len(years) < 5 or year not in complete:
         return {"years": years, "cells": []}
-    where, cells_here = _place(area)
-    values: dict[int, dict[int, float]] = defaultdict(dict)
-    for cell, then, total in db.execute(
-            f"""SELECT m.cell, m.year, sum(m.harmonized) FROM merged_month m
-                WHERE m.region_id = ANY(%s) AND m.month = %s {where} GROUP BY 1, 2""", (regions, month, *cells_here)):
-        values[cell][then] = total
+    values: dict[int, dict[int, float]] = defaultdict(lambda: defaultdict(float))
+    rows = monthly_cells(db, area, regions, (0, 9999), month)
+    for cell, then, total in zip(rows["cell"].tolist(), rows["year"].tolist(), rows["one"].tolist(), strict=True):
+        values[cell][then] += total
     cells = []
     for cell, by_year in values.items():
         history = sorted(by_year.get(y, 0.0) for y in years)
@@ -126,15 +134,12 @@ def year_grid(db: Store, area: Area, year: int) -> list[dict]:
     regions = regions_for(db, area)
     if not regions:
         return []
-    where, cells_here = _place(area)
     months: dict[int, list[float]] = defaultdict(lambda: [0.0] * 12)
-    for cell, month, total in db.execute(
-            f"""SELECT m.cell, m.month, sum(m.harmonized) FROM merged_month m
-                WHERE m.region_id = ANY(%s) AND m.year = %s {where} GROUP BY 1, 2""",
-            (regions, year, *cells_here)):
-        months[cell][month - 1] = round(total, 2)
+    rows = monthly_cells(db, area, regions, (year, year))
+    for cell, month, total in zip(rows["cell"].tolist(), rows["month"].tolist(), rows["one"].tolist(), strict=True):
+        months[cell][month - 1] += total
     corners = {cell: cell_bounds(cell) for cell in months}
-    return [{"west": corners[cell][0], "south": corners[cell][1], "months": values} for cell, values in months.items()]
+    return [{"west": corners[cell][0], "south": corners[cell][1], "months": [round(value, 2) for value in values]} for cell, values in months.items()]
 
 
 def steady_cells(db: Store, area: Area) -> dict:
@@ -157,18 +162,16 @@ def steady_cells(db: Store, area: Area) -> dict:
     years = complete[-STEADY_YEARS:]
     if len(years) < 3:
         return nothing
-    where, cells_here = _place(area)
-    seen: dict[int, dict[int, int]] = defaultdict(lambda: defaultdict(int))
+    rows = monthly_cells(db, area, regions, (years[0], years[-1]))
+    rows = rows[rows["one"] > 0]
     totals: dict[int, float] = defaultdict(float)
-    for cell, month, times, total in db.execute(
-            f"""SELECT cell, month, count(DISTINCT year), sum(total) FROM (
-                    SELECT m.cell, m.month, m.year, sum(m.harmonized) AS total FROM merged_month m
-                    WHERE m.region_id = ANY(%s) AND m.year BETWEEN %s AND %s {where} GROUP BY 1, 2, 3) sums
-                WHERE total > 0 GROUP BY 1, 2""", (regions, years[0], years[-1], *cells_here)):
-        seen[cell][month] = times
+    for cell, total in zip(rows["cell"].tolist(), rows["one"].tolist(), strict=True):
         totals[cell] += total
+    seen: dict[int, dict[int, set[int]]] = defaultdict(lambda: defaultdict(set))
+    for cell, then, month in zip(rows["cell"].tolist(), rows["year"].tolist(), rows["month"].tolist(), strict=True):
+        seen[cell][month].add(then)
     steady = [cell for cell, by_month in seen.items()
-              if sum(times * 2 > len(years) for times in by_month.values()) >= STEADY_MONTHS]
+              if sum(len(then) * 2 > len(years) for then in by_month.values()) >= STEADY_MONTHS]
     everything = sum(totals.values())
     cells = [{"west": cell_bounds(cell)[0], "south": cell_bounds(cell)[1], "per_year": round(totals[cell] / len(years), 1)}
              for cell in sorted(steady, key=lambda cell: -totals[cell])]
@@ -195,9 +198,10 @@ def tiles_of(area: Area) -> list[int] | None:
     return sorted({row * 360 + min(359, column) if east <= 180 else row * 360 + column % 360 for row in rows for column in columns})
 
 
-def found_spots(db: Store, area: Area, start: date | None, end: date | None, sensor: str = "ALL", every: int = 1) -> Iterator[spots.Spots]:
+def found_spots(db: Store, area: Area, start: date | None, end: date | None, sensor: str = "ALL", every: int = 1,
+                regions: list[int] | None = None) -> Iterator[spots.Spots]:
     """The stored hot spots that are in the area, in portions. The shape of the area is tested for every single one."""
-    regions = regions_for(db, area)
+    regions = regions_for(db, area) if regions is None else regions
     days = _days(db, regions, start, end) if regions else None
     if not days:
         return
