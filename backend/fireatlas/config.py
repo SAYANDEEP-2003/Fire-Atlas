@@ -30,6 +30,7 @@ class Settings:
     database_url: str = field(default="", repr=False)
     database_password: str = field(default="", repr=False)
     firms_api_key: str = field(default="", repr=False)
+    redis_url: str = field(default="", repr=False)
     llm_base_url: str = "https://api.openai.com/v1"
     llm_api_key: str = field(default="", repr=False)
     llm_model: str = ""
@@ -48,6 +49,7 @@ def get_settings() -> Settings:
         database_url=address if address.startswith(("postgresql://", "postgres://")) else LOCAL_DATABASE,
         database_password=values.get("DATABASE_PASSWORD", ""),
         firms_api_key=values.get("FIRMS_API_KEY", ""),
+        redis_url=values.get("REDIS_URL", ""),
         llm_base_url=values.get("LLM_BASE_URL") or "https://api.openai.com/v1",
         llm_api_key=values.get("LLM_API_KEY", ""),
         llm_model=values.get("LLM_MODEL", ""),

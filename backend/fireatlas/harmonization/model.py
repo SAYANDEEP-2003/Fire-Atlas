@@ -42,6 +42,7 @@ from fireatlas.harmonization import merging
 from fireatlas.harmonization.scale import AQUA_START, NO_LIMIT, zone_of
 from fireatlas.harmonization.seen import FLAGS, Seen, coverage_flags, write_seen
 from fireatlas.harmonization.silence import leave_out_silent_days
+from fireatlas.kept import forget
 
 STABLE_UNTIL = date(2022, 12, 31)
 TERRA_YEARS = (2003, 2007)
@@ -152,6 +153,7 @@ def build(db: Store, mode: str = "all", progress: Callable[[str], None] = lambda
     for year in years:
         progress(f"Putting both sensors on one scale: {year}")
         merging.merge(db, modis_limit(details), [year])
+        forget()
     db.execute("DELETE FROM changed_year WHERE NOT year = ANY(%s)", (stored_years(db),))
     return details
 

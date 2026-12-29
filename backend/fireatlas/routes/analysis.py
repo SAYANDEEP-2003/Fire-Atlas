@@ -15,6 +15,7 @@ from fireatlas.analysis.series import regions_for, time_series
 from fireatlas.analysis.summary import explain, imagery
 from fireatlas.areas import AreaError
 from fireatlas.harmonization.model import read_model
+from fireatlas.kept import KeptRoute
 from fireatlas.routes.common import (
     AreaQuery,
     Db,
@@ -29,7 +30,7 @@ from fireatlas.routes.common import (
 )
 from fireatlas.spots import NO_POWER
 
-router = APIRouter()
+router = APIRouter(route_class=KeptRoute)
 
 
 @router.get("/series", tags=["Analysis"])
