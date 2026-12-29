@@ -77,7 +77,7 @@ export default function Overview({ selection, regions, status, version, open, ou
             <button className="button quiet" onClick={() => open('calendar')}>See every day since {years[0]?.period_start.slice(0, 4) ?? 'the start'}</button></div></>
           : <><h1>One fire record from two generations of satellites</h1><Waiting resource={comparison} /></>}
       </div>
-      {now?.available && <div className="scene-strip"><YearStrip comparison={now} /></div>}
+      {now?.available && <div className="scene-strip"><YearStrip comparison={now} /><button className="link" onClick={() => open('compare')}>Compare any month<Icon name="right" size={14} /></button></div>}
     </section>
     <div className="stats">
       <Stat label="On one scale" color={SERIES.harmonized} value={rows.length ? number(sum(rows, row => row.harmonized)) : '–'} note={`${day(selection.start)} to ${day(selection.end)}`} />
