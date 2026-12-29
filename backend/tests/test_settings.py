@@ -1,7 +1,7 @@
 """Settings come from .env, which may be older than the app or written by Windows tools."""
 import pytest
 
-from fireatlas import config
+from fireatlas import cli, config
 from fireatlas.database import StoreMissing, connect
 
 
@@ -43,3 +43,18 @@ def test_a_wrong_password_is_never_part_of_the_message(env_file):
 
 def test_no_file_is_fine(env_file):
     assert config.get_settings().firms_api_key == ""
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-16"])
+def test_a_line_is_added_to_the_file_and_the_rest_stays(env_file, encoding):
+    env_file.write_bytes("FIRMS_API_KEY=my-key".encode(encoding))
+    config.add_to_env_file("DATABASE_PASSWORD", "my-word", env_file)
+    settings = config.get_settings()
+    assert (settings.firms_api_key, settings.database_password) == ("my-key", "my-word")
+
+
+def test_the_set_up_says_when_postgresql_is_not_there(env_file):
+    env_file.write_text("DATABASE_URL=postgresql://fireatlas@127.0.0.1:1/x", encoding="utf-8")
+    with pytest.raises(SystemExit, match="not running on this computer"):
+        cli.set_up()
+    assert "DATABASE_PASSWORD" not in env_file.read_text(encoding="utf-8")

@@ -24,6 +24,16 @@ def _read_env_file(path: Path) -> dict[str, str]:
     return values
 
 
+def add_to_env_file(name: str, value: str, path: Path | None = None) -> None:
+    """Add a line to the .env file and leave everything that is in it as it is."""
+    path = path or PROJECT_ROOT / ".env"
+    raw = path.read_bytes() if path.is_file() else b""
+    code = "utf-16-le" if raw.startswith(b"\xff\xfe") else "utf-16-be" if raw.startswith(b"\xfe\xff") else "utf-8"
+    gap = "" if not raw or raw.decode(code, errors="replace").endswith("\n") else "\n"
+    with path.open("ab") as file:
+        file.write(f"{gap}{name}={value}\n".encode(code))
+
+
 @dataclass(frozen=True)
 class Settings:
     data_dir: Path
