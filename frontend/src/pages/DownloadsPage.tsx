@@ -12,7 +12,7 @@ export default function DownloadsPage({ selection, version, status }: PageProps)
     { title: 'Days', type: 'CSV', about: 'The same for every day', to: link('/reports/series.csv', `${query}&period=day`) },
     { title: 'Usual months', type: 'CSV', about: 'Median, middle half and range of each month across all years', to: link('/reports/climatology.csv', place) },
     { title: 'Hot spots', type: 'CSV', about: 'Every single detection, with what it counts for on the common scale. Can be large', to: link('/reports/hotspots.csv', query) },
-    { title: 'Summary', type: 'PDF', about: 'One page with the months and the summary in sentences', to: link('/reports/summary.pdf', query) },
+    { title: 'Region report', type: 'PDF', about: 'An illustrated report of the chosen place, in plain words: maps, seasons, days, months and all years, with MODIS, VIIRS and one scale side by side. It covers up to twelve months, and takes the last twelve of a longer period', to: link('/reports/summary.pdf', query) },
   ];
   return <div className="pair wide-left">
     <Panel title="Files" note={`For the chosen area, ${day(selection.start)} to ${day(selection.end)}`}>

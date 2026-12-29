@@ -125,15 +125,20 @@ def test_an_import_reports_its_error(empty, monkeypatch):
     assert jobs.state()["running"] is False and "could not be reached" in jobs.state()["error"]
 
 
+def test_the_map_key_is_told_only_when_there_is_one(client, monkeypatch):
+    assert get(client, "/status").json()["maptiler_key"] is None
+    monkeypatch.setenv("MAPTILER_KEY", " a-key ")
+    assert get(client, "/status").json()["maptiler_key"] == "a-key"
+
+
 def test_the_outlines_are_sent_compressed(client):
     answer = client.get("/reference/countries.geojson")
     assert answer.headers["content-encoding"] == "gzip" and len(answer.json()["features"]) > 200
 
 
-def test_the_map_key_is_told_only_when_there_is_one(client, monkeypatch):
-    assert get(client, "/status").json()["maptiler_key"] is None
-    monkeypatch.setenv("MAPTILER_KEY", " a-key ")
-    assert get(client, "/status").json()["maptiler_key"] == "a-key"
+def test_the_report_of_a_country_has_many_pages_and_the_world_one(client):
+    country, world = (get(client, f"/reports/summary.pdf{query}").content for query in ("?region=IND&start=2023-03-18&end=2024-03-17", ""))
+    assert country.count(b"/Type /Page\n") >= 8 and world.count(b"/Type /Page ") == 1
 
 
 def test_maps_that_list_every_cell_are_for_one_place(client):
