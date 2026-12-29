@@ -7,7 +7,7 @@ Fire Atlas takes the fire hot spots of two kinds of NASA sensor and turns them i
 - **Challenge:** [NASA Space Apps 2026](https://www.spaceappschallenge.org/), "Harmonization of MODIS and VIIRS Hot Spots"
 - **Data:** [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/)
 - **Needs:** Python 3.10 or newer. No Docker and no database server.
-- **Status:** The data part, the common scale, the counts and the first part of the web API work. The terminal commands and the pages come next.
+- **Status:** The whole Python part works: data, common scale, counts, downloads, commands and web API. The pages are being built.
 
 > A hot spot is one satellite observation, not one fire. A big fire gives many hot spots, and clouds hide some.
 
@@ -21,15 +21,16 @@ Fire Atlas takes the fire hot spots of two kinds of NASA sensor and turns them i
 4. [The common scale](#the-common-scale)
 5. [How the scale is tested](#how-the-scale-is-tested)
 6. [What "usual" means](#what-usual-means)
-7. [Tech stack](#tech-stack)
-8. [Folder structure](#folder-structure)
-9. [Run it locally](#run-it-locally)
-10. [API](#api)
-11. [Limitations](#limitations)
-12. [What comes next](#what-comes-next)
-13. [Changes by date](#changes-by-date)
-14. [Credits](#credits)
-15. [License](#license)
+7. [Fire seasons](#fire-seasons)
+8. [Tech stack](#tech-stack)
+9. [Folder structure](#folder-structure)
+10. [Run it locally](#run-it-locally)
+11. [API](#api)
+12. [Limitations](#limitations)
+13. [What comes next](#what-comes-next)
+14. [Changes by date](#changes-by-date)
+15. [Credits](#credits)
+16. [License](#license)
 
 ---
 
@@ -53,6 +54,7 @@ flowchart LR
     E --> G["Test on years left out"]
     F --> H["Counts, usual month,<br/>map cells, summary"]
     H --> I["Web API"]
+    H --> J["CSV files and PDF"]
 ```
 
 1. **Download.** The history of a country comes from NASA's yearly country files. Fire Atlas reads the index of each large zip first and then only the part with your country.
@@ -65,12 +67,12 @@ flowchart LR
 
 ## The data
 
-| Satellite | Sensor | Pixel | First day | Needs the key |
-|---|---|---|---|---|
-| Terra | MODIS | 1 km | 1 November 2000 | No |
-| Aqua | MODIS | 1 km | 4 July 2002 | No |
-| Suomi NPP | VIIRS | 375 m | 20 January 2012 | Yes |
-| NOAA-20 | VIIRS | 375 m | 1 April 2018 | No |
+| Satellite | Sensor | Pixel | Launched | Fire record begins | Needs the key |
+|---|---|---|---|---|---|
+| Terra | MODIS | 1 km | 18 December 1999 | 1 November 2000 | No |
+| Aqua | MODIS | 1 km | 4 May 2002 | 4 July 2002 | No |
+| Suomi NPP | VIIRS | 375 m | 28 October 2011 | 20 January 2012, until 1 November 2026 | Yes |
+| NOAA-20 | VIIRS | 375 m | 18 November 2017 | 1 April 2018 | No |
 
 - **Standard and near-real-time:** NASA publishes near-real-time data within hours and replaces it some months later. Standard data takes over the days that it covers.
 - **Zero and unknown:** a day that was imported and has no hot spot is zero. A day that was not imported is unknown and is never counted as zero.
@@ -109,6 +111,7 @@ One more satellite makes the estimate steadier. It does not add fires.
 |---|---|---|
 | Before 4 July 2002 | Only Terra was in the record | Scales Terra up, from how it compared with Terra and Aqua in 2003 to 2007 |
 | After 2022 | Terra and Aqua drift from their orbits | Lets VIIRS lead on the days that it saw |
+| Any | A satellite was silent for some days | Finds these days from the other satellites and leaves it out, so that silence is not read as "no fire" |
 
 [The method in full](docs/method.md) has the details and the sources.
 
@@ -122,7 +125,15 @@ Each year is left out in turn. The factors are made from the other years and tur
 | Bias | Whether the estimates are too high or too low overall. 0% is best. |
 | KGE | Kling-Gupta efficiency, which joins correlation, bias and spread. 1 is best. |
 
-The automatic tests run this on the made-up data, where the right answer is known. **No accuracy figure for real fires is given here yet**, because it has to be measured on imported NASA data.
+Three things go further than one figure for a whole country:
+
+- **Size of area.** The test runs for a country and for squares of 2°, 1°, 0.5° and 0.25°, because small areas are less certain.
+- **Later years.** The factors are made from the first years only and tried on the years after them.
+- **Chance.** Small counts scatter, so even a perfect scale would miss. The app shows how much of the error that explains.
+
+When a month differs from usual, Fire Atlas also says whether the difference is larger than the error of the scale for an area of that size.
+
+The automatic tests run this on the made-up data, where the right answer is known. **No accuracy figure for real fires is given here yet**, because it has to be measured on imported NASA data. The `accuracy` command measures it for the country that you name.
 
 ## What "usual" means
 
@@ -132,6 +143,12 @@ A month is compared with the same month in earlier years, by the median and the 
 - When the month is still running, its first days are compared with the same first days of earlier years.
 - With fewer than five earlier years, Fire Atlas says that it needs more history.
 
+## Fire seasons
+
+A season is a run of dates on which more burns than the year's average pace. A place can have several seasons, or none when it burns evenly all year.
+
+For each year, the season starts when a tenth of its fire has happened, ends when nine tenths have, and peaks in its busiest week. Fire Atlas gives the usual dates, how much they vary, and every single year.
+
 ## Tech stack
 
 | Part | Tools |
@@ -139,6 +156,8 @@ A month is compared with the same month in earlier years, by the median and the 
 | Language | Python 3.10 or newer |
 | Store | SQLite, through Python's own `sqlite3` |
 | Web API | FastAPI, uvicorn |
+| Pages | React 18, TypeScript, Vite |
+| Charts and map | Apache ECharts 5, MapLibre GL JS 5 |
 | Country outlines | Natural Earth 1:10m, simplified |
 | Tests and checks | pytest, Ruff, GitHub Actions |
 
@@ -156,14 +175,19 @@ fire-atlas/
 │   │   ├── jobs.py               imports in the background, with progress and a stop button
 │   │   ├── reports.py            CSV files and the PDF
 │   │   ├── main.py               the web app
+│   │   ├── cli.py                commands for the terminal
+│   │   ├── accuracy.py           the measured accuracy as a page of text
 │   │   ├── ingest/               read FIRMS files, download them, store each day once
-│   │   ├── harmonization/        the common scale (model.py) and its test (validation.py)
-│   │   ├── analysis/             counts over time, the usual month, map cells, the summary
+│   │   ├── harmonization/        the common scale, its tests, and silent satellites
+│   │   ├── analysis/             counts, days, seasons, the usual month, map cells, the summary
 │   │   ├── routes/               the web API
 │   │   └── reference/            country outlines
 │   ├── tests/                    automatic tests, no internet needed
 │   ├── pyproject.toml            project, test and lint settings
 │   └── requirements.txt          the two Python packages for the web part
+├── frontend/
+│   ├── src/                      the app, the API client, formats, colours and styles
+│   └── tests/                    tests for numbers, dates and links
 ├── docs/
 │   └── method.md                 the method in full, with formulas and limits
 ├── scripts/
@@ -182,6 +206,21 @@ git clone https://github.com/SAYANDEEP-2003/Fire-Atlas.git
 cd Fire-Atlas
 ```
 
+```powershell
+python -m venv .venv
+.venv\Scripts\python -m pip install -r backend\requirements.txt
+cd backend
+```
+
+```powershell
+..\.venv\Scripts\python -m fireatlas.cli import India   # the whole history of a country, no key needed
+..\.venv\Scripts\python -m fireatlas.cli accuracy       # how accurate the common scale is on it, by size of area
+..\.venv\Scripts\python -m fireatlas.cli demo           # made-up numbers instead, to look around
+..\.venv\Scripts\python -m fireatlas.cli serve --no-browser
+```
+
+While `serve` runs, <http://localhost:8000/docs> lists the web API and lets you try it.
+
 ### The NASA key
 
 The history needs no key. The latest months and VIIRS on Suomi NPP do.
@@ -194,56 +233,6 @@ The history needs no key. The latest months and VIIRS on Suomi NPP do.
 cd backend
 python -m fireatlas.key
 ```
-
-### Try the scale on made-up data
-
-Save this as `try.py` in the `backend` folder and run `python try.py`. The numbers are invented.
-
-```python
-from fireatlas import demo
-from fireatlas.database import prepare, session
-
-with session() as db:
-    prepare(db)
-    model = demo.fill(db)
-    for name, facts in model["sources"].items():
-        test = facts["validation"]["monthly"]["fire_atlas"]
-        print(name, "reports", round(facts["viirs_per_modis"], 1), "hot spots per MODIS hot spot;",
-              "typical monthly error", round(test["typical_error_percent"], 1), "%")
-```
-
-### Import a country from NASA
-
-The same way, with this file. It takes a while, because the yearly files are large.
-
-```python
-from fireatlas.database import prepare, session
-from fireatlas.ingest import importer
-
-def say(message, progress):
-    print(message)
-
-with session() as db:
-    prepare(db)
-    importer.import_history(db, "India", 2018, 2022, say)
-    importer.rebuild(db, say)
-```
-
-### Start the web API
-
-In the project folder:
-
-```powershell
-python -m venv .venv
-.venv\Scripts\python -m pip install -r backend\requirements.txt
-cd backend
-```
-
-```powershell
-..\.venv\Scripts\python -m uvicorn fireatlas.main:app
-```
-
-Then open <http://localhost:8000/docs>.
 
 ### Run the tests
 
@@ -264,29 +253,48 @@ The API answers on your own computer only. All addresses start with `/api/v1`.
 | `/import`, `/import/stop`, `/demo` | start or stop an import, or fill an empty store with made-up data |
 | `/series` | counts per day, month or year |
 | `/compare` | a month against its history |
+| `/days`, `/seasons` | every day against other years, and the fire seasons |
 | `/harmonization` | the scale's settings and its test |
 | `/sensors` | both sensors side by side, as reported |
 | `/summary`, `/explain` | the selection in sentences, and optional answers from a language model |
+| `/map/grid`, `/map/months`, `/map/difference`, `/map/hotspots`, `/map/steady` | what the map draws |
+| `/imagery` | links to NASA satellite pictures of a day |
+| `/reports/...` | hot spots, counts and usual months as CSV, and a PDF |
 
 ## Limitations
 
 - **Observations, not fires.** Hot spots do not measure how much land burned.
 - **Clouds and smoke** hide fires from both sensors, and days without a satellite pass are not corrected.
 - **Accuracy on real fires is not measured here yet.** The tests use made-up data and a stand-in for NASA's site.
-- **Steady heat** such as gas flares and steel works is in the data and is not removed.
+- **Steady heat** such as gas flares and steel works is in the data and is not removed. The map can outline places that burn all year.
+- **Small areas** are less certain than large ones. In single map cells, most of the error is chance.
 - **Fire power** is kept as reported. Only the counts are put on one scale.
 - **NOAA-21** (VIIRS since 2023) is not used, because it never flew beside MODIS while MODIS was stable.
 - **The newest months** are near-real-time data and less exact until NASA replaces them.
 
 ## What comes next
 
-- The map and the downloads in the web API, and commands for the terminal
 - The pages: overview, fire map, calendar, comparison and the scale itself
+- One double-click to start everything
 - Later: the app online, with a daily automatic update from NASA on the server
 
 ## Changes by date
 
 The newest day comes first.
+
+### December 29, 2026
+
+- **Added:** the map and the downloads to the web API
+- **Added:** terminal commands to import, check, try the demo and start the web API
+- **Added:** the accuracy for squares of 2° to 0.25°, on years left out and on later years, and one command that measures it on NASA data
+- **Added:** a check of whether a difference is larger than the error of the scale
+- **Added:** fire seasons: when they usually start, peak and end, and when they did each year
+- **Added:** every day of the record against the same two weeks of all other years
+- **Added:** the months of a year per map cell, and places that burn all year
+- **Fixed:** a satellite that was silent for some days is no longer counted as having seen no fire
+- **Fixed:** Suomi NPP ends with its last whole day, November 1, 2026
+- **Added:** the launch date of every satellite beside the first day of its fire record
+- **Added:** the web project with React and TypeScript, and a client for the API
 
 ### December 28, 2026
 
@@ -329,7 +337,7 @@ The newest day comes first.
 - **Fire data:** [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/), part of NASA's Earth Science Data and Information System. NASA does not endorse this project.
 - **Country outlines:** [Natural Earth](https://www.naturalearthdata.com/), public domain, India's point of view.
 - **Satellite pictures:** [NASA GIBS](https://nasa-gibs.github.io/gibs-api-docs/) and Worldview.
-- **Ideas from research:** the sources are listed in [the method](docs/method.md).
+- **Ideas from research and from other teams:** the sources are listed in [the method](docs/method.md).
 
 Made by **Sayandeep Biswas**.
 
