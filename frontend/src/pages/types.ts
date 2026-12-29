@@ -3,7 +3,7 @@ import type { Bounds, Region, Selection, Status } from '../api';
 
 type Ring = [number, number][];
 
-export type PageName = 'overview' | 'map' | 'calendar' | 'day' | 'scale' | 'downloads';
+export type PageName = 'home' | 'overview' | 'map' | 'calendar' | 'day' | 'compare' | 'scale' | 'downloads';
 /** The steps that are open on the calendar. They stay open while the reader looks at a day. */
 export interface Steps { year: number | null; month: number | null; day: string | null }
 export interface PageProps {
