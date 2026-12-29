@@ -148,6 +148,28 @@ def test_other_websites_get_nothing(site):
     assert "'unsafe-eval'" not in answer.headers["content-security-policy"]
 
 
+def test_the_pages_on_vercel_may_read_and_nothing_more(site, monkeypatch):
+    ours = ["https://fire-atlas.vercel.app", "https://fire-atlas-sayandeep.vercel.app", "https://fire-atlas-git-main-someone.vercel.app"]
+    for origin in ours:
+        answer = site.get("/api/v1/health", headers={"Origin": origin})
+        assert answer.headers["access-control-allow-origin"] == origin and "Origin" in answer.headers["vary"]
+        assert "access-control-allow-credentials" not in answer.headers
+        assert site.post("/api/v1/import", headers={"Origin": origin}).status_code == 405 and site.options("/api/v1/health", headers={"Origin": origin}).status_code == 405
+    for origin in ("http://fire-atlas.vercel.app", "https://fire-atlas.vercel.app.evil.example", "https://evil-fire-atlas.vercel.app", "https://fire-atlas.vercel.app:444", "https://evil.vercel.app",
+                   "https://fire-atlas-x.y.vercel.app", "null", "https://firexatlas.vercel.app", "https://fire-atlas.vercel.app/"):
+        assert "access-control-allow-origin" not in site.get("/api/v1/health", headers={"Origin": origin}).headers, origin
+
+
+def test_vercel_protects_the_pages_like_our_own_server():
+    root = Path(__file__).resolve().parents[2]
+    facts = json.loads((root / "vercel.json").read_text(encoding="utf-8"))
+    given = {item["key"]: item["value"] for item in facts["headers"][-1]["headers"]}
+    server = facts["redirects"][0]["destination"].removesuffix("/progress")
+    assert server.startswith("https://fire-atlas.") and server.endswith(".cloudapp.azure.com")
+    assert given.pop("Content-Security-Policy").replace(f" {server}", "") == security.HEADERS["Content-Security-Policy"]
+    assert given == {name: value for name, value in security.HEADERS.items() if name != "Content-Security-Policy"}
+
+
 def test_a_question_that_is_too_large_is_refused(site, monkeypatch):
     from fireatlas import database
     monkeypatch.setitem(database.MOST_SPOTS, True, 100)
