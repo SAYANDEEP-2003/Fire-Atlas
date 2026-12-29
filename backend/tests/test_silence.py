@@ -1,11 +1,13 @@
 """A satellite that was switched off must not count as a satellite that saw no fire."""
 from datetime import date
 
+import numpy as np
 import pytest
 
 from fireatlas import demo
 from fireatlas.database import connect, to_day
 from fireatlas.harmonization.model import build
+from fireatlas.harmonization.seen import read_seen
 from fireatlas.harmonization.silence import silent_days
 
 FIRST, LAST = to_day(date(2021, 3, 1)), to_day(date(2021, 3, 14))
@@ -56,4 +58,5 @@ def test_the_end_of_suomi_npp_leaves_no_step(db):
     truth = [sum(row[0] for row in db.execute("""SELECT sum(n) FROM day_count WHERE satellite IN ('T', 'A') AND day BETWEEN %s AND %s""",
                                               (to_day(first), to_day(first) + 13))) for first in (date(2026, 10, 19), date(2026, 11, 2))]
     assert weeks[1] / weeks[0] == pytest.approx(truth[1] / truth[0], rel=0.12)
-    assert db.execute("SELECT max(day) FROM regime WHERE snpp").fetchone()[0] == to_day(date(2026, 11, 1))
+    seen = read_seen(db)
+    assert seen.first + int(np.flatnonzero((seen.flags & 2).any(axis=0))[-1]) == to_day(date(2026, 11, 1))

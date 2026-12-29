@@ -6,6 +6,7 @@ from datetime import date
 import numpy as np
 
 from fireatlas.database import COLUMNS, ZONE_CELLS, Store, to_day
+from fireatlas.harmonization.seen import read_seen
 
 AQUA_START = date(2002, 7, 4)
 NO_LIMIT = 10 ** 9
@@ -22,17 +23,9 @@ class Scale:
     without a factor cannot be converted, so its detections count as nothing.
     """
 
-    def __init__(self, db: Store, limit: int, first: int, last: int, regions: list[int] | None = None) -> None:
-        self.limit, self.first = limit, first
-        some = "" if regions is None else "AND region_id = ANY(%s)"
-        rows = db.execute(f"""SELECT region_id, day, modis::int + 2 * snpp::int + 4 * noaa20::int FROM regime
-                              WHERE day BETWEEN %s AND %s {some}""", (first, last, *([regions] if some else []))).fetchall()
-        ids = [row[0] for row in db.execute("SELECT id FROM region ORDER BY id")]
-        self.regions = np.array(ids or [0])
-        self.seen = np.zeros((len(self.regions), last - first + 1), np.uint8)
-        if rows:
-            region, day, flags = (np.array(column) for column in zip(*rows, strict=True))
-            self.seen[np.searchsorted(self.regions, region), day - first] = flags
+    def __init__(self, db: Store, limit: int, regions: list[int] | None = None) -> None:
+        self.limit = limit
+        self.seen = read_seen(db, regions)
         zones = [row[0] for row in db.execute("SELECT DISTINCT zone FROM factor ORDER BY 1")]
         self.zones = np.array(zones or [-1])
         self.k = {kind: np.full((len(self.zones) + 1, 13, 2), np.nan) for kind in ("snpp", "noaa20", "terra")}
@@ -47,7 +40,7 @@ class Scale:
         at = np.searchsorted(self.zones, zone)
         at = np.where((at < len(self.zones)) & (self.zones[np.minimum(at, len(self.zones) - 1)] == zone), at, len(self.zones))
         snpp, noaa20, terra = (self.k[kind][at, month, night.astype(int)] for kind in ("snpp", "noaa20", "terra"))
-        flags = self.seen[np.searchsorted(self.regions, region), day - self.first]
+        flags = self.seen.at(region, day)
         use_snpp, use_noaa20 = (flags & 2 > 0) & ~np.isnan(snpp), (flags & 4 > 0) & ~np.isnan(noaa20)
         use_modis = (flags & 1 > 0) & ((day <= self.limit) | ~(use_snpp | use_noaa20))
         with np.errstate(divide="ignore", invalid="ignore"):

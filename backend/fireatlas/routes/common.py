@@ -13,6 +13,7 @@ from fireatlas.analysis.summary import summary_lines
 from fireatlas.areas import Area, AreaError, countries
 from fireatlas.database import from_day, session
 from fireatlas.harmonization.model import read_model
+from fireatlas.harmonization.seen import stored_days
 
 Sensor = Literal["ALL", "MODIS", "VIIRS"]
 Period = Literal["day", "month", "year"]
@@ -56,8 +57,8 @@ def stored_range(db, area: Area) -> tuple[date, date] | None:
     regions = regions_for(db, area)
     if not regions:
         return None
-    row = db.execute("SELECT min(day), max(day) FROM regime WHERE region_id = ANY(%s)", (regions,)).fetchone()
-    return (from_day(row[0]), from_day(row[1])) if row[0] is not None else None
+    days = stored_days(db, regions)
+    return (from_day(days[0]), from_day(days[1])) if days else None
 
 
 def area_name(db, area: Area) -> str:

@@ -19,11 +19,11 @@ import numpy as np
 
 from fireatlas import spots
 from fireatlas.areas import Bounds
-from fireatlas.database import Store
+from fireatlas.database import Store, from_day
 from fireatlas.ingest.firms_csv import Detection
 
 SATELLITES = {"MODIS": ("T", "A"), "SNPP": ("NPP",), "NOAA20": ("N20",)}
-BY_REGION = ("modis_spots", "viirs_spots", "day_count", "coverage", "regime", "merged_cell", "merged_total", "import_log")
+BY_REGION = ("modis_spots", "viirs_spots", "day_count", "coverage", "seen", "merged_cell", "merged_total", "import_log")
 
 
 def remove_region(db: Store, region_id: int) -> None:
@@ -72,12 +72,19 @@ def store_detections(db: Store, region_id: int, source: str, quality: str,
         db.execute("""INSERT INTO coverage SELECT %s, %s, unnest(%s::integer[]), %s
                       ON CONFLICT (region_id, source, day) DO UPDATE SET quality = excluded.quality""",
                    (region_id, source, owned, quality))
+        mark_changed(db, owned)
         db.execute("""INSERT INTO import_log (region_id, source, quality, first_day, last_day,
                                               rows_read, rows_kept, file, sha256)
                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
                    (region_id, source, quality, first_day, last_day,
                     len(kept) if rows_read is None else rows_read, len(kept), file, sha256))
     return len(kept)
+
+
+def mark_changed(db: Store, days: Iterable[int]) -> None:
+    """Remember the years of these days, so that the next merge includes them."""
+    years = sorted({from_day(day).year for day in days})
+    db.execute("INSERT INTO changed_year SELECT unnest(%s::integer[]) ON CONFLICT DO NOTHING", (years,))
 
 
 def _write(db: Store, table: str, kept: spots.Spots) -> None:

@@ -1,7 +1,7 @@
-"""Go through all stored hot spots, a year and a band of the world at a time, and write the sums that the pages read.
+"""Go through all stored hot spots, a year and a part of the world at a time, and write the sums that the pages read.
 
-Working in portions keeps the memory small: the whole world has several hundred
-million hot spots, and one year of one band has a few million at most.
+Working in portions keeps the memory small enough for a server with 1 GB: the whole
+world has several hundred million hot spots, and a portion has about three million.
 """
 from __future__ import annotations
 
@@ -14,12 +14,15 @@ import numpy as np
 from fireatlas import spots
 from fireatlas.database import COLUMNS, Store, from_day, to_day
 from fireatlas.harmonization.scale import Scale
+from fireatlas.harmonization.seen import Seen
 
 BLOCK = 60                                   # a map block is 60 x 60 cells, which is 15 x 15 degrees
 BLOCK_COLUMNS = COLUMNS // BLOCK
-BANDS = [range(row * 360, (row + 30) * 360) for row in range(0, 180, 30)]
+PORTION = 3_000_000                          # hot spots that are worked on together
 CELL_YEAR = np.dtype([("day", "<u2"), ("modis", "<u2"), ("viirs", "<u2"), ("one", "<f4"), ("power", "<f4"), ("measured", "<u2")])
 MAP = np.dtype([("cell", "<u4"), ("region", "<u2"), ("modis", "<u4"), ("viirs", "<u4"), ("one", "<f4")])
+
+SHARED = np.dtype([("region", "<u2"), ("cell", "<u4"), ("month", "u1"), ("night", "u1"), ("target", "<u4"), ("source", "<u4")])
 
 
 def pack_record(rows: np.ndarray) -> bytes:
@@ -39,18 +42,24 @@ def block_of(cell: np.ndarray) -> np.ndarray:
 class Counts:
     """Detections per region, cell, day, satellite and pass, with their fire power."""
 
-    def __init__(self, portions: list[spots.Spots]) -> None:
-        columns = [np.concatenate([getattr(p, name) for p in portions]) for name in ("region", "day", "satellite", "night", "power")]
-        cell = np.concatenate([p.cell for p in portions])
-        region, day, satellite, night, power = columns
-        order, starts = spots.grouped(region, cell, day, satellite, night)
-        power = np.where(power == spots.NO_POWER, 0, power)[order]
-        measured = (columns[4] != spots.NO_POWER)[order]
-        at = order[starts]
-        self.region, self.cell, self.day, self.satellite, self.night = region[at], cell[at], day[at], satellite[at], night[at]
-        self.n = np.diff(np.append(starts, len(order)))
-        self.power = np.add.reduceat(power, starts) / 100 if len(starts) else np.zeros(0)
-        self.measured = np.add.reduceat(measured.astype(np.int64), starts) if len(starts) else np.zeros(0, np.int64)
+    NAMES = ("region", "cell", "day", "satellite", "night", "n", "power", "measured")
+
+    def __init__(self, part: spots.Spots) -> None:
+        order, starts = spots.grouped(part.region, cells := part.cell, part.day, part.satellite, part.night)
+        known, at = (part.power != spots.NO_POWER)[order], order[starts]
+        self.region, self.cell, self.day = part.region[at], cells[at].astype(np.int32), part.day[at]
+        self.satellite, self.night = part.satellite[at], part.night[at]
+        self.n = np.diff(np.append(starts, len(order))).astype(np.int32)
+        self.power = (np.add.reduceat(np.where(known, part.power[order], 0), starts) / 100).astype(np.float32)
+        self.measured = np.add.reduceat(known.astype(np.int32), starts)
+
+    @classmethod
+    def together(cls, parts: list[Counts]) -> Counts:
+        """Counts of different days as one."""
+        whole = cls.__new__(cls)
+        for name in cls.NAMES:
+            setattr(whole, name, np.concatenate([getattr(part, name) for part in parts]))
+        return whole
 
 
 def months_of(first: int, last: int) -> np.ndarray:
@@ -58,77 +67,85 @@ def months_of(first: int, last: int) -> np.ndarray:
     return np.array([from_day(day).month for day in range(first, last + 1)])
 
 
-def portions(db: Store, years: list[int] | None = None) -> Iterator[tuple[int, Counts]]:
-    """The counts of one year and band after the other."""
-    limits = db.execute("SELECT min(day), max(day) FROM day_count").fetchone()
-    if limits[0] is None:
-        return
-    for year in range(from_day(limits[0]).year, from_day(limits[1]).year + 1):
-        if years is not None and year not in years:
-            continue
-        first, last = to_day(date(year, 1, 1)), to_day(date(year, 12, 31))
-        for band in BANDS:
-            found = list(spots.read(db, first, last, tiles=band))
+def _blocks(db: Store, first: int, last: int) -> list[list[int]]:
+    """The blocks of the world with hot spots, put together so that a portion is never much larger than ``PORTION``."""
+    sizes: dict[int, int] = {}
+    for table in ("modis_spots", "viirs_spots"):
+        for block, n in db.execute(f"""SELECT tile / 360 / 15 * {BLOCK_COLUMNS} + mod(tile, 360) / 15, sum(n) FROM {table}
+                                       WHERE day BETWEEN %s AND %s GROUP BY 1""", (first, last)):
+            sizes[block] = sizes.get(block, 0) + n
+    found, size = [], PORTION
+    for block, n in sorted(sizes.items()):
+        if size + n > PORTION:
+            found.append([])
+            size = 0
+        found[-1].append(block)
+        size += n
+    return found
+
+
+def portions(db: Store, year: int) -> Iterator[Counts]:
+    """The counts of one year, one part of the world after the other."""
+    first, last = to_day(date(year, 1, 1)), to_day(date(year, 12, 31))
+    for blocks in _blocks(db, first, last):
+        tiles = [(block // BLOCK_COLUMNS * 15 + row) * 360 + block % BLOCK_COLUMNS * 15 + column
+                 for block in blocks for row in range(15) for column in range(15)]
+        parts = []
+        for begin in range(first, last + 1, 31):       # a month at a time, so that few hot spots are in memory at once
+            found = list(spots.read(db, begin, min(last, begin + 30), tiles=tiles))
             if found:
-                yield year, Counts(found)
+                parts.append(Counts(spots.together(found)))
+        if parts:
+            yield Counts.together(parts)
 
 
-def count_shared(db: Store, stable_year: int, with_drift: list[str], terra_years: tuple[int, int]) -> None:
-    """Count, on the days that both saw, MODIS beside each VIIRS satellite, and Terra beside both MODIS satellites.
-
-    ``shared_month`` lives as long as the connection. The factors and all their tests are made from it.
-    """
-    db.execute("DROP TABLE IF EXISTS shared_month")
-    db.execute("""CREATE TEMP TABLE shared_month (satellite text, year integer, month integer, region_id integer, cell integer,
-                                                  daynight text, target integer, source integer)""")
-    first, last = db.execute("SELECT min(day), max(day) FROM regime").fetchone()
-    if first is None:
-        return
-    drift_years = range(stable_year + 1, from_day(last).year + 1) if with_drift else ()
-    years = sorted({*range(from_day(first).year, stable_year + 1), *drift_years})
-    scale = Scale(db, 0, first, last)
-    for year, c in portions(db, years):
+def count_shared(db: Store, seen: Seen, years: list[int], terra_years: tuple[int, int]) -> None:
+    """Count, on the days that both saw, MODIS beside each VIIRS satellite, and Terra beside both MODIS satellites."""
+    db.execute("DELETE FROM shared WHERE year = ANY(%s)", (years,))
+    for year in years:
         start = to_day(date(year, 1, 1))
-        month = months_of(start, to_day(date(year, 12, 31)))[c.day - start]
-        flags = scale.seen[np.searchsorted(scale.regions, c.region), c.day - first]
-        modis = c.satellite < 2
-        for name, code, seen in (("NPP", 2, 3), ("N20", 3, 5), ("T", 0, 1)):
-            if name == "T" and not terra_years[0] <= year <= terra_years[1]:
-                continue
-            if name != "T" and year > stable_year and name not in with_drift:
-                continue
-            both = (flags & seen == seen) & (modis | (c.satellite == code))
-            if not both.any():
-                continue
-            keys = [values[both] for values in (c.region, c.cell, month, c.night)]
-            order, starts = spots.grouped(*keys)
-            target, source = ((c.n * wanted)[both][order] for wanted in (modis, c.satellite == code))
-            columns = [keys[i][order[starts]].tolist() for i in range(4)]
-            with db.cursor() as cursor, cursor.copy("COPY shared_month FROM STDIN") as copy:
-                for region, cell, m, night, t, s in zip(*columns, np.add.reduceat(target, starts).tolist(),
-                                                       np.add.reduceat(source, starts).tolist(), strict=True):
-                    copy.write_row((name, year, m, region, cell, "N" if night else "D", t, s))
-    db.execute("ANALYZE shared_month")
+        months = months_of(start, to_day(date(year, 12, 31)))
+        for part, c in enumerate(portions(db, year)):
+            month, flags, modis = months[c.day - start], seen.at(c.region, c.day), c.satellite < 2
+            for name, code, both in (("NPP", 2, 3), ("N20", 3, 5), ("T", 0, 1)):
+                if name == "T" and not terra_years[0] <= year <= terra_years[1]:
+                    continue
+                here = (flags & both == both) & (modis | (c.satellite == code))
+                if not here.any():
+                    continue
+                keys = [values[here] for values in (c.region, c.cell, month, c.night)]
+                order, begin = spots.grouped(*keys)
+                rows = np.zeros(len(begin), SHARED)
+                for column, values in zip(("region", "cell", "month", "night"), keys, strict=True):
+                    rows[column] = values[order[begin]]
+                for column, wanted in (("target", modis), ("source", c.satellite == code)):
+                    rows[column] = np.add.reduceat((c.n * wanted)[here][order], begin)
+                db.execute("INSERT INTO shared VALUES (%s, %s, %s, %s)", (name, year, part, pack_record(rows)))
 
 
-def merge(db: Store, limit: int, years: list[int] | None = None) -> None:
-    """Write the merged record, for all years or only for some."""
-    span = "" if years is None else "WHERE year = ANY(%s)"
-    values = () if years is None else (years,)
-    for table in ("merged_cell", "merged_month"):
-        db.execute(f"DELETE FROM {table} {span}", values)
-    for table in ("merged_day", "merged_total"):
-        db.execute(f"DELETE FROM {table} {span and 'WHERE day IN (SELECT day FROM calendar ' + span + ')'}", values)
-    first, last = db.execute("SELECT min(day), max(day) FROM regime").fetchone()
-    if first is None:
-        return
-    scale = Scale(db, limit, first, last)
-    db.execute("CREATE TEMP TABLE part_total (LIKE merged_total) ON COMMIT DROP")
-    for year, c in portions(db, years):
-        _write(db, year, c, scale)
-    db.execute("""INSERT INTO merged_total SELECT region_id, day, sum(modis), sum(viirs), sum(harmonized), sum(frp_sum), sum(frp_n)
-                  FROM part_total GROUP BY region_id, day""")
-    db.execute("DROP TABLE part_total")
+def read_shared(db: Store, satellite: str, year: int) -> np.ndarray:
+    parts = [unpack_record(row[0], SHARED) for row in
+             db.execute("SELECT record FROM shared WHERE satellite = %s AND year = %s ORDER BY part", (satellite, year))]
+    return np.concatenate(parts) if parts else np.zeros(0, SHARED)
+
+
+def merge(db: Store, limit: int, years: list[int]) -> None:
+    """Write the merged record of some years. Each year is replaced as a whole or not at all."""
+    scale = Scale(db, limit)
+    for year in years:
+        span = (to_day(date(year, 1, 1)), to_day(date(year, 12, 31)))
+        with db.transaction():
+            for table in ("merged_cell", "merged_month"):
+                db.execute(f"DELETE FROM {table} WHERE year = %s", (year,))
+            for table in ("merged_day", "merged_total"):
+                db.execute(f"DELETE FROM {table} WHERE day BETWEEN %s AND %s", span)
+            db.execute("CREATE TEMP TABLE part_total (LIKE merged_total) ON COMMIT DROP")
+            for counts in portions(db, year):
+                _write(db, year, counts, scale)
+            db.execute("""INSERT INTO merged_total SELECT region_id, day, sum(modis), sum(viirs), sum(harmonized), sum(frp_sum), sum(frp_n)
+                          FROM part_total GROUP BY region_id, day""")
+            db.execute("DELETE FROM changed_year WHERE year = %s", (year,))
+            db.execute("DROP TABLE part_total")
 
 
 def _write(db: Store, year: int, c: Counts, scale: Scale) -> None:
