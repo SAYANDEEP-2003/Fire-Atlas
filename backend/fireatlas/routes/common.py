@@ -34,9 +34,10 @@ def get_area(
     south: Annotated[float | None, Query(ge=-90, le=90)] = None,
     east: Annotated[float | None, Query(ge=-180, le=180)] = None,
     north: Annotated[float | None, Query(ge=-90, le=90)] = None,
+    state: Annotated[str | None, Query(max_length=80, description="A state or province of the region, by its name.")] = None,
     polygon: Annotated[str | None, Query(description="lon,lat;lon,lat;lon,lat", max_length=20000)] = None,
 ) -> Area:
-    return Area.parse(region, west, south, east, north, polygon)
+    return Area.parse(region, west, south, east, north, polygon, state)
 
 
 def get_range(start: date | None = None, end: date | None = None) -> tuple[date | None, date | None]:
@@ -67,6 +68,8 @@ def area_name(db, area: Area) -> str:
         return "Drawn area"
     if area.bbox:
         return "Selected rectangle"
+    if area.state:
+        return f"{area.state}, {countries().get(area.region, {}).get('name', area.region)}"
     if area.region:
         return countries().get(area.region, {}).get("name", area.region)
     names = [row[0] for row in db.execute("SELECT name FROM region ORDER BY name")]
