@@ -83,11 +83,11 @@ def test_the_days_the_seasons_and_the_months_of_the_map(client):
 def test_an_empty_store_is_not_an_error(empty):
     assert get(empty, "/days").json()["available"] is False
     assert get(empty, "/seasons").json()["available"] is False
-    assert get(empty, "/map/months?year=2020").json()["cells"] == []
+    assert get(empty, "/map/months?year=2020&west=70&south=20&east=80&north=30").json()["cells"] == []
     assert get(empty, "/status").json()["regions"] == []
     assert get(empty, "/series").json()["data_available"] is False
     assert get(empty, "/compare").json()["available"] is False
-    assert get(empty, "/map/grid").json()["cells"] == []
+    assert get(empty, "/map/grid?west=70&south=20&east=80&north=30").json()["cells"] == []
     assert "unknown" in get(empty, "/summary").json()["lines"][-1]
     assert get(empty, "/reports/summary.pdf").content.startswith(b"%PDF-")
 
@@ -134,3 +134,10 @@ def test_the_map_key_is_told_only_when_there_is_one(client, monkeypatch):
     assert get(client, "/status").json()["maptiler_key"] is None
     monkeypatch.setenv("MAPTILER_KEY", " a-key ")
     assert get(client, "/status").json()["maptiler_key"] == "a-key"
+
+
+def test_maps_that_list_every_cell_are_for_one_place(client):
+    wide = "west=-180&south=-90&east=180&north=90"
+    for path in ("/map/steady?", "/map/months?year=2020&", "/map/difference?year=2023&month=4&", "/map/grid?"):
+        assert client.get("/api/v1" + path + wide).status_code == client.get("/api/v1" + path).status_code == 422
+        assert get(client, path + "region=IND")

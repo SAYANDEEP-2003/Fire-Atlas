@@ -4,20 +4,37 @@ from __future__ import annotations
 from datetime import date
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Path, Query
+from fastapi import APIRouter, Depends, Path, Query
 
 from fireatlas.analysis import maps, view
 from fireatlas.analysis.summary import imagery
+from fireatlas.areas import Area, AreaError
 from fireatlas.kept import KeptRoute
 from fireatlas.routes.common import AreaQuery, Db, Range, Sensor, stored_range
 
 MAP_POINTS = 6000
+WIDEST = 4000                   # square degrees of a rectangle or drawing that is sent cell by cell
+
+
+def one_place(area: AreaQuery) -> Area:
+    """These maps list every cell, so they are for one place. The whole world is drawn from pieces."""
+    if area.extent:
+        west, south, east, north = area.extent
+        wide = (east - west) * (north - south) > WIDEST and not area.state
+    else:
+        wide = not area.region
+    if wide:
+        raise AreaError("This map is too large to list cell by cell. Choose a country or a smaller area.")
+    return area
+
+
+PlaceQuery = Annotated[Area, Depends(one_place)]
 
 router = APIRouter(route_class=KeptRoute)
 
 
 @router.get("/map/grid", tags=["Map"])
-def map_grid(db: Db, area: AreaQuery, dates: Range) -> dict:
+def map_grid(db: Db, area: PlaceQuery, dates: Range) -> dict:
     """Every detection of the period, added up per 0.25 degree cell. ``west`` and ``south`` are a cell's corner."""
     stored = stored_range(db, area)
     if not stored:
@@ -49,20 +66,20 @@ def map_brightest(db: Db, area: AreaQuery, dates: Range) -> dict:
 
 
 @router.get("/map/difference", tags=["Map"])
-def map_difference(db: Db, area: AreaQuery, year: Annotated[int, Query(ge=2000, le=2100)],
+def map_difference(db: Db, area: PlaceQuery, year: Annotated[int, Query(ge=2000, le=2100)],
                    month: Annotated[int, Query(ge=1, le=12)]) -> dict:
     """Each cell's month against the median of the same month in earlier years."""
     return {"resolution": 0.25, **maps.difference_grid(db, area, year, month)}
 
 
 @router.get("/map/months", tags=["Map"])
-def map_months(db: Db, area: AreaQuery, year: Annotated[int, Query(ge=2000, le=2100)]) -> dict:
+def map_months(db: Db, area: PlaceQuery, year: Annotated[int, Query(ge=2000, le=2100)]) -> dict:
     """The twelve months of one year per cell, on one scale."""
     return {"resolution": 0.25, "year": year, "cells": maps.year_grid(db, area, year)}
 
 
 @router.get("/map/steady", tags=["Map"])
-def map_steady(db: Db, area: AreaQuery) -> dict:
+def map_steady(db: Db, area: PlaceQuery) -> dict:
     """Cells that burn in nearly every month of the year, which are often factories, gas flares or volcanoes."""
     return {"resolution": 0.25, **maps.steady_cells(db, area)}
 
