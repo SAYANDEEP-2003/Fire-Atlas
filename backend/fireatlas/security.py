@@ -5,7 +5,7 @@ that import, make demo data, ask about the key or use a language model do not ex
 and neither does the list of all addresses. Without it, the app is for one computer.
 
 - Each visitor has an allowance that fills up again by itself, and big downloads use more of it.
-- Other websites cannot read or frame the pages, and the browser loads nothing from places that are not listed here.
+- The pages may stand on Vercel and ask from there. Every other website cannot read or frame anything, and the browser loads nothing from places that are not listed here.
 - Keys and passwords are blanked out of every line of the log, whatever wrote it.
 """
 from __future__ import annotations
@@ -36,6 +36,8 @@ HEADERS = {
     "Cross-Origin-Opener-Policy": "same-origin",
     "Cross-Origin-Resource-Policy": "same-origin",
 }
+# Where the pages stand: the project "fire-atlas" on Vercel, or another address that PAGES_ORIGIN names. They may read, and nothing else is possible.
+ON_VERCEL = re.compile(r"https://fire-atlas(-[a-z0-9-]{1,60})?\.vercel\.app")
 DOCS_HEADERS = {name: value for name, value in HEADERS.items() if name != "Content-Security-Policy"}
 
 
@@ -137,4 +139,10 @@ def protect(app: FastAPI, settings: Settings) -> None:
         response = refused or await call_next(request)
         for name, value in (DOCS_HEADERS if request.url.path in {"/docs", "/redoc"} else HEADERS).items():
             response.headers.setdefault(name, value)
+        if settings.public_site:
+            response.headers["Vary"] = ", ".join(filter(None, (response.headers.get("Vary"), "Origin")))
+            origin = request.headers.get("origin", "")
+            if ON_VERCEL.fullmatch(origin) or (origin and origin == settings.pages_origin):
+                response.headers["Access-Control-Allow-Origin"] = origin
+                response.headers["Access-Control-Expose-Headers"] = "Retry-After"
         return response
