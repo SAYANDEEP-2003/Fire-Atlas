@@ -176,6 +176,8 @@ Environment=PUBLIC_SITE=$DOMAIN
 ExecStart=$APP/venv/bin/python -m uvicorn --factory fireatlas.outside:create_app --host 127.0.0.1 --port 8001 --no-access-log --no-server-header --no-proxy-headers --limit-concurrency 20 --timeout-keep-alive 20 --log-level warning
 RestartSec=5
 MemoryMax=150M
+# Azure tells every program on a server about that server at these addresses. Ours do not need to know.
+IPAddressDeny=169.254.0.0/16 168.63.129.16
 InaccessiblePaths=-/run/postgresql -/run/redis -/var/lib/postgresql
 $(box fireatlas_outside fireatlas-outside "AF_INET AF_INET6 AF_UNIX" "")
 
@@ -197,6 +199,8 @@ Nice=10
 CPUWeight=20
 IOWeight=20
 MemoryHigh=550M
+# Azure tells every program on a server about that server at these addresses. Ours do not need to know.
+IPAddressDeny=169.254.0.0/16 168.63.129.16
 $(box fireatlas_import fireatlas-import "AF_INET AF_INET6 AF_UNIX" SupplementaryGroups=redis)
 
 [Install]
