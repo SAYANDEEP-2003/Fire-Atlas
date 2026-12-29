@@ -21,5 +21,6 @@ jobs:
       - run: pip install -r backend/requirements.txt pytest ruff httpx
       - run: ruff check .
         working-directory: backend
+      # The tests start a PostgreSQL server of their own. The programs for it are on GitHub's machines already.
       - run: pytest -q
         working-directory: backend

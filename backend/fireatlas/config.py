@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+LOCAL_DATABASE = "postgresql://fireatlas@localhost:5432/fireatlas"
 
 
 def _read_env_file(path: Path) -> dict[str, str]:
@@ -26,14 +27,12 @@ def _read_env_file(path: Path) -> dict[str, str]:
 @dataclass(frozen=True)
 class Settings:
     data_dir: Path
+    database_url: str = field(default="", repr=False)
+    database_password: str = field(default="", repr=False)
     firms_api_key: str = field(default="", repr=False)
     llm_base_url: str = "https://api.openai.com/v1"
     llm_api_key: str = field(default="", repr=False)
     llm_model: str = ""
-
-    @property
-    def database(self) -> Path:
-        return self.data_dir / "fireatlas.db"
 
     @property
     def downloads(self) -> Path:
@@ -43,8 +42,11 @@ class Settings:
 def get_settings() -> Settings:
     """Read on every call, so a key added to .env works without a restart."""
     values = {**_read_env_file(PROJECT_ROOT / ".env"), **os.environ}
+    address = values.get("DATABASE_URL", "")  # an address of the old Docker version begins differently and is not used
     return Settings(
         data_dir=Path(values.get("FIREATLAS_DATA_DIR") or PROJECT_ROOT / "data").resolve(),
+        database_url=address if address.startswith(("postgresql://", "postgres://")) else LOCAL_DATABASE,
+        database_password=values.get("DATABASE_PASSWORD", ""),
         firms_api_key=values.get("FIRMS_API_KEY", ""),
         llm_base_url=values.get("LLM_BASE_URL") or "https://api.openai.com/v1",
         llm_api_key=values.get("LLM_API_KEY", ""),

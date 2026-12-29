@@ -49,15 +49,14 @@ Range = Annotated[tuple, Depends(get_range)]
 
 
 def is_synthetic(db) -> bool:
-    return bool(db.execute("SELECT 1 FROM region WHERE synthetic = 1 LIMIT 1").fetchone())
+    return bool(db.execute("SELECT 1 FROM region WHERE synthetic LIMIT 1").fetchone())
 
 
 def stored_range(db, area: Area) -> tuple[date, date] | None:
     regions = regions_for(db, area)
     if not regions:
         return None
-    row = db.execute(f"SELECT min(day), max(day) FROM regime WHERE region_id IN ({','.join('?' * len(regions))})",
-                     regions).fetchone()
+    row = db.execute("SELECT min(day), max(day) FROM regime WHERE region_id = ANY(%s)", (regions,)).fetchone()
     return (from_day(row[0]), from_day(row[1])) if row[0] is not None else None
 
 

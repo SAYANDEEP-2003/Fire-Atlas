@@ -7,7 +7,6 @@ little by itself, which is why its neighbours count.
 """
 from __future__ import annotations
 
-import sqlite3
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
 
@@ -15,13 +14,13 @@ from fireatlas.analysis.climatology import COLUMN, MIN_YEARS
 from fireatlas.analysis.seasons import _position
 from fireatlas.analysis.series import daily_counts, known_days, regions_for
 from fireatlas.areas import Area
-from fireatlas.database import from_day
+from fireatlas.database import Store, from_day
 from fireatlas.harmonization.model import read_model
 
 AROUND = 7
 
 
-def day_record(db: sqlite3.Connection, area: Area, measure: str = "harmonized") -> dict:
+def day_record(db: Store, area: Area, measure: str = "harmonized") -> dict:
     regions = regions_for(db, area)
     known = known_days(db, regions)
     if not known:

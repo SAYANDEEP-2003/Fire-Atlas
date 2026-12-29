@@ -9,12 +9,12 @@ from __future__ import annotations
 
 import math
 import random
-import sqlite3
 from datetime import date
 
 from fireatlas.areas import find_country, in_polygons
-from fireatlas.database import to_day
-from fireatlas.harmonization.model import AQUA_START, build
+from fireatlas.database import Store, to_day
+from fireatlas.harmonization.model import build
+from fireatlas.harmonization.scale import AQUA_START
 from fireatlas.ingest.firms import FIRST_DAY, LAST_DAY
 from fireatlas.ingest.firms_csv import Detection
 from fireatlas.ingest.store import ensure_region, store_detections
@@ -50,7 +50,7 @@ def true_monthly_rate(year: int, month: int, scale: float) -> float:
     return scale * wave * total
 
 
-def fill(db: sqlite3.Connection, first: date = FIRST_DAY["MODIS"], last: date = date(2026, 11, 30),
+def fill(db: Store, first: date = FIRST_DAY["MODIS"], last: date = date(2026, 11, 30),
          yearly: float = 9000.0, seed: int = 7) -> dict:
     """Create the invented record and merge it like real data."""
     rng = random.Random(seed)

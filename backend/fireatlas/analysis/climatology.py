@@ -2,13 +2,12 @@
 from __future__ import annotations
 
 import calendar as months
-import sqlite3
 from collections import defaultdict
 from datetime import date
 
 from fireatlas.analysis.series import daily_counts, known_days, regions_for
 from fireatlas.areas import Area
-from fireatlas.database import from_day
+from fireatlas.database import Store, from_day
 from fireatlas.harmonization.model import read_model
 from fireatlas.harmonization.scorecard import expected_error
 
@@ -70,7 +69,7 @@ def beyond_error(value: float, median: float, error_percent: float | None) -> di
             "clear": abs(value - median) > 2 * error_percent / 100 * max(value, median)}
 
 
-def compare_month(db: sqlite3.Connection, area: Area, year: int | None = None, month: int | None = None,
+def compare_month(db: Store, area: Area, year: int | None = None, month: int | None = None,
                   measure: str = "harmonized", first_year: int | None = None, last_year: int | None = None) -> dict:
     """One month against its history, plus the same for all twelve months of that year.
 

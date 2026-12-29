@@ -1,17 +1,21 @@
-"""The SQLite store. One file holds everything; no database server is needed.
+"""The PostgreSQL store.
 
-Space is stored as a 0.25 degree grid. A cell number is ``row * 1440 + column``
-with row 0 at 90 S and column 0 at 180 W. Time is stored as whole UTC days
-since 1970-01-01. Both are plain integers, so areas and date ranges are quick
-to filter without a spatial extension.
+Space is a 0.25 degree grid. A cell number is ``row * 1440 + column`` with row 0
+at 90 S and column 0 at 180 W. A tile is a square of 1 degree, numbered the same
+way with 360 columns. Time is whole UTC days since 1970-01-01. All of them are
+plain integers, so areas and dates are quick to find without a spatial extension.
+
+MODIS and VIIRS have a table each. One row holds the hot spots of one tile, day
+and satellite, packed together (see ``spots``). As one row per hot spot the world
+since November 2000 would need about 55 GB, and this way it needs about 9.
 """
 from __future__ import annotations
 
-import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import date, timedelta
-from pathlib import Path
+
+import psycopg
 
 from fireatlas.config import get_settings
 
@@ -20,83 +24,91 @@ COLUMNS = 1440
 ROWS = 720
 ZONE_CELLS = 8  # a calibration zone is 8 x 8 cells, which is 2 x 2 degrees
 EPOCH = date(1970, 1, 1)
+Store = psycopg.Connection
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS region (
-    id INTEGER PRIMARY KEY,
-    code TEXT NOT NULL UNIQUE,
-    name TEXT NOT NULL,
-    west REAL, south REAL, east REAL, north REAL,
-    synthetic INTEGER NOT NULL DEFAULT 0
+    id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    code text NOT NULL UNIQUE,
+    name text NOT NULL,
+    west real, south real, east real, north real,
+    synthetic boolean NOT NULL DEFAULT false
 );
 -- Which days are known for a region and source. MODIS is Terra and Aqua; SNPP and NOAA20 carry VIIRS. A day outside is unknown, not zero.
 CREATE TABLE IF NOT EXISTS coverage (
-    region_id INTEGER NOT NULL REFERENCES region(id),
-    source TEXT NOT NULL CHECK (source IN ('MODIS', 'SNPP', 'NOAA20')),
-    day INTEGER NOT NULL,
-    quality TEXT NOT NULL CHECK (quality IN ('standard', 'near-real-time')),
+    region_id integer NOT NULL REFERENCES region(id),
+    source text NOT NULL CHECK (source IN ('MODIS', 'SNPP', 'NOAA20')),
+    day integer NOT NULL,
+    quality text NOT NULL CHECK (quality IN ('standard', 'near-real-time')),
     PRIMARY KEY (region_id, source, day)
-) WITHOUT ROWID;
+);
 -- The same as one row per day: did each source see it?
 CREATE TABLE IF NOT EXISTS regime (
-    region_id INTEGER NOT NULL, day INTEGER NOT NULL,
-    modis INTEGER NOT NULL, snpp INTEGER NOT NULL, noaa20 INTEGER NOT NULL,
+    region_id integer NOT NULL, day integer NOT NULL,
+    modis boolean NOT NULL, snpp boolean NOT NULL, noaa20 boolean NOT NULL,
     PRIMARY KEY (region_id, day)
-) WITHOUT ROWID;
-CREATE TABLE IF NOT EXISTS import_log (
-    id INTEGER PRIMARY KEY,
-    region_id INTEGER NOT NULL REFERENCES region(id),
-    source TEXT NOT NULL, quality TEXT NOT NULL,
-    first_day INTEGER NOT NULL, last_day INTEGER NOT NULL,
-    rows_read INTEGER NOT NULL, rows_kept INTEGER NOT NULL,
-    file TEXT NOT NULL, sha256 TEXT NOT NULL,
-    imported_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
-CREATE TABLE IF NOT EXISTS detection (
-    region_id INTEGER NOT NULL,
-    day INTEGER NOT NULL,
-    satellite TEXT NOT NULL,          -- T = Terra, A = Aqua, NPP = Suomi NPP, N20 = NOAA-20
-    minute INTEGER NOT NULL,
-    lat REAL NOT NULL, lon REAL NOT NULL,
-    confidence TEXT, frp REAL, daynight TEXT NOT NULL,
-    quality TEXT NOT NULL,
-    PRIMARY KEY (region_id, day, satellite, minute, lat, lon)
-) WITHOUT ROWID;
--- Counts per cell, day, satellite and day/night pass, built from detection.
-CREATE TABLE IF NOT EXISTS daily (
-    region_id INTEGER NOT NULL, cell INTEGER NOT NULL, day INTEGER NOT NULL,
-    satellite TEXT NOT NULL, daynight TEXT NOT NULL,
-    n INTEGER NOT NULL, frp_sum REAL NOT NULL, frp_n INTEGER NOT NULL,
-    PRIMARY KEY (region_id, cell, day, satellite, daynight)
-) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS import_log (
+    id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    region_id integer NOT NULL REFERENCES region(id),
+    source text NOT NULL, quality text NOT NULL,
+    first_day integer NOT NULL, last_day integer NOT NULL,
+    rows_read integer NOT NULL, rows_kept integer NOT NULL,
+    file text NOT NULL, sha256 text NOT NULL,
+    imported_at timestamptz NOT NULL DEFAULT now()
+);
+-- Hot spots of Terra and Aqua.
+CREATE TABLE IF NOT EXISTS modis_spots (
+    day integer NOT NULL, tile integer NOT NULL, region_id integer NOT NULL,
+    n integer NOT NULL, spots bytea NOT NULL,
+    PRIMARY KEY (day, tile, region_id)
+);
+-- Hot spots of Suomi NPP (NPP) and NOAA-20 (N20).
+CREATE TABLE IF NOT EXISTS viirs_spots (
+    day integer NOT NULL, tile integer NOT NULL, satellite text NOT NULL, region_id integer NOT NULL,
+    n integer NOT NULL, spots bytea NOT NULL,
+    PRIMARY KEY (day, tile, satellite, region_id)
+);
+ALTER TABLE modis_spots ALTER spots SET STORAGE EXTERNAL;  -- packed already
+ALTER TABLE viirs_spots ALTER spots SET STORAGE EXTERNAL;
+-- Counts per region, day, satellite and day/night pass.
+CREATE TABLE IF NOT EXISTS day_count (
+    region_id integer NOT NULL, day integer NOT NULL, satellite text NOT NULL, daynight text NOT NULL,
+    n integer NOT NULL,
+    PRIMARY KEY (region_id, day, satellite, daynight)
+);
 CREATE TABLE IF NOT EXISTS calendar (
-    day INTEGER PRIMARY KEY, year INTEGER NOT NULL, month INTEGER NOT NULL, dom INTEGER NOT NULL
+    day integer PRIMARY KEY, year integer NOT NULL, month integer NOT NULL, dom integer NOT NULL
 );
 CREATE TABLE IF NOT EXISTS factor (
-    kind TEXT NOT NULL,               -- snpp, noaa20 or terra: MODIS detections per detection of that source
-    zone INTEGER NOT NULL, month INTEGER NOT NULL, daynight TEXT NOT NULL,
-    k REAL NOT NULL,
+    kind text NOT NULL,               -- snpp, noaa20 or terra: MODIS detections per detection of that source
+    zone integer NOT NULL, month integer NOT NULL, daynight text NOT NULL,
+    k double precision NOT NULL,
     PRIMARY KEY (kind, zone, month, daynight)
-) WITHOUT ROWID;
-CREATE TABLE IF NOT EXISTS model (id INTEGER PRIMARY KEY CHECK (id = 1), built_at TEXT, details TEXT);
--- The merged record, in MODIS-equivalent detections, with the raw counts beside it.
-CREATE TABLE IF NOT EXISTS merged (
-    region_id INTEGER NOT NULL, cell INTEGER NOT NULL, day INTEGER NOT NULL,
-    modis INTEGER NOT NULL, viirs INTEGER NOT NULL, harmonized REAL NOT NULL,
-    frp_sum REAL NOT NULL, frp_n INTEGER NOT NULL,
-    PRIMARY KEY (region_id, cell, day)
-) WITHOUT ROWID;
+);
+CREATE TABLE IF NOT EXISTS model (id integer PRIMARY KEY CHECK (id = 1), built_at text, details text);
+-- The merged record, in MODIS-equivalent detections, with the raw counts beside it. The same numbers are kept
+-- by place and year (for a series) and by day and part of the world (for a map), packed like the hot spots.
+CREATE TABLE IF NOT EXISTS merged_cell (
+    cell integer NOT NULL, year integer NOT NULL, region_id integer NOT NULL, record bytea NOT NULL,
+    PRIMARY KEY (cell, year, region_id)
+);
+CREATE TABLE IF NOT EXISTS merged_day (
+    day integer NOT NULL, block integer NOT NULL, record bytea NOT NULL,
+    PRIMARY KEY (day, block)
+);
 CREATE TABLE IF NOT EXISTS merged_total (
-    region_id INTEGER NOT NULL, day INTEGER NOT NULL,
-    modis INTEGER NOT NULL, viirs INTEGER NOT NULL, harmonized REAL NOT NULL,
-    frp_sum REAL NOT NULL, frp_n INTEGER NOT NULL,
+    region_id integer NOT NULL, day integer NOT NULL,
+    modis integer NOT NULL, viirs integer NOT NULL, harmonized double precision NOT NULL,
+    frp_sum double precision NOT NULL, frp_n integer NOT NULL,
     PRIMARY KEY (region_id, day)
-) WITHOUT ROWID;
+);
 CREATE TABLE IF NOT EXISTS merged_month (
-    region_id INTEGER NOT NULL, cell INTEGER NOT NULL, year INTEGER NOT NULL, month INTEGER NOT NULL,
-    modis INTEGER NOT NULL, viirs INTEGER NOT NULL, harmonized REAL NOT NULL,
-    PRIMARY KEY (region_id, cell, year, month)
-) WITHOUT ROWID;
+    year integer NOT NULL, month integer NOT NULL, cell integer NOT NULL, region_id integer NOT NULL,
+    modis integer NOT NULL, viirs integer NOT NULL, harmonized double precision NOT NULL,
+    PRIMARY KEY (year, month, cell, region_id)
+);
+CREATE INDEX IF NOT EXISTS merged_month_place ON merged_month (region_id, cell);
 """
 
 
@@ -122,35 +134,51 @@ def cell_bounds(cell: int) -> tuple[float, float, float, float]:
 
 def zone_sql(column: str = "cell") -> str:
     """The SQL that turns a cell number into its calibration zone number."""
-    return f"({column} / {COLUMNS} / {ZONE_CELLS} * 1000 + {column} % {COLUMNS} / {ZONE_CELLS})"
+    return f"({column} / {COLUMNS} / {ZONE_CELLS} * 1000 + mod({column}, {COLUMNS}) / {ZONE_CELLS})"
 
 
-def connect(path: Path | None = None) -> sqlite3.Connection:
-    path = path or get_settings().database
-    path.parent.mkdir(parents=True, exist_ok=True)
-    # The web server may open a request's connection on one thread and use it on another, one at a time.
-    db = sqlite3.connect(path, timeout=60, check_same_thread=False)
-    db.row_factory = sqlite3.Row
-    db.execute("PRAGMA journal_mode = WAL")
-    db.execute("PRAGMA synchronous = NORMAL")
-    db.execute("PRAGMA cache_size = -200000")
-    db.execute("PRAGMA temp_store = MEMORY")
-    return db
+def _rows(cursor: psycopg.Cursor):
+    """Rows that can be read by position and by name."""
+    names = {column.name: index for index, column in enumerate(cursor.description or [])}
+
+    class Row(tuple):
+        def __getitem__(self, key):
+            return tuple.__getitem__(self, names[key] if isinstance(key, str) else key)
+
+        def keys(self):
+            return list(names)
+    return Row
 
 
-def prepare(db: sqlite3.Connection) -> None:
+def connect(url: str | None = None) -> Store:
+    """Open the store. Changes that belong together are made inside ``with db.transaction():``."""
+    settings = get_settings()
+    password = {"password": settings.database_password} if settings.database_password and not url else {}
+    try:
+        return psycopg.connect(url or settings.database_url, autocommit=True, row_factory=_rows, connect_timeout=10, **password)
+    except psycopg.OperationalError as error:
+        raise StoreMissing(
+            "PostgreSQL could not be opened. Check that it is running, and that DATABASE_PASSWORD in the .env file is "
+            "the password that you chose for the user fireatlas.") from error
+
+
+class StoreMissing(RuntimeError):
+    """The database server did not answer. The message never contains the password."""
+
+
+def prepare(db: Store) -> None:
     """Create any missing tables. Safe to run on every start."""
-    db.executescript(SCHEMA)
-    if not db.execute("SELECT 1 FROM calendar LIMIT 1").fetchone():
-        days = range(to_day(date(2000, 1, 1)), to_day(date(2041, 1, 1)))
-        db.executemany("INSERT INTO calendar VALUES (?, ?, ?, ?)",
-                       ((d, x.year, x.month, x.day) for d in days for x in (from_day(d),)))
-    db.commit()
+    with db.transaction():
+        db.execute("SELECT pg_advisory_xact_lock(2000)")
+        db.execute(SCHEMA)
+        if not db.execute("SELECT 1 FROM calendar LIMIT 1").fetchone():
+            db.execute("""INSERT INTO calendar SELECT d - date '1970-01-01', extract(year FROM d), extract(month FROM d), extract(day FROM d)
+                          FROM (SELECT generate_series(date '2000-01-01', date '2040-12-31', interval '1 day')::date AS d) days""")
 
 
 @contextmanager
-def session(path: Path | None = None) -> Iterator[sqlite3.Connection]:
-    db = connect(path)
+def session(url: str | None = None) -> Iterator[Store]:
+    db = connect(url)
     try:
         yield db
     finally:

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
+import numpy as np
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
@@ -26,6 +27,7 @@ from fireatlas.routes.common import (
     stored_range,
     written_summary,
 )
+from fireatlas.spots import NO_POWER
 
 router = APIRouter()
 
@@ -73,18 +75,16 @@ def sensors(db: Db, area: AreaQuery, dates: Range) -> dict:
     """The two sensors side by side, before harmonisation."""
     result = {}
     for sensor in ("MODIS", "VIIRS"):
-        selection = maps._select(db, area, *dates, sensor)
-        if not selection:
+        parts = list(maps.found_spots(db, area, *dates, sensor))
+        if not parts:
             result[sensor.lower()] = None
             continue
-        where, values = selection
-        row = db.execute(f"""SELECT count(*) AS n, avg(d.frp) AS mean_frp, max(d.frp) AS max_frp,
-                             sum(d.daynight = 'N') AS night FROM detection d WHERE {where}""", values).fetchone()
-        satellites = {maps.SATELLITE_NAMES[r[0]]: r[1] for r in db.execute(
-            f"SELECT d.satellite, count(*) FROM detection d WHERE {where} GROUP BY 1", values)}
+        satellite, night, power = (np.concatenate([getattr(part, name) for part in parts]) for name in ("satellite", "night", "power"))
+        power = power[power != NO_POWER] / 100
         result[sensor.lower()] = {
-            "detections": row["n"], "mean_frp_mw": row["mean_frp"], "max_frp_mw": row["max_frp"],
-            "night_share": row["night"] / row["n"] if row["n"] else None, "satellites": satellites}
+            "detections": len(satellite), "mean_frp_mw": float(power.mean()) if len(power) else None,
+            "max_frp_mw": float(power.max()) if len(power) else None, "night_share": float(night.mean()),
+            "satellites": {maps.SATELLITE_NAMES[code]: int(n) for code, n in enumerate(np.bincount(satellite)) if n}}
     return result
 
 
@@ -94,7 +94,7 @@ def summary(db: Db, area: AreaQuery, dates: Range) -> dict:
     lines = written_summary(db, area, dates)
     extent = area.extent
     if extent is None:
-        boxes = [tuple(r) for r in db.execute("SELECT west, south, east, north FROM region WHERE ? IS NULL OR code = ?",
+        boxes = [tuple(r) for r in db.execute("SELECT west, south, east, north FROM region WHERE %s::text IS NULL OR code = %s",
                                               (area.region, area.region))]
         extent = (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes),
                   max(b[3] for b in boxes)) if boxes else (-180, -90, 180, 90)

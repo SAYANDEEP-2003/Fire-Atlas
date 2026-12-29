@@ -1,17 +1,19 @@
 """Counts over time for an area: days, months, years and the burning calendar."""
 from __future__ import annotations
 
-import sqlite3
 from datetime import date
 
-from fireatlas.areas import Area, countries, in_polygons, load_cells, region_ids
-from fireatlas.database import cell_bounds, from_day, to_day
+import numpy as np
+
+from fireatlas.areas import Area, countries, in_polygons, region_ids
+from fireatlas.database import Store, cell_bounds, from_day, to_day
+from fireatlas.harmonization.merging import CELL_YEAR, unpack_record
 from fireatlas.harmonization.model import read_model
 
 Daily = dict[int, tuple[int, int, float, float, int]]  # day -> modis, viirs, harmonized, frp sum, frp count
 
 
-def regions_for(db: sqlite3.Connection, area: Area) -> list[int]:
+def regions_for(db: Store, area: Area) -> list[int]:
     """The imported regions that the area really touches."""
     ids = region_ids(db, area)
     if area.is_whole or not ids:
@@ -21,7 +23,7 @@ def regions_for(db: sqlite3.Connection, area: Area) -> list[int]:
                (cell_bounds(c) for c in cells[::max(1, len(cells) // 400)])]
     chosen = []
     for region_id in ids:
-        row = db.execute("SELECT * FROM region WHERE id = ?", (region_id,)).fetchone()
+        row = db.execute("SELECT * FROM region WHERE id = %s", (region_id,)).fetchone()
         polygons = countries().get(row["code"], {}).get("polygons")
         if any(row["west"] <= x <= row["east"] and row["south"] <= y <= row["north"]
                and (not polygons or in_polygons(x, y, polygons)) for x, y in centres):
@@ -29,31 +31,38 @@ def regions_for(db: sqlite3.Connection, area: Area) -> list[int]:
     return chosen
 
 
-def daily_counts(db: sqlite3.Connection, area: Area, regions: list[int],
+def daily_counts(db: Store, area: Area, regions: list[int],
                  first: int | None = None, last: int | None = None) -> Daily:
     if not regions:
         return {}
-    marks = ",".join("?" * len(regions))
     first, last = first if first is not None else -10 ** 6, last if last is not None else 10 ** 6
-    columns = "sum(m.modis), sum(m.viirs), sum(m.harmonized), sum(m.frp_sum), sum(m.frp_n)"
     if area.is_whole:
-        query = f"""SELECT m.day, {columns} FROM merged_total m
-                    WHERE m.region_id IN ({marks}) AND m.day BETWEEN ? AND ? GROUP BY m.day"""
-    else:
-        load_cells(db, area)
-        query = f"""SELECT m.day, {columns} FROM area_cell a CROSS JOIN merged m ON m.cell = a.cell
-                    WHERE m.region_id IN ({marks}) AND m.day BETWEEN ? AND ? GROUP BY m.day"""
-    return {row[0]: tuple(row)[1:] for row in db.execute(query, (*regions, first, last))}
+        return {row[0]: tuple(row)[1:] for row in db.execute(
+            """SELECT day, sum(modis), sum(viirs), sum(harmonized), sum(frp_sum), sum(frp_n) FROM merged_total
+               WHERE region_id = ANY(%s) AND day BETWEEN %s AND %s GROUP BY day""", (regions, first, last))}
+    years = (from_day(max(first, 0)).year, from_day(min(last, 30_000)).year)
+    parts = []
+    for year, record in db.execute("""SELECT year, record FROM merged_cell
+                                      WHERE cell = ANY(%s) AND region_id = ANY(%s) AND year BETWEEN %s AND %s""",
+                                   (area.cells(), regions, *years)):
+        rows = unpack_record(record, CELL_YEAR)
+        parts.append((rows, to_day(date(year, 1, 1)) + rows["day"].astype(np.int64)))
+    if not parts:
+        return {}
+    rows, days = np.concatenate([p[0] for p in parts]), np.concatenate([p[1] for p in parts])
+    wanted = (days >= first) & (days <= last)
+    rows, (days, at) = rows[wanted], np.unique(days[wanted], return_inverse=True)
+    sums = [np.bincount(at, rows[name], len(days)).tolist() for name in ("modis", "viirs", "one", "power", "measured")]
+    return {day: (int(m), int(v), one, power, int(n)) for day, m, v, one, power, n in zip(days.tolist(), *sums, strict=True)}
 
 
-def known_days(db: sqlite3.Connection, regions: list[int]) -> dict[int, tuple[bool, bool]]:
+def known_days(db: Store, regions: list[int]) -> dict[int, tuple[bool, bool]]:
     """Days that are known for every region of the area, and which sensors saw them."""
     if not regions:
         return {}
-    marks = ",".join("?" * len(regions))
-    return {row[0]: (bool(row[1]), bool(row[2])) for row in db.execute(
-        f"""SELECT day, min(modis), min(snpp OR noaa20) FROM regime WHERE region_id IN ({marks})
-            GROUP BY day HAVING count(*) = ?""", (*regions, len(regions)))}
+    return {row[0]: (row[1], row[2]) for row in db.execute(
+        """SELECT day, bool_and(modis), bool_and(snpp OR noaa20) FROM regime WHERE region_id = ANY(%s)
+           GROUP BY day HAVING count(*) = %s""", (regions, len(regions)))}
 
 
 def bucket_start(day: int, period: str) -> date:
@@ -71,7 +80,7 @@ def bucket_length(start: date, period: str) -> int:
     return (end - start).days
 
 
-def time_series(db: sqlite3.Connection, area: Area, start: date | None = None, end: date | None = None,
+def time_series(db: Store, area: Area, start: date | None = None, end: date | None = None,
                 period: str = "month") -> dict:
     """Counts per period. Known days without a detection are zero; unknown days are left out."""
     regions = regions_for(db, area)
