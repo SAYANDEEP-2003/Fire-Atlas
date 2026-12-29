@@ -8,11 +8,12 @@ from fastapi import APIRouter, Path, Query
 
 from fireatlas.analysis import maps, view
 from fireatlas.analysis.summary import imagery
+from fireatlas.kept import KeptRoute
 from fireatlas.routes.common import AreaQuery, Db, Range, Sensor, stored_range
 
 MAP_POINTS = 6000
 
-router = APIRouter()
+router = APIRouter(route_class=KeptRoute)
 
 
 @router.get("/map/grid", tags=["Map"])
