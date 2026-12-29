@@ -25,7 +25,8 @@ have reported.
    times now drift, so MODIS counts after 2022 are not used on days that VIIRS saw.
 
 Days on which a satellite was silent are found first and left out: see ``silence``.
-The factors are tested on years that they were not made from: see ``validation``.
+The factors are tested on years that they were not made from: see ``validation``
+for whole countries and ``scorecard`` for every size of area.
 """
 from __future__ import annotations
 
@@ -149,6 +150,7 @@ def _calibrate(db: sqlite3.Connection, source: str, satellite: str, stable: int)
 
 def build(db: sqlite3.Connection) -> dict:
     """Work out the factors, test them and rebuild the merged record."""
+    from fireatlas.harmonization.scorecard import scorecard
     from fireatlas.harmonization.silence import leave_out_silent_days
     from fireatlas.harmonization.validation import validate
 
@@ -159,7 +161,9 @@ def build(db: sqlite3.Connection) -> dict:
     for source, satellite in VIIRS_SATELLITES.items():
         factors, stats, facts = _calibrate(db, source, satellite, stable)
         models[source] = factors
-        sources[source] = {**facts, "validation": validate(stats) if facts["calibrated"] else None}
+        last_day = NO_LIMIT if facts["drift_years_used"] else stable
+        sources[source] = {**facts, "validation": validate(stats) if facts["calibrated"] else None,
+                           "scorecard": scorecard(db, satellite, source, last_day, stats) if facts["calibrated"] else None}
     calibrated = any(facts["calibrated"] for facts in sources.values())
     drift_used = calibrated and all(f["drift_years_used"] for f in sources.values() if f["calibrated"])
     limit = NO_LIMIT if drift_used else stable

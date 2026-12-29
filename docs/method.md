@@ -48,6 +48,10 @@ VIIRS on NOAA-21 (from 2023) is not used. It overlaps with stable MODIS years on
 
 Each year is left out in turn. The factors are made from the other years and turn the left-out year's VIIRS detections into MODIS-equivalent ones, without looking at that year's MODIS. The result is compared with what MODIS reported. Two simpler methods get the same test: one ratio for every place and month, and no conversion.
 
+The same test runs for squares of 2°, 1°, 0.5° and 0.25°, because a country's total hides errors that a small area shows. A second test makes the factors from the first years only and tries them on the later years, which is what happens when the record goes on after MODIS has ended. Beside both stands the ratio of the pixel areas (1 km against 375 m), which needs no data at all.
+
+Part of every error is luck: small counts scatter, so even a perfect scale could not say exactly how many detections MODIS reports in a small square. The app shows this floor as **chance alone**. It is the mean distance between a Poisson count and its expected value. Fires come in clusters, so the real floor is higher.
+
 The app reports, per month and per zone and month:
 
 | Measure | Meaning |
@@ -56,11 +60,17 @@ The app reports, per month and per zone and month:
 | Bias | Whether the estimates are too high or too low overall. 0% is best. |
 | KGE | Kling-Gupta efficiency (2012 form), which joins correlation, bias and spread. 1 is best. |
 
-Read them on the **One scale** page or with `python -m fireatlas.cli check`. They belong to the country and years that you imported.
+Read them on the **One scale** page or with `python -m fireatlas.cli accuracy`. They belong to the country and years that you imported. To measure them for a country from NASA's own files, without a key, and save them as a page:
+
+```powershell
+python -m fireatlas.cli accuracy India --write ..\docs\accuracy.md
+```
 
 ## What "usual" means
 
 A month is compared with the same month in earlier years, by the median and the middle half (25th to 75th percentile). Only complete months count. When the month is still running, its first days are compared with the same first days of earlier years. With fewer than five earlier years the app says that it needs more history.
+
+A difference is called clear when it is more than twice the typical error of the scale for an area of that size. This is a rule of thumb and not a statistical test. A small area needs a larger difference than a country.
 
 ## Silent satellites
 
@@ -75,6 +85,7 @@ Suomi NPP [ended on 2 November 2026](https://www.earthdata.nasa.gov/news/blog/tr
 - Fires too small for MODIS and seen only by VIIRS are part of the ratio, not a separate class. Where small fires became more or less common over the years, the scale carries that change into the MODIS-equivalent count.
 - Steady heat sources such as gas flares and steel works are in the data and are not removed. VIIRS detections with low confidence and MODIS detections under 30% confidence are left out.
 - Fire radiative power is shown as reported and is not harmonised.
+- The error of the scale grows as areas shrink. In single map cells most of it is chance.
 - Near-real-time detections are less exact than standard ones until NASA replaces them.
 
 ## Sources
@@ -83,3 +94,5 @@ Suomi NPP [ended on 2 November 2026](https://www.earthdata.nasa.gov/news/blog/tr
 - Schroeder, W., Oliva, P., Giglio, L., Csiszar, I. A. (2014). The New VIIRS 375 m active fire detection data product: Algorithm description and initial assessment. *Remote Sensing of Environment*, 143, 85–96.
 - Chaturbedi, S., Singh, S., Ghimire, B. D. Calember MEH: a MODIS-equivalent global active-fire record from VIIRS, 2000–2026. *Earth System Science Data Discussions*, preprint, under review, [doi:10.5194/essd-2026-1011](https://doi.org/10.5194/essd-2026-1011), CC BY 4.0. Fire Atlas took two ideas from it: scaling the Terra-only years, and not relying on MODIS after 2022. No code or data was taken.
 - Kling, H., Fuchs, M., Paulin, M. (2012). Runoff conditions in the upper Danube basin under an ensemble of climate change scenarios. *Journal of Hydrology*, 424–425, 264–277.
+
+Ideas from other teams of the same challenge, built here from scratch: the error per size of area is also shown by [BurnCal](https://github.com/onerrbaris/burncal), and factors that are frozen before the test years by [BARA](https://github.com/harithnabilf/bara).
