@@ -60,7 +60,11 @@ The app reports, per month and per zone and month:
 | Bias | Whether the estimates are too high or too low overall. 0% is best. |
 | KGE | Kling-Gupta efficiency (2012 form), which joins correlation, bias and spread. 1 is best. |
 
-Read them on the **One scale** page or with `python -m fireatlas.cli check`. They belong to the country and years that you imported.
+Read them on the **One scale** page or with `python -m fireatlas.cli accuracy`. They belong to the country and years that you imported. To measure them for a country from NASA's own files, without a key, and save them as a page:
+
+```powershell
+python -m fireatlas.cli accuracy India --write ..\docs\accuracy.md
+```
 
 ## What "usual" means
 

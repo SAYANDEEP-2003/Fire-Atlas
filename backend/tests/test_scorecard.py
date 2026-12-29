@@ -1,6 +1,9 @@
 """The accuracy per size of area, on the invented world where the right answer is known."""
 import math
 
+import pytest
+
+from fireatlas import accuracy
 from fireatlas.harmonization.scorecard import SIZES, chance_error, expected_error
 
 
@@ -39,3 +42,16 @@ def test_an_area_gets_the_error_of_its_size(world):
     details = world[1]
     assert expected_error(details, None) < expected_error(details, 100) < expected_error(details, 16) < expected_error(details, 1)
     assert expected_error(None, 4) is None
+
+
+def test_the_page_marks_made_up_data_and_is_never_saved_for_it(world, tmp_path):
+    text = accuracy.accuracy_page(world[0])
+    assert "Made-up demo data" in text and "0.25° square" in text
+    with pytest.raises(ValueError, match="made up"):
+        accuracy.write_page(world[0], tmp_path / "accuracy.md")
+    assert not (tmp_path / "accuracy.md").exists()
+
+
+def test_the_page_needs_data(db):
+    with pytest.raises(ValueError, match="2018 to 2022"):
+        accuracy.accuracy_page(db)

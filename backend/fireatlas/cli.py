@@ -10,7 +10,7 @@ import webbrowser
 from datetime import date
 from pathlib import Path
 
-from fireatlas import demo
+from fireatlas import accuracy, demo
 from fireatlas.areas import AreaError
 from fireatlas.database import prepare, session
 from fireatlas.harmonization.model import read_model
@@ -54,6 +54,9 @@ def main() -> None:
     command.add_argument("--near-real-time", action="store_true")
     commands.add_parser("demo", help="fill an empty store with made-up data")
     commands.add_parser("key", help="check whether NASA accepts your map key, without showing it")
+    command = commands.add_parser("accuracy", help="measure how accurate the common scale is, on NASA's own data")
+    command.add_argument("country", nargs="?", help="import this country's 2018 to 2022 first, if they are not stored (no key needed)")
+    command.add_argument("--write", type=Path, metavar="FILE", help="also save the result, for example to ../docs/accuracy.md")
     commands.add_parser("check", help="show how accurate the harmonisation is")
     args = parser.parse_args()
     if args.command == "serve":
@@ -76,10 +79,19 @@ def main() -> None:
             elif args.command == "demo":
                 demo.fill(db)
                 print("Made-up demo data is ready. It is not NASA data.")
+            elif args.command == "accuracy":
+                if args.country:
+                    importer.import_history(db, args.country, accuracy.FIRST_YEAR, accuracy.LAST_YEAR, say)
+                    importer.rebuild(db, say)
+                print("\n" + accuracy.accuracy_page(db))
+                if args.write:
+                    accuracy.write_page(db, args.write)
+                    print(f"Saved in {args.write}")
             elif args.command == "check":
                 model = read_model(db)
                 for facts in (model or {}).get("sources", {}).values():
                     (facts["validation"] or {}).pop("months", None)
+                    facts.pop("scorecard", None)
                 print(json.dumps(model, indent=2) if model else "Nothing is imported yet.")
     except (AreaError, FirmsError, ValueError, OSError) as error:
         sys.exit(str(error))
