@@ -31,7 +31,8 @@ The map asks only for the part that is in view, in the detail that its size on t
 | `GET /map/piece/near/{row}/{column}` | A honeycomb of [H3](https://h3geo.org/) cells, about 45 km across | 10° × 10° |
 | `GET /map/piece/spots/{row}/{column}` | Single hot spots, thinned evenly when there are more than can be seen | 2° × 2° |
 | `GET /map/brightest` | What the brightest colour stands for, the same for all pieces | |
-| `GET /map/grid`, `/map/months`, `/map/difference`, `/map/steady`, `/map/hotspots` | Whole areas: sums, the months of a year, unusual places, places that burn all year, single hot spots | |
+| `GET /map/grid`, `/map/months`, `/map/difference`, `/map/steady` | One country or a smaller area, cell by cell: sums, the months of a year, unusual places, places that burn all year | |
+| `GET /map/hotspots` | Single hot spots of an area, thinned evenly when there are many | |
 
 Rows are counted from 90° S and columns from 180° W, both from 0.
 
@@ -42,8 +43,8 @@ Measured on a made-up year with as many hot spots as 2025: one side of the globe
 | Address | Gives |
 |---|---|
 | `GET /day?day=2020-11-05` | Where it burned, by state or country and by 0.25° cell, at what hours, and the strongest hot spot |
-| `GET /day/2020-11-05/weather?latitude=30.9&longitude=75.8` | Temperature, rain, moisture and wind, from NASA POWER or Open-Meteo |
-| `GET /day/2020-11-05/news?place=Punjab` | News stories that name the place and fires, from GDELT |
+| `GET /day/2020-11-05/weather?latitude=30.9&longitude=75.8` | Temperature, rain, moisture and wind of any place on Earth, from NASA POWER or Open-Meteo. With `&at=2020-11-05T08`, an hour in UTC, also the figures of that hour |
+| `GET /day/2020-11-05/news?place=Punjab&within=India` | News stories that name the place and fires, from GDELT, with the publisher's short description. When none names the place, stories about `within`. When there are none at all, `why` says whether the archive has no story or gave no answer |
 
 ## Downloads
 

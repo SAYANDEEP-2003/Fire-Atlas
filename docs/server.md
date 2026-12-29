@@ -1,10 +1,11 @@
 # The public server
 
-One small Ubuntu server runs everything. `server/setup.sh` sets it up, and `server/azure-template.json` is the form in which Azure makes it.
+The pages stand on Vercel. One small Ubuntu server on Azure holds the data and answers their questions. `server/setup.sh` sets it up, and `server/azure-template.json` is the form in which Azure makes it.
 
 ```mermaid
 flowchart LR
-    V["Visitors"] -- "https" --> C["Caddy"]
+    V["Visitors"] -- "pages" --> X["Vercel"]
+    V -- "questions" --> C["Caddy"]
     C --> W["Website<br/>may only read"]
     C --> O["Weather and news<br/>may only go out"]
     W --> P[("PostgreSQL")]
@@ -24,7 +25,8 @@ flowchart LR
 | Stealing the NASA key | It is in one file that only root can read, and only the import gets it. Logs and errors blank it out |
 | Too many requests | An allowance for each visitor, a limit on what one question may read, and 15 seconds for a question to the database |
 | Listening in or posing as the site | https only, and only the site's own name is answered |
-| Other websites using the browser of a visitor | A strict list of what the page may load, no framing, no answers for other sites |
+| Other websites using the browser of a visitor | A strict list of what the page may load, no framing, and answers for our own pages on Vercel alone |
+| A news page that leads inside | The part that opens news pages checks that each address is on the public internet, connects to exactly that address, checks again after every forwarding, and takes plain text only. It cannot reach the database or Redis |
 | Known weaknesses | Exact versions with fingerprints for every Python package, and automatic security updates for the system |
 | Losing the data | A backup every Sunday on the same server. The record can also be loaded from NASA again |
 
@@ -50,7 +52,18 @@ systemctl status fireatlas-web                # is the website running?
 cat /var/log/fireatlas-setup.log              # how the set-up went
 ```
 
-To change the key, write it into `/etc/fireatlas/import.env` and run `systemctl restart fireatlas-import`.
+To change NASA's key, write it into `/etc/fireatlas/import.env` and run `systemctl restart fireatlas-import`.
+
+### The two optional keys
+
+Open the form again in Azure, fill in only what changes, and leave NASA's key empty. The server then takes the new key and starts the website again. The import goes on undisturbed.
+
+- **MapTiler's key** gives sharper satellite pictures. It is not a secret, because every visitor's browser uses it. Allow it in MapTiler only for the addresses of the website. The server keeps it in `/etc/fireatlas/maps.env`.
+- **Translate news** makes a free Azure Translator (tier F0) and hands its key to the part that fetches the news, in `/etc/fireatlas/translate.env`. It translates 2 million characters a month, then stops until the next month, and costs nothing.
+
+### The pages on Vercel
+
+Import the repository under the name `fire-atlas`. `vercel.json` holds the settings, so there is nothing to fill in and no key to give. The server answers pages at `https://fire-atlas.vercel.app` and at the longer addresses that Vercel gives the same project. For another address, write `PAGES_ORIGIN=https://...` into `/etc/fireatlas/web.env` and start the website again.
 
 To bring back a backup into an empty database:
 
