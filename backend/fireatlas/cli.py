@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import sys
 import threading
 import webbrowser
@@ -15,14 +16,15 @@ import psycopg
 from psycopg.conninfo import conninfo_to_dict
 from psycopg.sql import SQL, Identifier, Literal
 
-from fireatlas import accuracy, demo
+from fireatlas import accuracy, demo, roles
 from fireatlas.areas import AreaError
 from fireatlas.config import get_settings
 from fireatlas.database import StoreMissing, prepare, session
 from fireatlas.harmonization.model import read_model
-from fireatlas.ingest import importer
+from fireatlas.ingest import importer, world
 from fireatlas.ingest.firms import FirmsError
 from fireatlas.key import check_key
+from fireatlas.security import hide_secrets_in_logs
 
 
 def say(message: str, _progress: float = 0) -> None:
@@ -68,12 +70,17 @@ def set_up() -> None:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
+    hide_secrets_in_logs()
     parser = argparse.ArgumentParser(prog="fire-atlas", description="Fire Atlas")
     commands = parser.add_subparsers(dest="command", required=True)
     command = commands.add_parser("serve", help="start the web app")
     command.add_argument("--port", type=int, default=8000)
     command.add_argument("--no-browser", action="store_true")
     commands.add_parser("setup", help="make the database in PostgreSQL, once")
+    commands.add_parser("server-setup", help="for the public website: make the database with a user that writes and one that only reads")
+    command = commands.add_parser("keep-up", help="import the whole world, newest first, and then keep it up to date (needs FIRMS_API_KEY)")
+    command.add_argument("--hours", type=float, default=3, help="how often to look for new data")
+    command.add_argument("--once", action="store_true", help="stop after one round")
     command = commands.add_parser("import", help="download a country's history from NASA (no key needed)")
     command.add_argument("country")
     command.add_argument("--from", dest="first", type=int, default=2000)
@@ -100,6 +107,10 @@ def main() -> None:
         return set_up()
     if args.command == "key":
         return print(check_key()["message"])
+    if args.command == "server-setup":
+        roles.make_users(os.environ["ADMIN_DATABASE_URL"], os.environ["IMPORT_PASSWORD"], os.environ["WEB_PASSWORD"])
+        roles.make_tables(os.environ["IMPORT_DATABASE_URL"])
+        return print("The database and its two users are ready.")
     try:
         with session() as db:
             prepare(db)
@@ -113,6 +124,8 @@ def main() -> None:
                                             "near-real-time" if args.near_real_time else "standard")
                 importer.rebuild(db, say)
                 print(f"{kept:,} detections stored.")
+            elif args.command == "keep-up":
+                print(world.WorldImport(db).run()) if args.once else world.keep_up(db, args.hours)
             elif args.command == "demo":
                 demo.fill(db)
                 print("Made-up demo data is ready. It is not NASA data.")
