@@ -72,6 +72,12 @@ A month is compared with the same month in earlier years, by the median and the 
 
 A difference is called clear when it is more than twice the typical error of the scale for an area of that size. This is a rule of thumb and not a statistical test. A small area needs a larger difference than a country.
 
+## Fire seasons
+
+The usual year is the average share of a year's fire on each date, smoothed over three weeks. Shares are used so that one extreme year does not decide it. A season is a run of dates on which more burns than the year's average pace, 1/365 a day. Runs two weeks or less apart are joined, and runs with less than a tenth of the year's fire are left out. A place can have several seasons, or none.
+
+Within those dates, widened by a month on both sides, a year's season starts when 10% of that fire has happened and ends when 90% has. The peak is the middle of the busiest seven days. Years with an unknown day or fewer than 20 detections in that time are left out.
+
 ## Silent satellites
 
 NASA's files say what a satellite detected, not whether it was working. A satellite that paused for a week looks like a week without fire, and would pull down the merged count. Fire Atlas works out from the other satellites how many detections it should have had. When it should have had at least 15 and had none, twice in a row, the days from the first to the last of them are treated as not seen by it. MODIS is left out for such days only when VIIRS can stand in. Partly working days are not found this way.
