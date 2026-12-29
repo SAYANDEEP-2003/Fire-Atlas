@@ -7,7 +7,7 @@ Fire Atlas takes the fire hot spots of two kinds of NASA sensor and turns them i
 - **Challenge:** [NASA Space Apps 2026](https://www.spaceappschallenge.org/), "Harmonization of MODIS and VIIRS Hot Spots"
 - **Data:** [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/)
 - **Needs:** Python 3.10 or newer and PostgreSQL. No Docker.
-- **Status:** The app works: globe, map, calendar, days, one scale and downloads, on top of the import of the whole world. The opening page and the comparisons follow.
+- **Status:** Complete. It runs on your computer and on a public server.
 
 > A hot spot is one satellite observation, not one fire. A big fire gives many hot spots, and clouds hide some.
 
@@ -160,18 +160,24 @@ For each year, the season starts when a tenth of its fire has happened, ends whe
 
 | Page | What it shows |
 |---|---|
+| Home | How two sensors become one record, told in scenes that move as you scroll. At the end you choose a country and a month, or take a guided tour |
 | Overview | Whether the last month had more fire than usual, a globe with the fire on it, the place on a map, and every year on one scale |
 | Map | The whole Earth. From far away fire is a soft glow, closer it becomes a honeycomb, and close by you see single hot spots between streets and buildings |
 | Calendar | One year at a time. A month opens its days, and a day opens a page of its own |
 | A day | Where it burned and at what hours, how it compares with other years, likely reasons, the weather and the news |
+| Compare | Two months, years, date ranges or places side by side, or a month against its usual |
 | One scale | How MODIS and VIIRS become one record, how exact that is, and when each satellite was launched and began its fire record |
-| Downloads | The same numbers as CSV files and as a PDF |
+| Downloads | The same numbers as CSV files, and a [region report](#the-region-report): an illustrated PDF of about 12 pages |
 
 The pages fit a laptop, a tablet and a phone, upright and sideways. The address of a page holds the place and the dates, so a copied link opens the same view.
 
 The map shows streets from OpenStreetMap and satellite pictures from NASA and Sentinel-2, all free and without a key. With a free key of your own, close views in Satellite use [MapTiler's sharper pictures](#sharper-satellite-pictures-optional).
 
 On the page of a day, the weather and the news belong to the place that you chose, anywhere on Earth. If you asked for a time, the weather of that hour comes first. A news story shows its headline, the publisher's own short description and the link. What is in another language is translated and marked.
+
+### The region report
+
+Choose a country, a state or an area of your own and up to twelve months. Fire Atlas then draws a PDF that anyone can read: where it burned and when, the busiest places from close by, the fire season, every day, each month against its usual, the strongest hot spots, places that burn all year, and every year since 2000. MODIS, VIIRS and the common scale stand side by side.
 
 ## Tech stack
 
@@ -183,6 +189,7 @@ On the page of a day, the weather and the news belong to the place that you chos
 | Views in use | Redis, optional |
 | Web API | FastAPI, uvicorn |
 | Pages | React 18, TypeScript, Vite 7 |
+| Region report | ReportLab |
 | Charts and map | Apache ECharts 6, MapLibre GL JS 5, H3 |
 | Street map | OpenStreetMap through OpenFreeMap |
 | Satellite pictures | NASA Blue Marble, Sentinel-2 cloudless by EOX, and MapTiler close by |
@@ -212,6 +219,7 @@ fire-atlas/
 │   │   ├── ingest/               read FIRMS files, download them, import the whole world
 │   │   ├── harmonization/        the common scale, its tests, and silent satellites
 │   │   ├── analysis/             counts, days, seasons, the usual month, pieces of the map
+│   │   ├── report/               the region report as a PDF
 │   │   ├── routes/               the web API
 │   │   ├── pages/                the page that shows how far the import is
 │   │   ├── web/                  the finished pages, made from frontend/
@@ -226,6 +234,7 @@ fire-atlas/
 │   │   ├── App.tsx, address.ts   the frame of the pages, and links that open the same view
 │   │   ├── api.ts, loading.ts    questions to the web API
 │   │   ├── map/                  the globe in pieces, fire, streets and satellite pictures
+│   │   ├── home/                 the opening page and its scenes
 │   │   ├── pages/                one file for each page
 │   │   └── components/           charts, calendars and controls
 │   └── tests/                    tests for numbers, links and the pieces of the map
@@ -238,45 +247,39 @@ fire-atlas/
 │   └── build_reference.py        makes the outlines from Natural Earth
 ├── .github/
 │   └── workflows/                automatic checks on every push
+├── start.bat, start.sh           start everything, on Windows or on macOS and Linux
 └── LICENSE
 ```
 
 ## Run it locally
 
-You need Python 3.10 or newer and PostgreSQL. The commands are for PowerShell.
+You need [Python 3.10 or newer](https://www.python.org/downloads/) and [PostgreSQL](https://www.postgresql.org/download/). The commands are for PowerShell.
 
 ```powershell
 git clone https://github.com/SAYANDEEP-2003/Fire-Atlas.git
 cd Fire-Atlas
 ```
 
-```powershell
-python -m venv .venv
-.venv\Scripts\python -m pip install -r backend\requirements.txt
-```
+Then double-click **start.bat**, or run `sh start.sh` on macOS and Linux. The first time it
 
-### The database, once
+1. installs the Python packages into the folder `.venv`,
+2. asks for the password that you chose for PostgreSQL's own user `postgres`, which it does not keep,
+3. makes the database, with a password of its own in the file `.env`, which Git ignores,
+4. opens <http://localhost:8000>.
 
-1. Get PostgreSQL from <https://www.postgresql.org/download/windows/> and install it. It asks you to choose a password for its own user `postgres`. Keep the port 5432.
-2. Choose another password for Fire Atlas. Make a file named `.env` in the project folder with this line: `DATABASE_PASSWORD=your-own-password`. Git ignores the file.
-3. Make the database. It asks once for the password of `postgres` and does not keep it.
+### Fill it
+
+The commands run in the `backend` folder.
 
 ```powershell
 cd backend
-..\.venv\Scripts\python -m fireatlas.cli setup
-```
-
-### Fill it and start it
-
-```powershell
 ..\.venv\Scripts\python -m fireatlas.cli import India   # the whole history of a country, no key needed
 ..\.venv\Scripts\python -m fireatlas.cli accuracy       # how accurate the common scale is on it, by size of area
 ..\.venv\Scripts\python -m fireatlas.cli demo           # made-up numbers instead, to look around
 ..\.venv\Scripts\python -m fireatlas.cli keep-up        # or the whole world, which takes days and needs the key
-..\.venv\Scripts\python -m fireatlas.cli serve --no-browser
 ```
 
-Then open <http://localhost:8000>. While `serve` runs, <http://localhost:8000/docs> lists the web API and lets you try it.
+While Fire Atlas runs, <http://localhost:8000/docs> lists the web API and lets you try it.
 
 ### The NASA key
 
@@ -288,7 +291,7 @@ The history of a country needs no key. The latest months, VIIRS on Suomi NPP and
 
 ```powershell
 cd backend
-python -m fireatlas.key
+..\.venv\Scripts\python -m fireatlas.cli key
 ```
 
 ### Sharper satellite pictures, optional
@@ -310,7 +313,7 @@ The finished pages are in the repository, so you need [Node.js](https://nodejs.o
 ```powershell
 cd frontend
 npm ci
-npm run dev      # the pages while you work on them, with the web API of `serve`
+npm run dev      # the pages while you work on them, with the web API of the running app
 npm test
 npm run build    # puts the finished pages into backend/fireatlas/web
 ```
@@ -361,9 +364,8 @@ The pages hold no secret, and the server behind them can only read. The database
 
 ## What comes next
 
-- The pages: overview, fire map, calendar, comparison and the scale itself
-- One double-click to start everything
-- The app online, with the record of the whole world
+- The accuracy of the common scale on NASA's own record, once the whole world is loaded
+- NOAA-21, when its record can be tied to the common scale through NOAA-20
 
 ## Changes by date
 
@@ -382,10 +384,16 @@ The newest day comes first.
 - **Added:** the pages can stand on Vercel and read from the data server
 - **Added:** when each satellite was launched, when its camera took its first picture, and when its fire record begins
 - **Added:** automatic checks of the pages on every push
+- **Added:** Home, which tells how two sensors become one record in scenes that move as you scroll, and asks for a country and a month at its end
+- **Added:** a guided tour through all pages
+- **Added:** Compare: two months, years, date ranges or places side by side, or a month against its usual
+- **Added:** the region report, an illustrated PDF for any country, state or drawn area
+- **Added:** one double-click to install, set up and start everything
 - **Changed:** Vite 7 and ECharts 6, without known weaknesses
+- **Changed:** maps that list every cell are for one place, so that no single question can tire the server
+- **Changed:** the set-up makes up its own database password
 - **Fixed:** the second weather source is asked only for values that it lists, and the news page says whether there is no story or no answer
 - **Fixed:** the grid of countries is made once, however many visitors ask for it at the same moment
-- **Changed:** maps that list every cell are for one place, so that no single question can tire the server
 
 ### December 29, 2026
 
@@ -452,7 +460,8 @@ The newest day comes first.
 - **Street map:** © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, through [OpenFreeMap](https://openfreemap.org/) and [OpenMapTiles](https://openmaptiles.org/).
 - **Satellite map:** [Sentinel-2 cloudless 2016](https://s2maps.eu) by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016 and 2017), CC BY 4.0, and NASA's Blue Marble from far away. Close by, © [MapTiler](https://www.maptiler.com/copyright/) © OpenStreetMap contributors.
 - **Charts and maps:** [Apache ECharts](https://echarts.apache.org/), Apache License 2.0, and [MapLibre GL JS](https://maplibre.org/), BSD licence.
-- **Letters:** [Archivo](https://github.com/Omnibus-Type/Archivo), SIL Open Font License 1.1.
+- **Region report:** [ReportLab](https://www.reportlab.com/opensource/), BSD licence.
+- **Letters:** [Archivo](https://github.com/Omnibus-Type/Archivo) and [Caladea](https://github.com/huertatipografica/Caladea), SIL Open Font License 1.1.
 - **Outlines of countries and states:** [Natural Earth](https://www.naturalearthdata.com/), public domain, India's point of view.
 - **Satellite pictures:** [NASA GIBS](https://nasa-gibs.github.io/gibs-api-docs/) and Worldview.
 - **Ideas from research and from other teams:** the sources are listed in [the method](docs/method.md).
