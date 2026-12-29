@@ -12,6 +12,8 @@ export const signed = (value: number | null | undefined, digits = 0) => {
 export const day = (iso?: string | null) => iso
   ? new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
   : '–';
+/** "Saturday, 14 March 2026" */
+export const longDay = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 export const monthName = (iso: string) => `${SHORT_MONTHS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
 export const daysBetween = (first: string, last: string) => Math.round((Date.parse(last) - Date.parse(first)) / 86400000) + 1;
 export const addDays = (iso: string, days: number) => new Date(Date.parse(iso) + days * 86400000).toISOString().slice(0, 10);
