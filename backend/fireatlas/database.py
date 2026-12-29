@@ -170,12 +170,22 @@ def _rows(cursor: psycopg.Cursor):
     return Row
 
 
-def connect(url: str | None = None) -> Store:
-    """Open the store. Changes that belong together are made inside ``with db.transaction():``."""
+MOST_SPOTS = {True: 1_500_000, False: 30_000_000}   # hot spots that one question may read, on the public website and at home
+READ_ONLY = {"options": "-c default_transaction_read_only=on -c statement_timeout=15000"}
+
+
+def address(url: str | None = None) -> tuple[str, dict]:
+    """Where the store is, and how to open it."""
     settings = get_settings()
     password = {"password": settings.database_password} if settings.database_password and not url else {}
+    return url or settings.database_url, {"autocommit": True, "row_factory": _rows, "connect_timeout": 10, **password}
+
+
+def connect(url: str | None = None, read_only: bool = False) -> Store:
+    """Open the store. Changes that belong together are made inside ``with db.transaction():``."""
+    url, options = address(url)
     try:
-        return psycopg.connect(url or settings.database_url, autocommit=True, row_factory=_rows, connect_timeout=10, **password)
+        return psycopg.connect(url, **options, **(READ_ONLY if read_only else {}))
     except psycopg.OperationalError as error:
         raise StoreMissing(
             "PostgreSQL could not be opened. Check that it is running, and that DATABASE_PASSWORD in the .env file is "
@@ -197,8 +207,8 @@ def prepare(db: Store) -> None:
 
 
 @contextmanager
-def session(url: str | None = None) -> Iterator[Store]:
-    db = connect(url)
+def session(url: str | None = None, read_only: bool = False) -> Iterator[Store]:
+    db = connect(url, read_only)
     try:
         yield db
     finally:

@@ -31,6 +31,7 @@ class Settings:
     database_password: str = field(default="", repr=False)
     firms_api_key: str = field(default="", repr=False)
     redis_url: str = field(default="", repr=False)
+    public_site: str = ""          # the name of the public website; empty on a computer of one's own
     llm_base_url: str = "https://api.openai.com/v1"
     llm_api_key: str = field(default="", repr=False)
     llm_model: str = ""
@@ -50,6 +51,7 @@ def get_settings() -> Settings:
         database_password=values.get("DATABASE_PASSWORD", ""),
         firms_api_key=values.get("FIRMS_API_KEY", ""),
         redis_url=values.get("REDIS_URL", ""),
+        public_site=values.get("PUBLIC_SITE", "").strip().lower(),
         llm_base_url=values.get("LLM_BASE_URL") or "https://api.openai.com/v1",
         llm_api_key=values.get("LLM_API_KEY", ""),
         llm_model=values.get("LLM_MODEL", ""),

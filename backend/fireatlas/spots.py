@@ -139,27 +139,38 @@ def _unpack(packed: Sequence[bytes], counts: np.ndarray) -> list[np.ndarray]:
     return result
 
 
-def read(db: Store, first: int, last: int, regions: Sequence[int] | None = None, tiles: Sequence[int] | None = None,
-         sensors: Sequence[str] = ("MODIS", "VIIRS"), size: int = 2_000) -> Iterator[Spots]:
-    """Stored hot spots of some days, in portions."""
-    months = month_of(first), month_of(last)
-    whole = month_start(months[0]) == first and month_start(months[1] + 1) == last + 1
-    where, values = ["month BETWEEN %s AND %s"], list(months)
+def _where(first: int, last: int, regions: Sequence[int] | None, tiles: Sequence[int] | None, every: int = 1) -> tuple[str, list]:
+    where, values = ["month BETWEEN %s AND %s"], [month_of(first), month_of(last)]
     if regions is not None:
         where.append("region_id = ANY(%s)")
         values.append(list(regions))
-    if isinstance(tiles, range):
-        where.append("tile BETWEEN %s AND %s")
-        values += [tiles[0], tiles[-1]]
-    elif tiles is not None:
+    if tiles is not None:
         where.append("tile = ANY(%s)")
         values.append(list(tiles))
+    if every > 1:
+        where.append("mod(tile * 7 + month * 11, %s) = 0")
+        values.append(every)
+    return " AND ".join(where), values
+
+
+def how_many(db: Store, first: int, last: int, regions: Sequence[int] | None = None, tiles: Sequence[int] | None = None,
+             sensors: Sequence[str] = ("MODIS", "VIIRS")) -> int:
+    """How many hot spots ``read`` would have to unpack: those of whole months and tiles."""
+    where, values = _where(first, last, regions, tiles)
+    return sum(int(db.execute(f"SELECT coalesce(sum(n), 0) FROM {sensor.lower()}_spots WHERE {where}", values).fetchone()[0]) for sensor in sensors)
+
+
+def read(db: Store, first: int, last: int, regions: Sequence[int] | None = None, tiles: Sequence[int] | None = None,
+         sensors: Sequence[str] = ("MODIS", "VIIRS"), size: int = 2_000, every: int = 1) -> Iterator[Spots]:
+    """Stored hot spots of some days, in portions. ``every`` reads only each so-many-th month and tile, mixed evenly."""
+    whole = month_start(month_of(first)) == first and month_start(month_of(last) + 1) == last + 1
+    where, values = _where(first, last, regions, tiles, every)
     for sensor in sensors:
         satellite = "'T'" if sensor == "MODIS" else "satellite"
         with db.transaction(), db.cursor(name="spots_" + sensor.lower(), binary=True) as cursor:
             cursor.itersize = size
             cursor.execute(f"SELECT month, tile, region_id, {satellite} AS satellite, n, spots FROM {sensor.lower()}_spots "
-                           f"WHERE {' AND '.join(where)}", values)
+                           f"WHERE {where}", values)
             while rows := cursor.fetchmany(size):
                 part = _columns(rows)
                 yield part if whole else part.take((part.day >= first) & (part.day <= last))

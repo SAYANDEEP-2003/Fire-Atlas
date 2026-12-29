@@ -11,9 +11,10 @@ from fireatlas.analysis.climatology import compare_month
 from fireatlas.analysis.series import regions_for, time_series
 from fireatlas.analysis.summary import summary_lines
 from fireatlas.areas import Area, AreaError, countries
-from fireatlas.database import from_day, session
+from fireatlas.database import from_day
 from fireatlas.harmonization.model import read_model
 from fireatlas.harmonization.seen import stored_days
+from fireatlas.reading import reading
 
 Sensor = Literal["ALL", "MODIS", "VIIRS"]
 Period = Literal["day", "month", "year"]
@@ -23,7 +24,7 @@ Month = Annotated[int | None, Query(ge=1, le=12)]
 
 
 def get_db() -> Iterator:
-    with session() as db:
+    with reading() as db:
         yield db
 
 

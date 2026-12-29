@@ -1,8 +1,13 @@
-"""The web API under /api/v1. Every address is listed on /docs."""
+"""The web API under /api/v1. On a computer of one's own, every address is listed on /docs."""
 from fastapi import APIRouter
 
-from fireatlas.routes import analysis, downloads, maps, state
+from fireatlas.config import Settings
+from fireatlas.routes import analysis, downloads, manage, maps, state
 
-router = APIRouter()
-for part in (state, analysis, maps, downloads):
-    router.include_router(part.router)
+
+def routes_for(settings: Settings) -> APIRouter:
+    """The addresses that only read, and on a computer of one's own also those that import."""
+    router = APIRouter()
+    for part in (state, analysis, maps, downloads, *(() if settings.public_site else (manage,))):
+        router.include_router(part.router)
+    return router

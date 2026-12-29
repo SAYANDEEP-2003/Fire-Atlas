@@ -14,32 +14,13 @@ from pathlib import Path
 
 import numpy as np
 
-from fireatlas.areas import COUNTRY_FILE, countries
+from fireatlas.areas import COUNTRY_FILE, countries, rows_inside
 from fireatlas.config import get_settings
 from fireatlas.database import COLUMNS, GRID, ROWS
 
 FINE = 25                 # fine squares along one side of a 0.25 degree square
 MIXED = 255
 STEP = GRID / FINE
-
-
-def _rows(polygons: list, first: int, last: int, step: float):
-    """For each row of squares, the columns whose middle is inside, as (row, first column, column after the last)."""
-    edges = [np.concatenate([np.asarray(ring, float)[:, :2], np.asarray(ring, float)[:1, :2]]) for polygon in polygons for ring in polygon]
-    x1, y1 = np.concatenate([e[:-1] for e in edges]).T
-    x2, y2 = np.concatenate([e[1:] for e in edges]).T
-    slanted = y1 != y2
-    x1, y1, x2, y2 = x1[slanted], y1[slanted], x2[slanted], y2[slanted]
-    low, high = np.minimum(y1, y2), np.maximum(y1, y2)
-    for row in range(first, last):
-        middle = (row + 0.5) * step - 90
-        cut = (low <= middle) & (high > middle)
-        if cut.any():
-            x = np.sort(x1[cut] + (middle - y1[cut]) * (x2[cut] - x1[cut]) / (y2[cut] - y1[cut]))
-            columns = np.ceil((x + 180) / step - 0.5).astype(int)
-            for begin, end in zip(columns[::2].tolist(), columns[1::2].tolist(), strict=True):
-                if end > begin:
-                    yield row, max(0, begin), end
 
 
 def _make() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -62,9 +43,9 @@ def _make() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     for number, country in enumerate(countries().values(), 1):
         ys = [y for polygon in country["polygons"] for ring in polygon for _, y, *_ in ring]
         first, last = int((min(ys) + 90) / GRID), min(ROWS, int((max(ys) + 90) / GRID) + 1)
-        for row, begin, end in _rows(country["polygons"], first, last, GRID):
+        for row, begin, end in rows_inside(country["polygons"], first, last, GRID):
             coarse[row * COLUMNS + begin:row * COLUMNS + min(end, COLUMNS)] = number
-        for row, begin, end in _rows(country["polygons"], first * FINE, last * FINE, STEP):
+        for row, begin, end in rows_inside(country["polygons"], first * FINE, last * FINE, STEP):
             line, inner = divmod(row, FINE)
             for column in range(begin // FINE, min(COLUMNS, (end - 1) // FINE + 1)):
                 piece = where[line * COLUMNS + column]

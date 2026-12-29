@@ -5,11 +5,12 @@ from datetime import date
 
 import numpy as np
 
-from fireatlas.areas import Area, countries, in_polygons, region_ids
-from fireatlas.database import Store, cell_bounds, from_day, to_day
+from fireatlas.areas import Area, countries, region_ids
+from fireatlas.database import COLUMNS, GRID, WORLD, Store, from_day, to_day
 from fireatlas.harmonization.merging import CELL_YEAR, unpack_record
 from fireatlas.harmonization.model import read_model
 from fireatlas.harmonization.seen import read_seen
+from fireatlas.places import country_numbers
 
 Daily = dict[int, tuple[int, int, float, float, int]]  # day -> modis, viirs, harmonized, frp sum, frp count
 
@@ -19,17 +20,26 @@ def regions_for(db: Store, area: Area) -> list[int]:
     ids = region_ids(db, area)
     if area.is_whole or not ids:
         return ids
-    cells = area.cells()
-    centres = [(west + 0.125, south + 0.125) for west, south, _, _ in
-               (cell_bounds(c) for c in cells[::max(1, len(cells) // 400)])]
+    cells = np.array(area.cells())
+    cells = cells[::max(1, len(cells) // 20_000)]
+    # Nine places in each cell show which countries it touches.
+    inner = np.array([0.04, 0.125, 0.21])
+    lon = (cells % COLUMNS * GRID - 180)[:, None, None] + inner[None, :, None]
+    lat = (cells // COLUMNS * GRID - 90)[:, None, None] + inner[None, None, :]
+    lon, lat = (np.broadcast_to(values, (len(cells), 3, 3)).ravel() for values in (lon, lat))
+    codes = list(countries())
+    touched = {WORLD if number == 0 else codes[number - 1] for number in np.unique(country_numbers(lon, lat)).tolist()}
     chosen = []
-    for region_id in ids:
-        row = db.execute("SELECT * FROM region WHERE id = %s", (region_id,)).fetchone()
-        polygons = countries().get(row["code"], {}).get("polygons")
-        if any(row["west"] <= x <= row["east"] and row["south"] <= y <= row["north"]
-               and (not polygons or in_polygons(x, y, polygons)) for x, y in centres):
-            chosen.append(region_id)
-    return chosen
+    for row in db.execute("SELECT * FROM region WHERE id = ANY(%s) ORDER BY id", (ids,)):
+        known = row["code"] in codes or row["code"] == WORLD
+        if row["code"] in touched or not known and ((lon >= row["west"]) & (lon <= row["east"]) & (lat >= row["south"]) & (lat <= row["north"])).any():
+            chosen.append(row["id"])
+    if not chosen:
+        return chosen
+    # When the whole world is stored, a sliver of a country between those nine places counts too.
+    tiles = np.unique(cells // COLUMNS // 4 * 360 + cells % COLUMNS // 4).tolist()
+    return sorted({*chosen, *(row[0] for row in db.execute("""SELECT DISTINCT region_id FROM region_tile WHERE tile = ANY(%s)
+        AND region_id = ANY(%s) AND EXISTS (SELECT 1 FROM region WHERE code = %s)""", (tiles, ids, WORLD)))})
 
 
 def daily_counts(db: Store, area: Area, regions: list[int],
