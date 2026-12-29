@@ -77,7 +77,8 @@ def main() -> None:
     command.add_argument("--port", type=int, default=8000)
     command.add_argument("--no-browser", action="store_true")
     commands.add_parser("setup", help="make the database in PostgreSQL, once")
-    commands.add_parser("server-setup", help="for the public website: make the database with a user that writes and one that only reads")
+    command = commands.add_parser("server-setup", help="for the public website: make the database with a user that writes and one that only reads")
+    command.add_argument("part", choices=["users", "tables"])
     command = commands.add_parser("keep-up", help="import the whole world, newest first, and then keep it up to date (needs FIRMS_API_KEY)")
     command.add_argument("--hours", type=float, default=3, help="how often to look for new data")
     command.add_argument("--once", action="store_true", help="stop after one round")
@@ -108,9 +109,11 @@ def main() -> None:
     if args.command == "key":
         return print(check_key()["message"])
     if args.command == "server-setup":
-        roles.make_users(os.environ["ADMIN_DATABASE_URL"], os.environ["IMPORT_PASSWORD"], os.environ["WEB_PASSWORD"])
-        roles.make_tables(os.environ["IMPORT_DATABASE_URL"])
-        return print("The database and its two users are ready.")
+        if args.part == "users":
+            roles.make_users(os.environ["ADMIN_DATABASE_URL"], os.environ.get("IMPORT_PASSWORD"), os.environ.get("WEB_PASSWORD"))
+        else:
+            roles.make_tables(os.environ["IMPORT_DATABASE_URL"])
+        return print(f"Ready: {args.part}")
     try:
         with session() as db:
             prepare(db)
