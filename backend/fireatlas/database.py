@@ -5,9 +5,10 @@ at 90 S and column 0 at 180 W. A tile is a square of 1 degree, numbered the same
 way with 360 columns. Time is whole UTC days since 1970-01-01. All of them are
 plain integers, so areas and dates are quick to find without a spatial extension.
 
-MODIS and VIIRS have a table each. One row holds the hot spots of one tile, day
+MODIS and VIIRS have a table each. One row holds the hot spots of one tile, month
 and satellite, packed together (see ``spots``). As one row per hot spot the world
-since November 2000 would need about 55 GB, and this way it needs about 9.
+since November 2000 would need about 55 GB, and this way it needs a small part of
+that. Many years of one place are few rows, so they are quick to read as well.
 """
 from __future__ import annotations
 
@@ -65,22 +66,26 @@ CREATE TABLE IF NOT EXISTS import_log (
 );
 -- Hot spots of Terra and Aqua.
 CREATE TABLE IF NOT EXISTS modis_spots (
-    day integer NOT NULL, tile integer NOT NULL, region_id integer NOT NULL,
+    tile integer NOT NULL, month integer NOT NULL, region_id integer NOT NULL,      -- month: year * 12 + month - 1
     n integer NOT NULL, spots bytea NOT NULL,
-    PRIMARY KEY (day, tile, region_id)
+    PRIMARY KEY (tile, month, region_id)
 );
 -- Hot spots of Suomi NPP (NPP) and NOAA-20 (N20).
 CREATE TABLE IF NOT EXISTS viirs_spots (
-    day integer NOT NULL, tile integer NOT NULL, satellite text NOT NULL, region_id integer NOT NULL,
+    tile integer NOT NULL, month integer NOT NULL, satellite text NOT NULL, region_id integer NOT NULL,
     n integer NOT NULL, spots bytea NOT NULL,
-    PRIMARY KEY (day, tile, satellite, region_id)
+    PRIMARY KEY (tile, month, satellite, region_id)
 );
+-- The tiles in which a region has hot spots, so that a country is found without looking through the whole world.
+CREATE TABLE IF NOT EXISTS region_tile (region_id integer NOT NULL, tile integer NOT NULL, PRIMARY KEY (region_id, tile));
+CREATE INDEX IF NOT EXISTS modis_month ON modis_spots USING brin (month) WITH (pages_per_range = 16);
+CREATE INDEX IF NOT EXISTS viirs_month ON viirs_spots USING brin (month) WITH (pages_per_range = 16);
 ALTER TABLE modis_spots ALTER spots SET STORAGE EXTERNAL;  -- packed already
 ALTER TABLE viirs_spots ALTER spots SET STORAGE EXTERNAL;
--- Counts per region, day, satellite and day/night pass.
+-- Counts and fire power (in 0.01 MW) per region, day, satellite and day/night pass.
 CREATE TABLE IF NOT EXISTS day_count (
     region_id integer NOT NULL, day integer NOT NULL, satellite text NOT NULL, daynight text NOT NULL,
-    n integer NOT NULL,
+    n integer NOT NULL, power_sum bigint NOT NULL, power_n integer NOT NULL, power_max integer NOT NULL,
     PRIMARY KEY (region_id, day, satellite, daynight)
 );
 CREATE TABLE IF NOT EXISTS calendar (
@@ -119,6 +124,16 @@ CREATE TABLE IF NOT EXISTS merged_month (
 
 def to_day(value: date) -> int:
     return (value - EPOCH).days
+
+
+def month_of(day: int) -> int:
+    """The month of a day, as year * 12 + month - 1."""
+    moment = from_day(day)
+    return moment.year * 12 + moment.month - 1
+
+
+def month_start(month: int) -> int:
+    return to_day(date(month // 12, month % 12 + 1, 1))
 
 
 def from_day(day: int) -> date:

@@ -113,12 +113,11 @@ def test_a_stop_costs_little_and_nothing_comes_twice(nasa, db):
 
 def test_final_data_replaces_the_early_data(nasa, db):
     importer(db).run()
-    row = "SELECT day, tile, n, spots FROM modis_spots WHERE day = %s ORDER BY tile, region_id"
     day = to_day(date(2022, 2, 10))
-    early = db.execute(row, (day,)).fetchall()
+    early = [part.lat.tolist() for part in spots.read(db, day, day)]
     nasa.final_until = date(2022, 2, 15)
     importer(db).run()
-    final = db.execute(row, (day,)).fetchall()
+    final = [part.lat.tolist() for part in spots.read(db, day, day)]
     assert early != final and stored(db) == (nasa.count(), nasa.count())
     qualities = dict(db.execute("SELECT quality, count(*) FROM coverage GROUP BY quality").fetchall())
     assert qualities == {"standard": 3 * 107, "near-real-time": 3 * 13}

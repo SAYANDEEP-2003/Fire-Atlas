@@ -19,11 +19,11 @@ import numpy as np
 
 from fireatlas import spots
 from fireatlas.areas import Bounds, countries
-from fireatlas.database import WORLD, Store, from_day
+from fireatlas.database import WORLD, Store, from_day, month_of, month_start
 from fireatlas.ingest.firms_csv import Detection
 
 SATELLITES = {"MODIS": ("T", "A"), "SNPP": ("NPP",), "NOAA20": ("N20",)}
-BY_REGION = ("modis_spots", "viirs_spots", "day_count", "coverage", "seen", "merged_cell", "merged_total", "import_log")
+BY_REGION = ("modis_spots", "viirs_spots", "region_tile", "day_count", "coverage", "seen", "merged_cell", "merged_total", "import_log")
 
 
 def remove_region(db: Store, region_id: int) -> None:
@@ -54,7 +54,6 @@ def store_detections(db: Store, region_id: int, source: str, quality: str,
                      file: str, sha256: str, rows_read: int | None = None) -> int:
     """Store one import and return how many detections were kept."""
     satellites = SATELLITES[source]
-    table, own = ("modis_spots", "") if source == "MODIS" else ("viirs_spots", f"AND satellite = '{satellites[0]}'")
     with db.transaction():  # rolled back on any error
         locked = set()
         if quality == "near-real-time":
@@ -62,13 +61,9 @@ def store_detections(db: Store, region_id: int, source: str, quality: str,
                 """SELECT day FROM coverage WHERE region_id = %s AND source = %s AND day BETWEEN %s AND %s
                    AND quality = 'standard'""", (region_id, source, first_day, last_day))}
         owned = [day for day in range(first_day, last_day + 1) if day not in locked]
-        db.execute(f"DELETE FROM {table} WHERE region_id = %s AND day = ANY(%s) {own}", (region_id, owned))
-        db.execute("DELETE FROM day_count WHERE region_id = %s AND day = ANY(%s) AND satellite = ANY(%s)",
-                   (region_id, owned, list(satellites)))
         owned_set = set(owned)
         kept = spots.from_detections(region_id, [d for d in detections if d.day in owned_set and d.satellite in satellites])
-        if len(kept):
-            _write(db, table, kept)
+        _replace(db, source, owned, kept, [region_id])
         db.execute("""INSERT INTO coverage SELECT %s, %s, unnest(%s::integer[]), %s
                       ON CONFLICT (region_id, source, day) DO UPDATE SET quality = excluded.quality""",
                    (region_id, source, owned, quality))
@@ -95,15 +90,11 @@ def ensure_world(db: Store) -> np.ndarray:
 def store_world(db: Store, source: str, quality: str, days: list[int], found: spots.Spots, file: str, sha256: str, rows_read: int) -> int:
     """Replace some days of one source for the whole world. ``found`` has its regions already."""
     satellites = SATELLITES[source]
-    table, own = ("modis_spots", "") if source == "MODIS" else ("viirs_spots", f"AND satellite = '{satellites[0]}'")
     kept = found.take(np.isin(found.day, days) & np.isin(found.satellite, [spots.CODES[name] for name in satellites]))
     with db.transaction():
         world = db.execute("SELECT id FROM region WHERE code = %s", (WORLD,)).fetchone()[0]
-        db.execute(f"DELETE FROM {table} WHERE day = ANY(%s) {own}", (days,))
-        db.execute("DELETE FROM day_count WHERE day = ANY(%s) AND satellite = ANY(%s)", (days, list(satellites)))
+        _replace(db, source, days, kept, None)
         db.execute("DELETE FROM coverage WHERE day = ANY(%s) AND source = %s", (days, source))
-        if len(kept):
-            _write(db, table, kept)
         db.execute("INSERT INTO coverage SELECT %s, %s, unnest(%s::integer[]), %s", (world, source, days, quality))
         mark_changed(db, days)
         db.execute("""INSERT INTO import_log (region_id, source, quality, first_day, last_day, rows_read, rows_kept, file, sha256)
@@ -118,20 +109,55 @@ def mark_changed(db: Store, days: Iterable[int]) -> None:
     db.execute("INSERT INTO changed_year SELECT unnest(%s::integer[]) ON CONFLICT DO NOTHING", (years,))
 
 
+def _replace(db: Store, source: str, days: list[int], kept: spots.Spots, regions: list[int] | None) -> None:
+    """Put new hot spots in the place of what is stored for these days. The other days of their months stay."""
+    if not days:
+        return
+    satellites = SATELLITES[source]
+    table, own = ("modis_spots", "") if source == "MODIS" else ("viirs_spots", f"AND satellite = '{satellites[0]}'")
+    where, some = ("", ()) if regions is None else ("AND region_id = ANY(%s)", (regions,))
+    parts = [kept]
+    for month in sorted({month_of(day) for day in days}):
+        if set(days).issuperset(range(month_start(month), month_start(month + 1))):
+            continue                                       # all of it is replaced
+        for part in spots.read(db, month_start(month), month_start(month + 1) - 1, regions, sensors=(table[:5].upper(),)):
+            part = part.take(~np.isin(part.day, days) & np.isin(part.satellite, [spots.CODES[name] for name in satellites]))
+            if len(part):
+                parts.append(part)
+    db.execute(f"DELETE FROM {table} WHERE month = ANY(%s) {own} {where}", (sorted({month_of(day) for day in days}), *some))
+    db.execute(f"DELETE FROM day_count WHERE day = ANY(%s) AND satellite = ANY(%s) {where}", (days, list(satellites), *some))
+    everything = spots.together(parts)
+    if len(everything):
+        _write(db, table, everything)
+    if len(kept):
+        _count(db, kept)
+        pairs = np.unique(kept.region.astype(np.int64) * 100_000 + kept.tile)
+        db.execute("INSERT INTO region_tile SELECT unnest(%s::integer[]), unnest(%s::integer[]) ON CONFLICT DO NOTHING",
+                   ((pairs // 100_000).tolist(), (pairs % 100_000).tolist()))
+
+
 def _write(db: Store, table: str, kept: spots.Spots) -> None:
-    order, starts = spots.grouped(kept.day, kept.tile, kept.region)
+    kept = kept.take(np.lexsort((kept.lon, kept.lat, kept.minute, kept.satellite, kept.day)))
+    months, tiles, regions = kept.month, kept.tile, kept.region
+    order, starts = spots.grouped(months, tiles, regions)
     ends = np.append(starts[1:], len(order))
     modis = table == "modis_spots"
-    columns = "day, tile, region_id, n, spots" if modis else "day, tile, satellite, region_id, n, spots"
-    tiles, days, regions = kept.tile, kept.day, kept.region
+    columns = "tile, month, region_id, n, spots" if modis else "tile, month, satellite, region_id, n, spots"
     satellite = () if modis else (spots.SATELLITES[kept.satellite[0]],)
+    kept = kept.take(order)
+    keys = [values[order[starts]].tolist() for values in (tiles, months, regions)]
     with db.cursor() as cursor, cursor.copy(f"COPY {table} ({columns}) FROM STDIN") as copy:
-        for start, end in zip(starts.tolist(), ends.tolist(), strict=True):
-            which = order[start:end]
-            copy.write_row((int(days[which[0]]), int(tiles[which[0]]), *satellite, int(regions[which[0]]), end - start, spots.pack(kept.take(which))))
-    order, starts = spots.grouped(regions, kept.day, kept.satellite, kept.night)
-    ends = np.append(starts[1:], len(order))
-    with db.cursor() as cursor, cursor.copy("COPY day_count (region_id, day, satellite, daynight, n) FROM STDIN") as copy:
-        for start, end in zip(starts.tolist(), ends.tolist(), strict=True):
-            at = order[start]
-            copy.write_row((int(regions[at]), int(days[at]), spots.SATELLITES[kept.satellite[at]], "N" if kept.night[at] else "D", end - start))
+        for tile, month, region, start, end in zip(*keys, starts.tolist(), ends.tolist(), strict=True):
+            copy.write_row((tile, month, *satellite, region, end - start, spots.pack(kept.take(slice(start, end)))))
+
+
+def _count(db: Store, kept: spots.Spots) -> None:
+    order, starts = spots.grouped(kept.region, kept.day, kept.satellite, kept.night)
+    at, known = order[starts], (kept.power != spots.NO_POWER)[order]
+    power = np.where(known, kept.power[order], 0)
+    columns = (kept.region[at], kept.day[at], kept.satellite[at], kept.night[at], np.diff(np.append(starts, len(order))),
+               np.add.reduceat(power, starts), np.add.reduceat(known.astype(np.int64), starts), np.maximum.reduceat(power, starts))
+    with db.cursor() as cursor, cursor.copy("""COPY day_count (region_id, day, satellite, daynight, n, power_sum, power_n, power_max)
+                                               FROM STDIN""") as copy:
+        for region, day, satellite, night, *numbers in zip(*(c.tolist() for c in columns), strict=True):
+            copy.write_row((region, day, spots.SATELLITES[satellite], "N" if night else "D", *numbers))

@@ -22,10 +22,11 @@ from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import date, timedelta
+from itertools import chain
 
 from fireatlas import spots
 from fireatlas.config import get_settings
-from fireatlas.database import WORLD, Store, from_day, to_day
+from fireatlas.database import WORLD, Store, from_day, month_of, to_day
 from fireatlas.harmonization.model import build
 from fireatlas.ingest import firms
 from fireatlas.ingest.firms_csv import read_columns
@@ -82,16 +83,17 @@ def missing(db: Store, available: dict[str, tuple[date, date]], today: date) -> 
 
 
 def pieces(days: dict[str, dict[int, str]], first: int, last: int) -> list[Piece]:
-    """The requests for a span of days, newest first, with the sources side by side."""
+    """The requests for a span of days: the newest month first, and in it one source after the other."""
     found = []
     for source, wanted in days.items():
         run: list[int] = []
         for day in [*(d for d in sorted(wanted, reverse=True) if first <= d <= last), None]:
-            if run and (day is None or day != run[-1] - 1 or len(run) == DAYS or wanted[day] != wanted[run[-1]]):
+            if run and (day is None or day != run[-1] - 1 or len(run) == DAYS or wanted[day] != wanted[run[-1]]
+                        or month_of(day) != month_of(run[-1])):
                 found.append(Piece(source, wanted[run[0]], run[-1], len(run)))
                 run = []
             run.append(day)
-    return sorted(found, key=lambda piece: (-piece.first, piece.source))
+    return sorted(found, key=lambda piece: (-month_of(piece.first), piece.source, -piece.first))
 
 
 def stages(days: dict[str, dict[int, str]], today: date) -> list[tuple[int, int, int]]:
@@ -127,10 +129,10 @@ class WorldImport:
         for number, (year, first, last) in enumerate(plan):
             work = pieces(days, first, last)
             log.info("%s to %s: %s requests", from_day(first), from_day(last), len(work))
-            for rows in self._fetch(work):
+            for piece, rows in self._stored(self._fetch(work)):
                 stored += rows
-                requests += 1
-                self.say("loading", from_day(first))
+                self.say("loading", from_day(piece.first))
+            requests += len(work)
             oldest = number == len(plan) - 1 and first <= to_day(date(2001, 1, 1))
             self.merge("scale" if oldest or (year in NEW_SCALE and first == to_day(date(year, 1, 1))) else "changed")
         if not plan:
@@ -143,8 +145,27 @@ class WorldImport:
             self.say("merging")
             build(self.db, mode, lambda message: log.info("%s", message))
 
-    def _fetch(self, work: list[Piece]) -> Iterator[int]:
-        """Download a few pieces ahead, and store them in their order."""
+    def _stored(self, arrived: Iterator[tuple[Piece, spots.Spots, dict]]) -> Iterator[tuple[Piece, int]]:
+        """Store what arrives, a month of one source at a time, because that is how the store keeps it."""
+        waiting: list[tuple[Piece, spots.Spots, dict]] = []
+        for group in chain(arrived, [None]):
+            if waiting and (group is None or self._place(group[0]) != self._place(waiting[0][0])):
+                pieces, parts, notes = zip(*waiting, strict=True)
+                days = sorted(day for piece in pieces for day in range(piece.first, piece.first + piece.days))
+                rows = store_world(self.db, pieces[0].source, pieces[0].quality, days, spots.together(list(parts)), pieces[0].product,
+                                   " ".join(note["sha256"][:16] for note in notes), sum(note["read"] for note in notes))
+                yield pieces[-1], rows
+                waiting = []
+            if group:
+                waiting.append(group)
+
+    @staticmethod
+    def _place(piece: Piece) -> tuple:
+        return piece.product, month_of(piece.first)
+
+    def _fetch(self, work: list[Piece]) -> Iterator[tuple[Piece, spots.Spots, dict]]:
+        """Download a few pieces ahead, and give them in their order."""
+        work = list(work)
         with ThreadPoolExecutor(AHEAD) as pool:
             under_way: list[tuple[Piece, Future]] = []
             try:
@@ -154,14 +175,14 @@ class WorldImport:
                         under_way.append((work[0], pool.submit(self._download, work.pop(0))))
                     piece, download = under_way.pop(0)
                     try:
-                        yield self._store(piece, download.result())
+                        yield self._read(piece, download.result())
                     except firms.Limited:
                         self.wait(600)
-                        yield self._again(piece)
+                        yield from self._again(piece)
                     except (firms.FirmsError, ValueError) as error:
                         if isinstance(error, firms.KeyRefused):
                             raise
-                        yield self._again(piece)
+                        yield from self._again(piece)
             finally:
                 for _, download in under_way:
                     download.cancel()
@@ -169,17 +190,15 @@ class WorldImport:
     def _download(self, piece: Piece) -> bytes:
         return firms.fetch_world(self.key, piece.product, from_day(piece.first), piece.days)
 
-    def _again(self, piece: Piece) -> int:
+    def _again(self, piece: Piece) -> Iterator[tuple[Piece, spots.Spots, dict]]:
         """Ask for a piece day by day. What still fails is left for the next round."""
-        rows = 0
         for day in range(piece.first, piece.first + piece.days):
             single = Piece(piece.source, piece.product, day, 1)
             try:
-                rows += self._store(single, self._download(single))
+                yield self._read(single, self._download(single))
             except (firms.FirmsError, ValueError) as error:
                 self.failed += 1
                 log.warning("%s %s was not stored and is tried again in the next round: %s", piece.product, from_day(day), error)
-        return rows
 
     def _allowance(self, under_way: int) -> None:
         """Wait until NASA's allowance leaves room for one more request."""
@@ -192,13 +211,12 @@ class WorldImport:
             self.wait(15)
         return None
 
-    def _store(self, piece: Piece, body: bytes) -> int:
+    def _read(self, piece: Piece, body: bytes) -> tuple[Piece, spots.Spots, dict]:
         counter: dict = {}
         parts = list(read_columns(io.TextIOWrapper(io.BytesIO(body), "utf-8-sig", newline=""), counter))
         found = spots.in_order(spots.together(parts)) if parts else spots.from_detections(0, [])
         found.region = self.regions[country_numbers(found.lon / spots.STEPS - 180, found.lat / spots.STEPS - 90)]
-        return store_world(self.db, piece.source, piece.quality, list(range(piece.first, piece.first + piece.days)), found,
-                           f"{piece.product} {from_day(piece.first)}, {piece.days} days", hashlib.sha256(body).hexdigest(), counter["read"])
+        return piece, found, {"sha256": hashlib.sha256(body).hexdigest(), "read": counter["read"]}
 
     def say(self, doing: str, at: date | None = None) -> None:
         """Leave a note of the progress for the website: numbers and dates only."""
