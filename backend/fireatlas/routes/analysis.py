@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 
 from fireatlas.analysis import maps
 from fireatlas.analysis.climatology import compare_month
+from fireatlas.analysis.days import day_record
 from fireatlas.analysis.seasons import fire_seasons
 from fireatlas.analysis.series import time_series
 from fireatlas.analysis.summary import explain, imagery
@@ -44,6 +45,15 @@ def compare(db: Db, area: AreaQuery, year: Year = None,
     if (year is None) != (month is None):
         raise AreaError("Give both a year and a month, or neither.")
     return {**compare_month(db, area, year, month, measure, first_year, last_year), "synthetic": is_synthetic(db)}
+
+
+@router.get("/days", tags=["Analysis"])
+def days(db: Db, area: AreaQuery, measure: Measure = "harmonized") -> dict:
+    """Every day of the record: its count, its place among other years (0 to 100) and the sensors that saw it.
+
+    ``seen`` has one letter per day: M for MODIS, V for VIIRS, B for both and - for an unknown day.
+    """
+    return {**day_record(db, area, measure), "synthetic": is_synthetic(db)}
 
 
 @router.get("/seasons", tags=["Analysis"])
