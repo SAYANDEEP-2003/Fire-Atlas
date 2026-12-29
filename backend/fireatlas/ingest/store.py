@@ -23,14 +23,14 @@ from fireatlas.database import Store
 from fireatlas.ingest.firms_csv import Detection
 
 SATELLITES = {"MODIS": ("T", "A"), "SNPP": ("NPP",), "NOAA20": ("N20",)}
-BY_REGION = ("modis_spots", "viirs_spots", "day_count", "coverage", "regime", "merged_cell", "merged_total", "merged_month",
-             "import_log")
+BY_REGION = ("modis_spots", "viirs_spots", "day_count", "coverage", "regime", "merged_cell", "merged_total", "import_log")
 
 
 def remove_region(db: Store, region_id: int) -> None:
     for table in BY_REGION:
         db.execute(f"DELETE FROM {table} WHERE region_id = %s", (region_id,))
-    db.execute("DELETE FROM merged_day")  # holds all regions together, and is made again by the next merge
+    for table in ("merged_day", "merged_month"):  # they hold all regions together, and the next merge makes them again
+        db.execute(f"DELETE FROM {table}")
     db.execute("DELETE FROM region WHERE id = %s", (region_id,))
 
 
