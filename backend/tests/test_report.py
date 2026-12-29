@@ -5,7 +5,7 @@ import pytest
 
 from fireatlas.analysis.series import time_series
 from fireatlas.areas import Area
-from fireatlas.report import Facts, NothingToTell
+from fireatlas.report import Facts, NothingToTell, region_report
 from fireatlas.report.facts import shifted
 
 
@@ -44,6 +44,14 @@ def test_a_report_never_covers_more_than_a_year(world):
     long = Facts(world[0], Area("IND"), "India", date(2016, 1, 1), date(2024, 3, 17), True)
     assert (long.start, long.end) == (date(2023, 3, 18), date(2024, 3, 17))
     assert Facts(world[0], Area("IND"), "India", None, None, True).start == long.start
+
+
+def test_every_kind_of_area_becomes_a_pdf(world, india):
+    state = india.parts[0][0]
+    for facts in (india, Facts(world[0], Area("IND", state=state), f"{state}, India", *SPAN, True),
+                  Facts(world[0], Area("IND", (72., 18., 86., 32.)), "Selected rectangle", date(2024, 1, 1), date(2024, 1, 31), True)):
+        pdf = region_report(facts)
+        assert pdf.startswith(b"%PDF-") and pdf.rstrip().endswith(b"%%EOF") and pdf.count(b"/Type /Page\n") >= 8
 
 
 def test_a_place_without_fire_has_nothing_to_tell(world):
