@@ -163,7 +163,8 @@ $(box fireatlas_web fireatlas-web "AF_INET AF_UNIX" SupplementaryGroups=redis)
 [Install]
 WantedBy=multi-user.target
 UNIT
-# Weather and news come from the internet. The part that fetches them can reach neither the database nor any secret.
+# Weather and news come from the internet. The part that fetches them can reach neither the database nor any key but that of the
+# translator, which is in a file of its own if there is one. A new set-up does not touch that file.
 cat > /etc/systemd/system/fireatlas-outside.service <<UNIT
 [Unit]
 Description=Fire Atlas, weather and news of a day
@@ -172,7 +173,8 @@ Wants=network-online.target
 StartLimitIntervalSec=0
 
 [Service]
-Environment=PUBLIC_SITE=$DOMAIN
+Environment=PUBLIC_SITE=$DOMAIN FIREATLAS_DATA_DIR=/var/lib/fireatlas-outside
+EnvironmentFile=-/etc/fireatlas/translate.env
 ExecStart=$APP/venv/bin/python -m uvicorn --factory fireatlas.outside:create_app --host 127.0.0.1 --port 8001 --no-access-log --no-server-header --no-proxy-headers --limit-concurrency 20 --timeout-keep-alive 20 --log-level warning
 RestartSec=5
 MemoryMax=150M
