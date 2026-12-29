@@ -24,6 +24,7 @@ have reported.
 4. The last years. Terra and Aqua stopped holding their orbits and their overpass
    times now drift, so MODIS counts after 2022 are not used on days that VIIRS saw.
 
+Days on which a satellite was silent are found first and left out: see ``silence``.
 The factors are tested on years that they were not made from: see ``validation``.
 """
 from __future__ import annotations
@@ -148,10 +149,12 @@ def _calibrate(db: sqlite3.Connection, source: str, satellite: str, stable: int)
 
 def build(db: sqlite3.Connection) -> dict:
     """Work out the factors, test them and rebuild the merged record."""
+    from fireatlas.harmonization.silence import leave_out_silent_days
     from fireatlas.harmonization.validation import validate
 
     stable = to_day(STABLE_UNTIL)
     _regimes(db)
+    silent = leave_out_silent_days(db)
     models, sources = {}, {}
     for source, satellite in VIIRS_SATELLITES.items():
         factors, stats, facts = _calibrate(db, source, satellite, stable)
@@ -171,6 +174,7 @@ def build(db: sqlite3.Connection) -> dict:
         "sources": sources,
         "modis_used_until": None if drift_used else STABLE_UNTIL.isoformat(),
         "drift_years_used": drift_used,
+        "silent_days": silent,
         "terra_only_scaled": terra_scaled,
         "terra_only_until": AQUA_START.isoformat(),
         "terra_single_ratio": terra.single,

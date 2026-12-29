@@ -49,6 +49,11 @@ def test_records_begin_when_each_satellite_did(client):
     assert records == {"Terra": "2000-11-01", "Aqua": "2002-07-04", "Suomi NPP": "2012-01-20", "NOAA-20": "2018-04-01"}
 
 
+def test_a_launch_is_not_the_start_of_the_fire_record(client):
+    for record in get(client, "/status").json()["records"]:
+        assert record["launched"] < (record["first_picture"] or record["first"]) <= record["first"]
+
+
 def test_the_csv_holds_every_detection(client):
     shown = get(client, "/map/hotspots?region=IND&start=2020-01-01&end=2020-12-31&limit=500").json()
     lines = get(client, "/reports/hotspots.csv?region=IND&start=2020-01-01&end=2020-12-31").text.strip().splitlines()

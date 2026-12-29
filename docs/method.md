@@ -62,6 +62,12 @@ Read them on the **One scale** page or with `python -m fireatlas.cli check`. The
 
 A month is compared with the same month in earlier years, by the median and the middle half (25th to 75th percentile). Only complete months count. When the month is still running, its first days are compared with the same first days of earlier years. With fewer than five earlier years the app says that it needs more history.
 
+## Silent satellites
+
+NASA's files say what a satellite detected, not whether it was working. A satellite that paused for a week looks like a week without fire, and would pull down the merged count. Fire Atlas works out from the other satellites how many detections it should have had. When it should have had at least 15 and had none, twice in a row, the days from the first to the last of them are treated as not seen by it. MODIS is left out for such days only when VIIRS can stand in. Partly working days are not found this way.
+
+Suomi NPP [ended on 2 November 2026](https://www.earthdata.nasa.gov/news/blog/transitioning-from-suomi-npp-viirs-omps-what-firms-users-need-know). That day is not whole, so the record uses it up to 1 November, and NOAA-20 leads from then on.
+
 ## Limits
 
 - A detection is a satellite observation, not a separate fire, and it does not measure the burned area.

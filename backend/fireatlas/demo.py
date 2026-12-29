@@ -15,7 +15,7 @@ from datetime import date
 from fireatlas.areas import find_country, in_polygons
 from fireatlas.database import to_day
 from fireatlas.harmonization.model import AQUA_START, build
-from fireatlas.ingest.firms import FIRST_DAY
+from fireatlas.ingest.firms import FIRST_DAY, LAST_DAY
 from fireatlas.ingest.firms_csv import Detection
 from fireatlas.ingest.store import ensure_region, store_detections
 
@@ -59,6 +59,8 @@ def fill(db: sqlite3.Connection, first: date = FIRST_DAY["MODIS"], last: date = 
     aqua = to_day(AQUA_START)
     snpp, noaa20 = (max(to_day(first), to_day(FIRST_DAY[source])) for source in ("SNPP", "NOAA20"))
 
+    snpp_end = min(to_day(last), to_day(LAST_DAY["SNPP"]))
+
     def spot(cluster):
         lon0, lat0, spread = cluster[:3]
         for _ in range(20):
@@ -89,8 +91,9 @@ def fill(db: sqlite3.Connection, first: date = FIRST_DAY["MODIS"], last: date = 
                     modis.append(Detection(day, satellite, minute + rng.randrange(12),
                                            round(lat + rng.gauss(0, .06), 5), round(lon + rng.gauss(0, .06), 5),
                                            str(rng.randint(35, 100)), round(rng.lognormvariate(2.6, .8), 1), daynight))
-            for satellite, since, minutes, level in (("NPP", snpp, 0, .92), ("N20", noaa20, 50, 1.0)):
-                if day < since:
+            for satellite, since, until, minutes, level in (("NPP", snpp, snpp_end, 0, .92),
+                                                            ("N20", noaa20, to_day(last), 50, 1.0)):
+                if not since <= day <= until:
                     continue
                 for minute, part, daynight, more in ((490, .85, "D", 1.0), (1220, .15, "N", 1.6)):
                     for _ in range(_poisson(rng, rate * part * ratio * more * level)):
@@ -99,8 +102,8 @@ def fill(db: sqlite3.Connection, first: date = FIRST_DAY["MODIS"], last: date = 
                                                round(lat + rng.gauss(0, .05), 5), round(lon + rng.gauss(0, .05), 5),
                                                rng.choice("nnnnh"), round(rng.lognormvariate(1.5, .8), 1), daynight))
     store_detections(db, region, "MODIS", "standard", to_day(first), to_day(last), modis, "made-up demo data", "-")
-    for source, satellite, since in (("SNPP", "NPP", snpp), ("NOAA20", "N20", noaa20)):
-        if to_day(last) >= since:
-            store_detections(db, region, source, "standard", since, to_day(last), viirs[satellite],
+    for source, satellite, since, until in (("SNPP", "NPP", snpp, snpp_end), ("NOAA20", "N20", noaa20, to_day(last))):
+        if until >= since:
+            store_detections(db, region, source, "standard", since, until, viirs[satellite],
                              "made-up demo data", "-")
     return build(db)

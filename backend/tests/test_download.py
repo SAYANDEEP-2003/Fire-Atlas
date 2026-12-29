@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
+from fireatlas.database import to_day
 from fireatlas.ingest import firms, importer
 from fireatlas.key import check_key
 
@@ -126,6 +127,16 @@ def test_latest_months_use_the_key_and_keep_only_the_country(nasa, db, monkeypat
     requests = len(seen)
     importer.import_with_key(db, "India", lambda *_: None)
     assert len(seen) - requests <= 3  # only the unfinished last week is read again
+
+
+def test_the_last_half_day_of_suomi_npp_is_not_a_whole_day(nasa, db, monkeypatch):
+    files, _ = nasa
+    monkeypatch.setenv("FIRMS_API_KEY", "secret-key")
+    monkeypatch.setattr(firms, "FIRST_DAY", {**firms.FIRST_DAY, "SNPP": date(2026, 10, 30)})
+    files["/api/data_availability/csv/secret-key/all"] = b"data_id,min_date,max_date\nVIIRS_SNPP_NRT,2026-10-01,2026-11-02\n"
+    files["/api/area/csv/secret-key/VIIRS_SNPP_NRT/68.143,6.746,97.362,37.054/3/2026-10-30"] = csv_text(line(22, 79, "2026-10-30")).encode()
+    importer.import_with_key(db, "India", lambda *_: None, recent=False, suomi=True)
+    assert db.execute("SELECT count(*), max(day) FROM coverage").fetchone()[:] == (3, to_day(date(2026, 11, 1)))
 
 
 def test_the_key_never_appears_in_an_error(nasa, monkeypatch):
