@@ -7,7 +7,7 @@ Fire Atlas takes the fire hot spots of two kinds of NASA sensor and turns them i
 - **Challenge:** [NASA Space Apps 2026](https://www.spaceappschallenge.org/), "Harmonization of MODIS and VIIRS Hot Spots"
 - **Data:** [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/)
 - **Needs:** Python 3.10 or newer and PostgreSQL. No Docker.
-- **Status:** The whole back end works: the import of the whole world, the common scale, the web API and the server. The pages are being built.
+- **Status:** The app works: globe, map, calendar, days, one scale and downloads, on top of the import of the whole world. The opening page and the comparisons follow.
 
 > A hot spot is one satellite observation, not one fire. A big fire gives many hot spots, and clouds hide some.
 
@@ -22,16 +22,17 @@ Fire Atlas takes the fire hot spots of two kinds of NASA sensor and turns them i
 5. [How the scale is tested](#how-the-scale-is-tested)
 6. [What "usual" means](#what-usual-means)
 7. [Fire seasons](#fire-seasons)
-8. [Tech stack](#tech-stack)
-9. [Folder structure](#folder-structure)
-10. [Run it locally](#run-it-locally)
-11. [API](#api)
-12. [Security](#security)
-13. [Limitations](#limitations)
-14. [What comes next](#what-comes-next)
-15. [Changes by date](#changes-by-date)
-16. [Credits](#credits)
-17. [License](#license)
+8. [The pages](#the-pages)
+9. [Tech stack](#tech-stack)
+10. [Folder structure](#folder-structure)
+11. [Run it locally](#run-it-locally)
+12. [API](#api)
+13. [Security](#security)
+14. [Limitations](#limitations)
+15. [What comes next](#what-comes-next)
+16. [Changes by date](#changes-by-date)
+17. [Credits](#credits)
+18. [License](#license)
 
 ---
 
@@ -57,6 +58,7 @@ flowchart LR
     H --> I["Web API"]
     I --> K[("Redis<br/>views in use")]
     H --> J["CSV files and PDF"]
+    I --> P["The pages:<br/>globe, map, calendar"]
 ```
 
 1. **Download.** The whole world comes from NASA's Area API, newest first. A single country can also come from the yearly country files, without a key.
@@ -154,6 +156,23 @@ A season is a run of dates on which more burns than the year's average pace. A p
 
 For each year, the season starts when a tenth of its fire has happened, ends when nine tenths have, and peaks in its busiest week. Fire Atlas gives the usual dates, how much they vary, and every single year.
 
+## The pages
+
+| Page | What it shows |
+|---|---|
+| Overview | Whether the last month had more fire than usual, a globe with the fire on it, the place on a map, and every year on one scale |
+| Map | The whole Earth. From far away fire is a soft glow, closer it becomes a honeycomb, and close by you see single hot spots between streets and buildings |
+| Calendar | One year at a time. A month opens its days, and a day opens a page of its own |
+| A day | Where it burned and at what hours, how it compares with other years, likely reasons, the weather and the news |
+| One scale | How MODIS and VIIRS become one record, how exact that is, and when each satellite was launched and began its fire record |
+| Downloads | The same numbers as CSV files and as a PDF |
+
+The pages fit a laptop, a tablet and a phone, upright and sideways. The address of a page holds the place and the dates, so a copied link opens the same view.
+
+The map shows streets from OpenStreetMap and satellite pictures from NASA and Sentinel-2, all free and without a key. With a free key of your own, close views in Satellite use [MapTiler's sharper pictures](#sharper-satellite-pictures-optional).
+
+On the page of a day, the weather and the news belong to the place that you chose, anywhere on Earth. If you asked for a time, the weather of that hour comes first. A news story shows its headline, the publisher's own short description and the link. What is in another language is translated and marked.
+
 ## Tech stack
 
 | Part | Tools |
@@ -163,10 +182,13 @@ For each year, the season starts when a tenth of its fire has happened, ends whe
 | Sums and packing | NumPy, and H3 for the honeycomb |
 | Views in use | Redis, optional |
 | Web API | FastAPI, uvicorn |
-| Pages | React 18, TypeScript, Vite |
-| Charts and map | Apache ECharts 5, MapLibre GL JS 5 |
+| Pages | React 18, TypeScript, Vite 7 |
+| Charts and map | Apache ECharts 6, MapLibre GL JS 5, H3 |
+| Street map | OpenStreetMap through OpenFreeMap |
+| Satellite pictures | NASA Blue Marble, Sentinel-2 cloudless by EOX, and MapTiler close by |
 | Country outlines | Natural Earth 1:10m, simplified |
-| Server | Ubuntu, Caddy, systemd |
+| Data server | Ubuntu on Azure, Caddy, systemd |
+| Website | Vercel |
 | Tests and checks | pytest, Ruff, GitHub Actions |
 
 ## Folder structure
@@ -184,12 +206,15 @@ fire-atlas/
 │   │   ├── main.py, cli.py       the web app, and the commands for the terminal
 │   │   ├── reading.py, kept.py   connections that only read, and views in Redis
 │   │   ├── security.py, roles.py what protects the public website and its database
-│   │   ├── outside.py            weather and news of a day
+│   │   ├── outside.py            weather and news of a place on a day
+│   │   ├── summaries.py          a publisher's own short description of a story
+│   │   ├── translate.py          headlines in English
 │   │   ├── ingest/               read FIRMS files, download them, import the whole world
 │   │   ├── harmonization/        the common scale, its tests, and silent satellites
 │   │   ├── analysis/             counts, days, seasons, the usual month, pieces of the map
 │   │   ├── routes/               the web API
 │   │   ├── pages/                the page that shows how far the import is
+│   │   ├── web/                  the finished pages, made from frontend/
 │   │   └── reference/            outlines of countries and states
 │   ├── tests/                    automatic tests, no internet needed
 │   ├── pyproject.toml            project, test and lint settings
@@ -197,8 +222,13 @@ fire-atlas/
 │   └── requirements-server.txt   the same with exact versions, for the server
 ├── server/                       sets up the public server
 ├── frontend/
-│   ├── src/                      the app, the API client, formats, colours and styles
-│   └── tests/                    tests for numbers, dates and links
+│   ├── src/
+│   │   ├── App.tsx, address.ts   the frame of the pages, and links that open the same view
+│   │   ├── api.ts, loading.ts    questions to the web API
+│   │   ├── map/                  the globe in pieces, fire, streets and satellite pictures
+│   │   ├── pages/                one file for each page
+│   │   └── components/           charts, calendars and controls
+│   └── tests/                    tests for numbers, links and the pieces of the map
 ├── docs/
 │   ├── method.md                 the method in full, with formulas and limits
 │   ├── data.md                   how the data is fetched and kept
@@ -246,7 +276,7 @@ cd backend
 ..\.venv\Scripts\python -m fireatlas.cli serve --no-browser
 ```
 
-While `serve` runs, <http://localhost:8000/docs> lists the web API and lets you try it.
+Then open <http://localhost:8000>. While `serve` runs, <http://localhost:8000/docs> lists the web API and lets you try it.
 
 ### The NASA key
 
@@ -260,6 +290,32 @@ The history of a country needs no key. The latest months, VIIRS on Suomi NPP and
 cd backend
 python -m fireatlas.key
 ```
+
+### Sharper satellite pictures, optional
+
+Without a key, Satellite uses free pictures at every zoom. With one, MapTiler's pictures lie over them close by. When its free 100,000 requests a month are used up, the free pictures stay.
+
+1. Make a free account at [MapTiler](https://www.maptiler.com/) and a key. No card is needed.
+2. Every visitor's browser gets this key, so allow it only for your website's address.
+3. Add it to the file `.env`: `MAPTILER_KEY=your-key`.
+
+### Headlines from other languages, optional
+
+Without a key, the news shows stories in English. With a key of [Azure Translator](https://azure.microsoft.com/products/ai-services/ai-translator) in its free tier F0, headlines and summaries in other languages come in English too. Add it to the file `.env`: `TRANSLATOR_KEY=your-key`.
+
+### Change the pages
+
+The finished pages are in the repository, so you need [Node.js](https://nodejs.org/) 20.19 or newer only to change them.
+
+```powershell
+cd frontend
+npm ci
+npm run dev      # the pages while you work on them, with the web API of `serve`
+npm test
+npm run build    # puts the finished pages into backend/fireatlas/web
+```
+
+On the internet the pages stand on Vercel, and `vercel.json` says how it builds them and which server they ask.
 
 ### Run the tests
 
@@ -290,7 +346,7 @@ On your own computer there are also addresses to import, to make demo data and t
 
 ## Security
 
-The public website can only read. The database and Redis have no network address, there is no database password to steal, and the NASA key is known to the import alone. [The public server](docs/server.md) lists what protects it, and the tests attack a private copy of the website.
+The pages hold no secret, and the server behind them can only read. The database and Redis have no network address, there is no database password to steal, and the NASA key is known to the import alone. [The public server](docs/server.md) lists what protects it, and the tests attack a private copy of the website.
 
 ## Limitations
 
@@ -312,6 +368,24 @@ The public website can only read. The database and Redis have no network address
 ## Changes by date
 
 The newest day comes first.
+
+### December 30, 2026
+
+- **Added:** the pages: Overview, Map, Calendar, a page for every day, One scale and Downloads
+- **Added:** a globe that loads only the side you see, and more of a region as you zoom in. Requests for a view that you left are cancelled
+- **Added:** fire as a soft glow, then a honeycomb, then single hot spots
+- **Added:** streets, buildings, rivers and parks from OpenStreetMap, and satellite pictures from Sentinel-2
+- **Added:** every side of the globe in Satellite, and MapTiler's sharper pictures close by, for a server that has a key
+- **Added:** likely reasons for the fire of a day, from its place and season
+- **Added:** the weather and the news of the chosen place, date and hour, anywhere on Earth, with short summaries, links and translated headlines
+- **Added:** new days arrive while the import is still loading the old years
+- **Added:** the pages can stand on Vercel and read from the data server
+- **Added:** when each satellite was launched, when its camera took its first picture, and when its fire record begins
+- **Added:** automatic checks of the pages on every push
+- **Changed:** Vite 7 and ECharts 6, without known weaknesses
+- **Fixed:** the second weather source is asked only for values that it lists, and the news page says whether there is no story or no answer
+- **Fixed:** the grid of countries is made once, however many visitors ask for it at the same moment
+- **Changed:** maps that list every cell are for one place, so that no single question can tire the server
 
 ### December 29, 2026
 
@@ -373,8 +447,12 @@ The newest day comes first.
 
 - **Fire data:** [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/), part of NASA's Earth Science Data and Information System. NASA does not endorse this project.
 - **Weather:** [NASA POWER](https://power.larc.nasa.gov/), and [Open-Meteo](https://open-meteo.com/) (CC BY 4.0) as the second source.
-- **News:** [the GDELT Project](https://www.gdeltproject.org/). Fire Atlas shows titles and links only.
+- **News:** [the GDELT Project](https://www.gdeltproject.org/). Fire Atlas shows the headline, the publisher's own short description and the link. Headlines in other languages are translated with Azure Translator.
 - **Honeycomb:** [H3](https://h3geo.org/), Apache License 2.0.
+- **Street map:** © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, through [OpenFreeMap](https://openfreemap.org/) and [OpenMapTiles](https://openmaptiles.org/).
+- **Satellite map:** [Sentinel-2 cloudless 2016](https://s2maps.eu) by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016 and 2017), CC BY 4.0, and NASA's Blue Marble from far away. Close by, © [MapTiler](https://www.maptiler.com/copyright/) © OpenStreetMap contributors.
+- **Charts and maps:** [Apache ECharts](https://echarts.apache.org/), Apache License 2.0, and [MapLibre GL JS](https://maplibre.org/), BSD licence.
+- **Letters:** [Archivo](https://github.com/Omnibus-Type/Archivo), SIL Open Font License 1.1.
 - **Outlines of countries and states:** [Natural Earth](https://www.naturalearthdata.com/), public domain, India's point of view.
 - **Satellite pictures:** [NASA GIBS](https://nasa-gibs.github.io/gibs-api-docs/) and Worldview.
 - **Ideas from research and from other teams:** the sources are listed in [the method](docs/method.md).
