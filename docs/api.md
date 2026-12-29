@@ -48,7 +48,9 @@ Measured on a made-up year with as many hot spots as 2025: one side of the globe
 
 ## Downloads
 
-`GET /reports/hotspots.csv`, `/reports/series.csv`, `/reports/climatology.csv` and `/reports/summary.pdf`.
+`GET /reports/hotspots.csv`, `/reports/series.csv` and `/reports/climatology.csv` give tables.
+
+`GET /reports/summary.pdf` gives the region report. It covers up to twelve months and takes the last twelve of a longer period. The whole world, or a place without any fire, gets one plain page.
 
 ## Only on your own computer
 
@@ -78,4 +80,4 @@ Areas are answered per 0.25° cell in counts, and exactly for single hot spots.
 | 409 | An import is running, or the NASA key is missing |
 | 422 | Something in the request cannot be used, or it asks for too much at once. `detail` says what |
 | 429 | Too many requests at once. `Retry-After` says how many seconds to wait |
-| 503 | The database cannot be read right now |
+| 503 | The database cannot be read right now, or other reports are being drawn |

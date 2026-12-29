@@ -27,7 +27,7 @@ flowchart LR
 | Listening in or posing as the site | https only, and only the site's own name is answered |
 | Other websites using the browser of a visitor | A strict list of what the page may load, no framing, and answers for our own pages on Vercel alone |
 | A news page that leads inside | The part that opens news pages checks that each address is on the public internet, connects to exactly that address, checks again after every forwarding, and takes plain text only. It cannot reach the database or Redis |
-| Known weaknesses | Exact versions with fingerprints for every Python package, and automatic security updates for the system |
+| Known weaknesses | Exact versions with fingerprints for every Python package, and automatic security updates for the system. The PDF library brings Pillow along, which has an open weakness in reading damaged pictures. Fire Atlas never reads a picture |
 | Losing the data | A backup every Sunday on the same server. The record can also be loaded from NASA again |
 
 The tests in `backend/tests/test_security.py` attack a private copy of the website the way a stranger would.
