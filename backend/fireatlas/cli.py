@@ -1,0 +1,89 @@
+"""Commands for the terminal. Run ``python -m fireatlas.cli --help`` in the backend folder."""
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import sys
+import threading
+import webbrowser
+from datetime import date
+from pathlib import Path
+
+from fireatlas import demo
+from fireatlas.areas import AreaError
+from fireatlas.database import prepare, session
+from fireatlas.harmonization.model import read_model
+from fireatlas.ingest import importer
+from fireatlas.ingest.firms import FirmsError
+from fireatlas.key import check_key
+
+
+def say(message: str, _progress: float = 0) -> None:
+    print(message, flush=True)
+
+
+def serve(args) -> None:
+    import uvicorn
+    address = f"http://localhost:{args.port}"
+    print(f"\n  Fire Atlas is at {address}\n  Close this window, or press Ctrl+C, to stop it.\n", flush=True)
+    if not args.no_browser:
+        threading.Timer(1.5, webbrowser.open, (address,)).start()
+    uvicorn.run("fireatlas.main:app", host="127.0.0.1", port=args.port, log_level="warning")
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    parser = argparse.ArgumentParser(prog="fire-atlas", description="Fire Atlas")
+    commands = parser.add_subparsers(dest="command", required=True)
+    command = commands.add_parser("serve", help="start the web app")
+    command.add_argument("--port", type=int, default=8000)
+    command.add_argument("--no-browser", action="store_true")
+    command = commands.add_parser("import", help="download a country's history from NASA (no key needed)")
+    command.add_argument("country")
+    command.add_argument("--from", dest="first", type=int, default=2000)
+    command.add_argument("--to", dest="last", type=int, default=date.today().year - 1)
+    command.add_argument("--recent", action="store_true", help="also the latest months (needs FIRMS_API_KEY)")
+    command.add_argument("--suomi", action="store_true", help="also VIIRS on Suomi NPP from 2012 (needs FIRMS_API_KEY)")
+    command = commands.add_parser("import-file", help="import a FIRMS CSV that you downloaded")
+    command.add_argument("file", type=Path)
+    command.add_argument("country")
+    command.add_argument("source", choices=["MODIS", "SNPP", "NOAA20"])
+    command.add_argument("first", type=date.fromisoformat, help="first day the file covers")
+    command.add_argument("last", type=date.fromisoformat, help="last day the file covers")
+    command.add_argument("--near-real-time", action="store_true")
+    commands.add_parser("demo", help="fill an empty store with made-up data")
+    commands.add_parser("key", help="check whether NASA accepts your map key, without showing it")
+    commands.add_parser("check", help="show how accurate the harmonisation is")
+    args = parser.parse_args()
+    if args.command == "serve":
+        return serve(args)
+    if args.command == "key":
+        return print(check_key()["message"])
+    try:
+        with session() as db:
+            prepare(db)
+            if args.command == "import":
+                importer.import_history(db, args.country, args.first, args.last, say)
+                if args.recent or args.suomi:
+                    importer.import_with_key(db, args.country, say, args.recent, args.suomi)
+                importer.rebuild(db, say)
+            elif args.command == "import-file":
+                kept = importer.import_file(db, args.file, args.country, args.source, args.first, args.last,
+                                            "near-real-time" if args.near_real_time else "standard")
+                importer.rebuild(db, say)
+                print(f"{kept:,} detections stored.")
+            elif args.command == "demo":
+                demo.fill(db)
+                print("Made-up demo data is ready. It is not NASA data.")
+            elif args.command == "check":
+                model = read_model(db)
+                for facts in (model or {}).get("sources", {}).values():
+                    (facts["validation"] or {}).pop("months", None)
+                print(json.dumps(model, indent=2) if model else "Nothing is imported yet.")
+    except (AreaError, FirmsError, ValueError, OSError) as error:
+        sys.exit(str(error))
+
+
+if __name__ == "__main__":
+    main()
