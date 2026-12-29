@@ -32,12 +32,18 @@ LAST_DAY = {"SNPP": date(2026, 11, 1)}
 ARCHIVE_NAME = {"MODIS": "modis", "NOAA20": "viirs-jpss1"}
 API_SOURCES = {"MODIS": ("MODIS_SP", "MODIS_NRT"), "SNPP": ("VIIRS_SNPP_SP", "VIIRS_SNPP_NRT"),
                "NOAA20": ("VIIRS_NOAA20_SP", "VIIRS_NOAA20_NRT")}
+# A satellite was launched, and its camera took a first picture, before the fire record begins:
+# https://mcst.gsfc.nasa.gov/some-information-about-modis, https://science.nasa.gov/earth/earth-observatory/first-global-image-from-viirs-76674/
+# and https://www.earthdata.nasa.gov/data/tools/firms/faq
 RECORDS = [
-    {"source": "MODIS", "sensor": "MODIS", "satellite": "Terra", "first": "2000-11-01", "last": None, "needs_key": False},
-    {"source": "MODIS", "sensor": "MODIS", "satellite": "Aqua", "first": "2002-07-04", "last": None, "needs_key": False},
-    {"source": "SNPP", "sensor": "VIIRS", "satellite": "Suomi NPP", "first": "2012-01-20", "last": LAST_DAY["SNPP"].isoformat(),
-     "needs_key": True},
-    {"source": "NOAA20", "sensor": "VIIRS", "satellite": "NOAA-20", "first": "2018-04-01", "last": None, "needs_key": False},
+    {"source": "MODIS", "sensor": "MODIS", "satellite": "Terra", "launched": "1999-12-18", "first_picture": "2000-02-24",
+     "first": "2000-11-01", "last": None, "needs_key": False},
+    {"source": "MODIS", "sensor": "MODIS", "satellite": "Aqua", "launched": "2002-05-04", "first_picture": "2002-06-24",
+     "first": "2002-07-04", "last": None, "needs_key": False},
+    {"source": "SNPP", "sensor": "VIIRS", "satellite": "Suomi NPP", "launched": "2011-10-28", "first_picture": "2011-11-21",
+     "first": "2012-01-20", "last": LAST_DAY["SNPP"].isoformat(), "needs_key": True},
+    {"source": "NOAA20", "sensor": "VIIRS", "satellite": "NOAA-20", "launched": "2017-11-18", "first_picture": None,
+     "first": "2018-04-01", "last": None, "needs_key": False},
 ]
 HEADERS = {"User-Agent": "fire-atlas/1.0"}
 BLOCK = 1 << 18
