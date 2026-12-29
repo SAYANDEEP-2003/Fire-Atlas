@@ -146,20 +146,17 @@ def difference_grid(db: Store, area: Area, year: int, month: int) -> dict:
     years = [y for y in complete if y < year]
     if len(years) < 5 or year not in complete:
         return {"years": years, "cells": []}
-    values: dict[int, dict[int, float]] = defaultdict(lambda: defaultdict(float))
-    rows = monthly_cells(db, area, regions, (0, 9999), month)
-    for cell, then, total in zip(rows["cell"].tolist(), rows["year"].tolist(), rows["one"].tolist(), strict=True):
-        values[cell][then] += total
+    rows = monthly_cells(db, area, regions, (years[0], year), month)
+    rows = rows[np.isin(rows["year"], [*years, year])]
+    found, at = np.unique(rows["cell"], return_inverse=True)
+    table = np.zeros((len(found), len(years) + 1))
+    np.add.at(table, (at, np.searchsorted([*years, year], rows["year"])), rows["one"])
+    now, median = table[:, -1], np.median(table[:, :-1], axis=1)
     cells = []
-    for cell, by_year in values.items():
-        history = sorted(by_year.get(y, 0.0) for y in years)
-        middle = len(history) // 2
-        median = history[middle] if len(history) % 2 else (history[middle - 1] + history[middle]) / 2
-        now = by_year.get(year, 0.0)
-        if now or median:
+    for cell, value, usual in zip(found.tolist(), now.tolist(), median.tolist(), strict=True):
+        if value or usual:
             west, south, _, _ = cell_bounds(cell)
-            cells.append({"west": west, "south": south, "value": round(now, 2), "median": round(median, 2),
-                          "difference": round(now - median, 2)})
+            cells.append({"west": west, "south": south, "value": round(value, 2), "median": round(usual, 2), "difference": round(value - usual, 2)})
     return {"years": years, "cells": cells}
 
 

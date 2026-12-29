@@ -18,7 +18,7 @@ from fireatlas.ingest import firms
 from fireatlas.main import create_app
 
 SITE = "fire-atlas.example"
-SECRETS = {"FIRMS_API_KEY": "nasa-key-0123456789", "DATABASE_PASSWORD": "import-word-xyz", "LLM_API_KEY": "language-key-777"}
+SECRETS = {"FIRMS_API_KEY": "nasa-key-0123456789", "DATABASE_PASSWORD": "import-word-xyz", "LLM_API_KEY": "language-key-777", "TRANSLATOR_KEY": "translator-key-555"}
 
 
 @pytest.fixture(scope="module")
@@ -144,6 +144,7 @@ def test_other_websites_get_nothing(site):
     assert "access-control-allow-origin" not in answer.headers
     assert answer.headers["x-frame-options"] == "DENY" and "frame-ancestors 'none'" in answer.headers["content-security-policy"]
     assert answer.headers["cross-origin-resource-policy"] == "same-origin" and answer.headers["x-content-type-options"] == "nosniff"
+    assert "tiles.maps.eox.at" in answer.headers["content-security-policy"] and "http:" not in answer.headers["content-security-policy"]
     assert "'unsafe-eval'" not in answer.headers["content-security-policy"]
 
 
@@ -197,7 +198,7 @@ def test_no_secret_is_in_the_project():
     root = Path(__file__).resolve().parents[2]
     if not (root / ".git").exists():
         pytest.skip("not a Git folder")
-    looks_like = re.compile(r"(?:FIRMS_API_KEY|MAP_KEY|LLM_API_KEY|GOOGLE_MAPS_KEY|DATABASE_PASSWORD)\s*=\s*['\"]?((?!your)[0-9a-zA-Z_\-]{16,})|AIza[0-9A-Za-z_\-]{30,}"
+    looks_like = re.compile(r"(?:FIRMS_API_KEY|MAP_KEY|LLM_API_KEY|MAPTILER_KEY|TRANSLATOR_KEY|DATABASE_PASSWORD)\s*=\s*['\"]?((?!your)[0-9a-zA-Z_\-]{16,})|AIza[0-9A-Za-z_\-]{30,}"
                             r"|-----BEGIN [A-Z ]*PRIVATE KEY|(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])")
     text = subprocess.run(["git", "log", "-p", "--all", "--no-color", "--text", "--", ".", ":!*lock*", ":!*.geojson", ":!*.svg", ":!*.png"], cwd=root,
                           capture_output=True, check=True).stdout.decode("utf-8", "replace")
