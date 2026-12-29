@@ -23,8 +23,8 @@ from fastapi.responses import JSONResponse
 
 from fireatlas.config import Settings, get_settings
 
-# The background map and NASA's satellite pictures. The app's own files and answers come from its own address.
-PICTURES = "https://tiles.openfreemap.org https://gibs.earthdata.nasa.gov https://tile.googleapis.com"
+# The street map, the pictures of NASA and Sentinel-2, and MapTiler's when the server has a key for them. The app's own files and answers come from its own address.
+PICTURES = "https://tiles.openfreemap.org https://gibs.earthdata.nasa.gov https://tiles.maps.eox.at https://api.maptiler.com"
 HEADERS = {
     "Content-Security-Policy": f"default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; "
                                f"img-src 'self' data: blob: {PICTURES}; connect-src 'self' {PICTURES}; font-src 'self'; object-src 'none'; "
@@ -80,7 +80,9 @@ def cost_of(path: str) -> float:
         return 20
     if path.endswith(("/news", "/weather")):
         return 12
-    return 1 if "/map/piece/" in path or path.endswith(("/health", "/progress")) else 3
+    if "/map/piece/" in path:           # a view of the globe is made of many small pieces
+        return 0.5
+    return 1 if path.endswith(("/health", "/progress")) else 3
 
 
 class HideSecrets(logging.Filter):
@@ -91,7 +93,7 @@ class HideSecrets(logging.Filter):
 
     def clean(self, text: str) -> str:
         settings = get_settings()
-        for secret in (settings.firms_api_key, settings.database_password, settings.llm_api_key):
+        for secret in (settings.firms_api_key, settings.database_password, settings.llm_api_key, settings.translator_key):
             if secret:
                 text = text.replace(secret, "[hidden]")
         for pattern in self.PATTERNS:
