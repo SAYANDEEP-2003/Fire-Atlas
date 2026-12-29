@@ -9,6 +9,7 @@ from fireatlas.database import connect, to_day
 from fireatlas.harmonization.model import build
 from fireatlas.harmonization.seen import read_seen
 from fireatlas.harmonization.silence import silent_days
+from fireatlas.ingest.store import store_detections
 
 FIRST, LAST = to_day(date(2021, 3, 1)), to_day(date(2021, 3, 14))
 MARCH = "SELECT sum(harmonized) FROM merged_total WHERE day BETWEEN %s AND %s"
@@ -20,8 +21,7 @@ def paused(new_database):
     db = connect(new_database())
     demo.fill(db, first=date(2018, 1, 1), last=date(2022, 12, 31), yearly=6000)
     before = db.execute(MARCH, (FIRST, LAST)).fetchone()[0]
-    for table in ("viirs_spots", "day_count"):
-        db.execute(f"DELETE FROM {table} WHERE satellite = 'NPP' AND day BETWEEN %s AND %s", (FIRST, LAST))
+    store_detections(db, 1, "SNPP", "standard", FIRST, LAST, [], "nothing", "0")
     yield db, before, build(db)
     db.close()
 
@@ -41,8 +41,7 @@ def test_the_pause_does_not_lower_the_count(paused):
 
 def test_without_other_satellites_nothing_is_claimed(db):
     demo.fill(db, first=date(2005, 1, 1), last=date(2006, 12, 31))
-    for table in ("modis_spots", "day_count"):
-        db.execute(f"DELETE FROM {table} WHERE day BETWEEN %s AND %s", (to_day(date(2005, 3, 1)), to_day(date(2005, 3, 9))))
+    store_detections(db, 1, "MODIS", "standard", to_day(date(2005, 3, 1)), to_day(date(2005, 3, 9)), [], "nothing", "0")
     assert silent_days(db) == {}
     assert build(db)["silent_days"] == {}
 

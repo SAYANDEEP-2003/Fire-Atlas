@@ -8,6 +8,7 @@ import os
 import shutil
 import socket
 import subprocess
+import tempfile
 from datetime import date
 from pathlib import Path
 
@@ -16,6 +17,8 @@ import pytest
 
 from fireatlas import demo
 from fireatlas.database import connect, prepare
+
+os.environ.setdefault("FIREATLAS_DATA_DIR", str(Path(tempfile.gettempdir()) / "fire-atlas-tests"))
 
 
 def _programs() -> Path | None:

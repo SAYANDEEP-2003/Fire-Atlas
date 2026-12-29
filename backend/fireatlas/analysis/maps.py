@@ -206,10 +206,10 @@ def _days(db: Store, regions: list[int], start: date | None, end: date | None) -
     return (first, last) if first <= last else None
 
 
-def tiles_of(area: Area) -> list[int] | None:
+def tiles_of(db: Store, area: Area, regions: list[int]) -> list[int] | None:
     """The 1 degree squares that an area touches."""
     if area.extent is None:
-        return None
+        return [row[0] for row in db.execute("SELECT DISTINCT tile FROM region_tile WHERE region_id = ANY(%s)", (regions,))] if area.region else None
     west, south, east, north = area.extent
     rows = range(int(south + 90), min(179, int(north + 90)) + 1)
     columns = range(int(west + 180), int(east + 180) + 1)
@@ -223,16 +223,31 @@ def found_spots(db: Store, area: Area, start: date | None, end: date | None, sen
     days = _days(db, regions, start, end) if regions else None
     if not days:
         return
-    # A thinned list first leaves out whole pieces, so that a long period is not read in full.
-    pieces = max(1, every // 8)
-    for part in spots.read(db, *days, regions=regions, tiles=tiles_of(area), sensors=SENSORS[sensor], every=pieces):
+    for part in spots.read(db, *days, regions=regions, tiles=tiles_of(db, area, regions), sensors=SENSORS[sensor]):
         if not area.is_whole:
             part = part.take(area.contains(part.lon / spots.STEPS - 180, part.lat / spots.STEPS - 90))
-        if every > pieces:
+        if every > 1:
             # Mixes position and time, so the sample is spread evenly instead of taking the newest.
-            part = part.take((part.lat * 31 + part.lon * 17 + part.minute) % (every // pieces) == 0)
+            part = part.take((part.lat * 31 + part.lon * 17 + part.minute) % every == 0)
         if len(part):
             yield part
+
+
+def sensor_facts(db: Store, regions: list[int], start: date | None, end: date | None) -> dict:
+    """Count, fire power, share at night and satellites of each sensor, for whole regions."""
+    result: dict = {"modis": None, "viirs": None}
+    rows = db.execute("""SELECT satellite, sum(n), sum(n) FILTER (WHERE daynight = 'N'), sum(power_sum), sum(power_n), max(power_max)
+                         FROM day_count WHERE region_id = ANY(%s) AND day BETWEEN %s AND %s GROUP BY satellite""",
+                      (regions, to_day(start) if start else -10 ** 6, to_day(end) if end else 10 ** 6)).fetchall()
+    for sensor, codes in (("modis", ("T", "A")), ("viirs", ("NPP", "N20"))):
+        own = {row[0]: [int(value or 0) for value in row[1:]] for row in rows if row[0] in codes}
+        if own:
+            n, night, power, measured, _ = (sum(column) for column in zip(*own.values(), strict=True))
+            result[sensor] = {
+                "detections": n, "mean_frp_mw": power / 100 / measured if measured else None,
+                "max_frp_mw": max(row[4] for row in own.values()) / 100 if measured else None, "night_share": night / n,
+                "satellites": {SATELLITE_NAMES[spots.SATELLITES.index(code)]: own[code][0] for code in codes if code in own}}
+    return result
 
 
 def count_detections(db: Store, area: Area, start: date | None, end: date | None, sensor: str) -> int:

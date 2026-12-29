@@ -11,7 +11,7 @@ from fireatlas.analysis import maps
 from fireatlas.analysis.climatology import compare_month
 from fireatlas.analysis.days import day_record
 from fireatlas.analysis.seasons import fire_seasons
-from fireatlas.analysis.series import time_series
+from fireatlas.analysis.series import regions_for, time_series
 from fireatlas.analysis.summary import explain, imagery
 from fireatlas.areas import AreaError
 from fireatlas.harmonization.model import read_model
@@ -73,6 +73,8 @@ def harmonization(db: Db) -> dict:
 @router.get("/sensors", tags=["Analysis"])
 def sensors(db: Db, area: AreaQuery, dates: Range) -> dict:
     """The two sensors side by side, before harmonisation."""
+    if area.is_whole:
+        return maps.sensor_facts(db, regions_for(db, area), *dates)
     result = {}
     for sensor in ("MODIS", "VIIRS"):
         parts = list(maps.found_spots(db, area, *dates, sensor))

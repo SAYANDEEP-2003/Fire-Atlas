@@ -1,7 +1,7 @@
-"""How hot spots are packed: all of one tile, day and satellite in one short piece of bytes.
+"""How hot spots are packed: all of one tile, month and satellite in one short piece of bytes.
 
-A hot spot is 13 bytes: its place inside the tile in steps of 0.00001 degree (about
-1 m), the minute of the day, the fire power in steps of 0.01 MW, the confidence, and
+A hot spot is 14 bytes: the day of the month, its place inside the tile in steps of
+0.00001 degree (about 1 m), the minute of the day, the fire power in steps of 0.01 MW, the confidence, and
 whether it was night and whether Aqua saw it. The bytes are stored column by column,
 because then they compress well, and compressed only when that makes them shorter.
 Nothing that FIRMS reports in these columns is lost.
@@ -14,12 +14,12 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from fireatlas.database import COLUMNS, Store
+from fireatlas.database import COLUMNS, Store, month_of, month_start
 
 STEPS = 100_000                    # place steps per degree
 NO_POWER = 0xFFFFFF
 CONFIDENCE = {"n": 101, "nominal": 101, "h": 102, "high": 102}   # MODIS gives 0 to 100 instead
-WIDTHS = (3, 3, 2, 3, 1, 1)        # latitude, longitude, minute, power, confidence, flags
+WIDTHS = (1, 3, 3, 2, 3, 1, 1)     # day of the month, latitude, longitude, minute, power, confidence, flags
 SIZE = sum(WIDTHS)
 CODES = {"T": 0, "A": 1, "NPP": 2, "N20": 3}
 SATELLITES = ("T", "A", "NPP", "N20")
@@ -44,6 +44,12 @@ class Spots:
 
     def take(self, which: np.ndarray) -> Spots:
         return Spots(*(getattr(self, name)[which] for name in self.__dataclass_fields__))
+
+    @property
+    def month(self) -> np.ndarray:
+        """Year * 12 + month - 1 of every hot spot."""
+        whole = self.day.astype("datetime64[D]").astype("datetime64[M]").astype(np.int64)
+        return whole + 1970 * 12
 
     @property
     def cell(self) -> np.ndarray:
@@ -104,8 +110,8 @@ def confidence_text(value: int) -> str:
 
 
 def pack(spots: Spots) -> bytes:
-    """The hot spots of one tile, day and satellite (Terra and Aqua together) as bytes."""
-    columns = (spots.lat - np.minimum(spots.lat // STEPS, 179) * STEPS, spots.lon - np.minimum(spots.lon // STEPS, 359) * STEPS,
+    """The hot spots of one tile, month and satellite (Terra and Aqua together) as bytes."""
+    columns = (spots.day - month_start(month_of(int(spots.day[0]))), spots.lat - np.minimum(spots.lat // STEPS, 179) * STEPS, spots.lon - np.minimum(spots.lon // STEPS, 359) * STEPS,
                spots.minute, spots.power, spots.confidence, spots.night + 2 * (spots.satellite == 1))
     raw = b"".join(np.asarray(c, "<u4").view("u1").reshape(-1, 4)[:, :w].T.tobytes() for c, w in zip(columns, WIDTHS, strict=True))
     short = zlib.compress(raw, 6)
@@ -134,9 +140,11 @@ def _unpack(packed: Sequence[bytes], counts: np.ndarray) -> list[np.ndarray]:
 
 
 def read(db: Store, first: int, last: int, regions: Sequence[int] | None = None, tiles: Sequence[int] | None = None,
-         sensors: Sequence[str] = ("MODIS", "VIIRS"), every: int = 1, size: int = 20_000) -> Iterator[Spots]:
-    """Stored hot spots in portions. ``every`` reads only each so-many-th piece, spread evenly over places and days."""
-    where, values = ["day BETWEEN %s AND %s"], [first, last]
+         sensors: Sequence[str] = ("MODIS", "VIIRS"), size: int = 2_000) -> Iterator[Spots]:
+    """Stored hot spots of some days, in portions."""
+    months = month_of(first), month_of(last)
+    whole = month_start(months[0]) == first and month_start(months[1] + 1) == last + 1
+    where, values = ["month BETWEEN %s AND %s"], list(months)
     if regions is not None:
         where.append("region_id = ANY(%s)")
         values.append(list(regions))
@@ -146,26 +154,25 @@ def read(db: Store, first: int, last: int, regions: Sequence[int] | None = None,
     elif tiles is not None:
         where.append("tile = ANY(%s)")
         values.append(list(tiles))
-    if every > 1:
-        where.append("mod(tile * 31 + day * 17, %s) = 0")
-        values.append(every)
     for sensor in sensors:
         satellite = "'T'" if sensor == "MODIS" else "satellite"
         with db.transaction(), db.cursor(name="spots_" + sensor.lower(), binary=True) as cursor:
             cursor.itersize = size
-            cursor.execute(f"SELECT day, tile, region_id, {satellite} AS satellite, n, spots FROM {sensor.lower()}_spots "
+            cursor.execute(f"SELECT month, tile, region_id, {satellite} AS satellite, n, spots FROM {sensor.lower()}_spots "
                            f"WHERE {' AND '.join(where)}", values)
             while rows := cursor.fetchmany(size):
-                yield _columns(rows)
+                part = _columns(rows)
+                yield part if whole else part.take((part.day >= first) & (part.day <= last))
 
 
 def _columns(rows: list) -> Spots:
-    day, tile, region, satellite, counts, packed = zip(*rows, strict=True)
+    month, tile, region, satellite, counts, packed = zip(*rows, strict=True)
     counts = np.array(counts, np.int64)
-    lat, lon, minute, power, confidence, flags = _unpack(packed, counts)
+    begin = {value: month_start(value) for value in set(month)}
+    day, lat, lon, minute, power, confidence, flags = _unpack(packed, counts)
     tile = np.repeat(np.array(tile, np.int64), counts)
     base = np.repeat(np.array([CODES[s] for s in satellite], np.int8), counts)
-    return Spots(np.repeat(np.array(region, np.int32), counts), np.repeat(np.array(day, np.int32), counts),
+    return Spots(np.repeat(np.array(region, np.int32), counts), np.repeat(np.array([begin[value] for value in month], np.int32), counts) + day.astype(np.int32),
                  base + (flags >> 1).astype(np.int8), lat + tile // 360 * STEPS, lon + tile % 360 * STEPS, minute.astype(np.int32),
                  power.astype(np.int64), confidence.astype(np.int16), (flags & 1).astype(bool))
 

@@ -12,7 +12,7 @@ from datetime import date
 import numpy as np
 
 from fireatlas import spots
-from fireatlas.database import COLUMNS, Store, from_day, to_day
+from fireatlas.database import COLUMNS, Store, from_day, month_of, month_start, to_day
 from fireatlas.harmonization.scale import Scale
 from fireatlas.harmonization.seen import Seen
 
@@ -72,7 +72,7 @@ def _blocks(db: Store, first: int, last: int) -> list[list[int]]:
     sizes: dict[int, int] = {}
     for table in ("modis_spots", "viirs_spots"):
         for block, n in db.execute(f"""SELECT tile / 360 / 15 * {BLOCK_COLUMNS} + mod(tile, 360) / 15, sum(n) FROM {table}
-                                       WHERE day BETWEEN %s AND %s GROUP BY 1""", (first, last)):
+                                       WHERE month BETWEEN %s AND %s GROUP BY 1""", (month_of(first), month_of(last))):
             sizes[block] = sizes.get(block, 0) + n
     found, size = [], PORTION
     for block, n in sorted(sizes.items()):
@@ -91,8 +91,8 @@ def portions(db: Store, year: int) -> Iterator[Counts]:
         tiles = [(block // BLOCK_COLUMNS * 15 + row) * 360 + block % BLOCK_COLUMNS * 15 + column
                  for block in blocks for row in range(15) for column in range(15)]
         parts = []
-        for begin in range(first, last + 1, 31):       # a month at a time, so that few hot spots are in memory at once
-            found = list(spots.read(db, begin, min(last, begin + 30), tiles=tiles))
+        for month in range(year * 12, year * 12 + 12):       # so that few hot spots are in memory at once
+            found = list(spots.read(db, month_start(month), month_start(month + 1) - 1, tiles=tiles))
             if found:
                 parts.append(Counts(spots.together(found)))
         if parts:

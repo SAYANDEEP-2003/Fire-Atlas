@@ -8,7 +8,9 @@ so it is done once and kept in the data folder.
 from __future__ import annotations
 
 import hashlib
+import tempfile
 from functools import lru_cache
+from pathlib import Path
 
 import numpy as np
 
@@ -79,9 +81,9 @@ def _table() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     if not file.exists():
         coarse, mixed, fine = _make()
         file.parent.mkdir(parents=True, exist_ok=True)
-        with (part := file.with_suffix(".part")).open("wb") as target:
+        with tempfile.NamedTemporaryFile(dir=file.parent, suffix=".part", delete=False) as target:
             np.savez_compressed(target, coarse=coarse, mixed=mixed, fine=fine)
-        part.replace(file)
+        Path(target.name).replace(file)
     with np.load(file) as saved:
         coarse, mixed, fine = saved["coarse"], saved["mixed"], saved["fine"]
     where = np.zeros(ROWS * COLUMNS, np.int32)
