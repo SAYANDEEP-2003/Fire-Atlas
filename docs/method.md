@@ -66,6 +66,8 @@ Read them on the **One scale** page or with `python -m fireatlas.cli check`. The
 
 A month is compared with the same month in earlier years, by the median and the middle half (25th to 75th percentile). Only complete months count. When the month is still running, its first days are compared with the same first days of earlier years. With fewer than five earlier years the app says that it needs more history.
 
+A difference is called clear when it is more than twice the typical error of the scale for an area of that size. This is a rule of thumb and not a statistical test. A small area needs a larger difference than a country.
+
 ## Silent satellites
 
 NASA's files say what a satellite detected, not whether it was working. A satellite that paused for a week looks like a week without fire, and would pull down the merged count. Fire Atlas works out from the other satellites how many detections it should have had. When it should have had at least 15 and had none, twice in a row, the days from the first to the last of them are treated as not seen by it. MODIS is left out for such days only when VIIRS can stand in. Partly working days are not found this way.

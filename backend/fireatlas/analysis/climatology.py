@@ -10,6 +10,7 @@ from fireatlas.analysis.series import daily_counts, known_days, regions_for
 from fireatlas.areas import Area
 from fireatlas.database import from_day
 from fireatlas.harmonization.model import read_model
+from fireatlas.harmonization.scorecard import expected_error
 
 MIN_YEARS = 5
 COLUMN = {"modis": 0, "viirs": 1, "harmonized": 2}
@@ -55,6 +56,18 @@ def describe(value: float, baseline: list[float]) -> dict:
     median = stats["median"]
     return {"level": level, "label": label, "years_below": below,
             "difference_percent": 100 * (value / median - 1) if median else None}
+
+
+def beyond_error(value: float, median: float, error_percent: float | None) -> dict:
+    """Is a difference larger than what the conversion between the sensors can explain?
+
+    The conversion is off by ``error_percent`` in a typical month. A difference counts
+    as clear when it is more than twice that, which is a rule of thumb and not a test.
+    """
+    if error_percent is None:
+        return {"conversion_error_percent": None, "clear": None}
+    return {"conversion_error_percent": round(error_percent, 1),
+            "clear": abs(value - median) > 2 * error_percent / 100 * max(value, median)}
 
 
 def compare_month(db: sqlite3.Connection, area: Area, year: int | None = None, month: int | None = None,
@@ -128,4 +141,6 @@ def compare_month(db: sqlite3.Connection, area: Area, year: int | None = None, m
               "baseline": spread(values), "months": by_month, "running": running}
     if current is not None:
         result.update(describe(current, values))
+        error = expected_error(model, None if area.is_whole else len(area.cells())) if measure == "harmonized" else None
+        result.update(beyond_error(current, result["baseline"]["median"], error) if values else {})
     return result
