@@ -292,6 +292,8 @@ table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nu
 .files a > svg { color: var(--quiet); }
 .files a:hover > svg { color: var(--ember); }
 .files b, .files small { display: block; }
+.files small.is-ready { color: var(--good); font-weight: 600; }
+.files small.is-going { font-style: italic; }
 .file-type { font-size: 12px; font-weight: 600; text-align: center; padding: 5px 0; border-radius: 6px; background: var(--raised); color: var(--text); }
 .sentences { list-style: none; display: grid; gap: 9px; margin-bottom: 18px; max-width: 66ch; }
 .import { display: grid; gap: 14px; justify-items: start; }
