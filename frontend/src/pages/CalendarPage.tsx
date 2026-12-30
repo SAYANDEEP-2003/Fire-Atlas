@@ -69,7 +69,7 @@ export default function CalendarPage({ selection, status, frame, outline, versio
   }), [byMonth, year, measure]);
 
   return <>
-    <Panel title="Every day of the record" note={view === 'amount' ? `Fire activity ${LABEL[measure]}. One row per year. Click a year to open it below.` : 'The two weeks around each day, against the same two weeks of every other year.'}
+    <Panel picture title="Every day of the record" note={view === 'amount' ? `Fire activity ${LABEL[measure]}. One row per year. Click a year to open it below.` : 'The two weeks around each day, against the same two weeks of every other year.'}
       action={<div className="row-controls">{colours}{count}</div>}>
       {days.data?.available ? <DayGrid record={days.data} view={view} unit={UNIT[measure]} picked={year} onPick={openYear} /> : <Waiting resource={days} />}
     </Panel>
@@ -81,17 +81,17 @@ export default function CalendarPage({ selection, status, frame, outline, versio
         if (Math.abs(x) > 60 && Math.abs(x) > 2 * Math.abs(y) && years.includes(next)) setYear(next);
       }}>
       <YearBar first={years[years.length - 1]} last={years[0]} year={year} onYear={setYear} />
-      <Step at={season} label={`The fire season of ${year}`}><Panel title={`The fire season of ${year}`} note={!found.length && seasons.data?.available ? 'This place burns evenly through the year, so it has no season.' : 'Click a month to open it. The light part is the season: from the day a tenth of its fire has happened to the day nine tenths have.'}>
+      <Step at={season} label={`The fire season of ${year}`}><Panel picture title={`The fire season of ${year}`} note={!found.length && seasons.data?.available ? 'This place burns evenly through the year, so it has no season.' : 'Click a month to open it. The light part is the season: from the day a tenth of its fire has happened to the day nine tenths have.'}>
         {found.length && scaled.data?.available ? <YearSeason record={scaled.data} seasons={seasons.data!} year={year} onMonth={openMonth} /> : <Waiting resource={seasons} empty={seasons.data?.available ? 'No part of the year burns faster than the rest.' : 'At least five complete years are needed to find a season.'} />}
       </Panel></Step>
-      <Panel title={`Every month of ${year}`} note={`Fire activity ${LABEL[measure]}. Click a month to open its days.`} action={count}
+      <Panel picture title={`Every month of ${year}`} note={`Fire activity ${LABEL[measure]}. Click a month to open its days.`} action={count}
         table={{ columns: ['Month', 'One scale', 'MODIS', 'VIIRS'], rows: MONTHS.map((name, m) => { const row = byMonth.get(`${year}-${String(m + 1).padStart(2, '0')}`); return [name, number(row?.harmonized), number(row?.modis), number(row?.viirs)]; }) }}>
         <Chart option={monthOption} height={230} label={`Every month of ${year}`} count={12} onPick={openMonth}
           say={m => `${MONTHS[m]} ${year}: ${number(byMonth.get(`${year}-${String(m + 1).padStart(2, '0')}`)?.[measure])}`} />
         {parts.length > 0 && <p className="after-table">Not every day is known in {parts.join(' and ')}.</p>}
       </Panel>
       {steps.month !== null && <Step at={month} label={`${MONTHS[steps.month]} ${year}`}>
-        <Panel title={`${MONTHS[steps.month]} ${year}, in detail`} note={`The bars show fire activity ${LABEL[measure]}. Click a day to find it in the calendar below.`} action={<div className="row-controls">{count}
+        <Panel picture title={`${MONTHS[steps.month]} ${year}, in detail`} note={`The bars show fire activity ${LABEL[measure]}. Click a day to find it in the calendar below.`} action={<div className="row-controls">{count}
           <span className="month-turn"><button className="icon-button" disabled={steps.month === 0} onClick={() => onSteps({ ...steps, year, month: steps.month! - 1 })}><Icon name="left" size={18} /><span className="sr-only">Earlier month</span></button>
           <button className="icon-button" disabled={steps.month === 11} onClick={() => onSteps({ ...steps, year, month: steps.month! + 1 })}><Icon name="right" size={18} /><span className="sr-only">Later month</span></button></span></div>}>
           <MonthDays record={days.data} measure={measure} name={NAME[measure]} unit={UNIT[measure]} year={year} month={steps.month} rows={rows} onDay={openInYear} onYear={setYear} selection={selection} frame={frame} outline={outline} skyKey={status.maptiler_key} />

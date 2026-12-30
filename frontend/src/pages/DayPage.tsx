@@ -182,7 +182,7 @@ export default function DayPage({ selection, version, regions, status, outline, 
       {!!seen.modis && !!seen.viirs && <p className="after-table">On this day VIIRS counted {number(seen.viirs / seen.modis, 1)} hot spots for each one from MODIS. That comes from its sharper camera and does not mean more fire.</p>}
     </Panel>
     {facts.length > 0 && <Panel title="Why this day stands out" note="Counted on one scale. Number 1 is the day with the most fire."><p className="day-lead">{value === 0 ? 'No fire was seen on this day.' : stands.length ? stands.join(' ') : 'It does not stand out. It was an ordinary day for the time of year.'}</p><dl className="day-facts">{facts.map(([name, text]) => <div key={name}><dt>{name}</dt><dd>{text}</dd></div>)}</dl></Panel>}
-    {looks.length > 0 && <Panel title="When the satellites saw it" note={`Hot spots by time of day, in ${zoneName(clock.zone)} time`}>
+    {looks.length > 0 && <Panel picture={`${whereName[0].toUpperCase()}${whereName.slice(1)}, ${dayName(day)}`} title="When the satellites saw it" note={`Hot spots by time of day, in ${zoneName(clock.zone)} time`}>
       {near && <p className="day-lead">You asked about <b>{clockName(minutesOf(clock.time))}</b>. {near.far === 0 ? 'Satellites saw fire in that hour' : 'The nearest look that saw fire was'} <b>between {clockName(near.start)} and {clockName(near.start + 60)}</b>, with {number(near.count)} {near.count === 1 ? 'hot spot' : 'hot spots'}.</p>}
       <Chart option={hoursOption} height={200} label="Hot spots by time of day" />
       <p className="after-table">The satellites pass over only a few times a day, so an empty hour does not mean that nothing burned.</p></Panel>}
@@ -211,10 +211,10 @@ export default function DayPage({ selection, version, regions, status, outline, 
       <p className="day-note"><a href={newsSearch(about, addDays(day, -2), addDays(day, 6))} target="_blank" rel="noreferrer">Look for these days in Google News</a></p>
     </Panel>}
     <div className="pair">
-      <Panel title="The week before and after" note="On one scale. Click a day to open it.">
+      <Panel picture title="The week before and after" note="On one scale. Click a day to open it.">
         <Chart option={aroundOption} height={220} label={`Fire from ${dayName(around[0].iso)} to ${dayName(around[14].iso)}`} count={15} say={i => `${dayName(around[i].iso)}: ${around[i].value == null ? 'not known' : amount(around[i].value!)}`} onPick={i => { if (at(one.data, around[i].iso) != null) onDay(around[i].iso); }} />
       </Panel>
-      <Panel title={`${dateName(day.slice(5))} in every year`} note="On one scale. Click a year to open the same date.">
+      <Panel picture title={`${dateName(day.slice(5))} in every year`} note="On one scale. Click a year to open the same date.">
         <Chart option={yearsOption} height={220} label={`Fire on ${dateName(day.slice(5))} of every year`} count={years.length} say={i => `${years[i].iso.slice(0, 4)}: ${years[i].value == null ? 'not known' : amount(years[i].value!)}`} onPick={i => { if (years[i].value != null) onDay(years[i].iso); }} />
       </Panel>
     </div>

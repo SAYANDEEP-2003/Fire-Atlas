@@ -16,6 +16,7 @@ export default function DownloadsPage({ selection, version }: PageProps) {
   return <div className="pair wide-left">
     <Panel title="Files" note={`For the chosen area, ${day(selection.start)} to ${day(selection.end)}`}>
       <ul className="files">{files.map(file => <li key={file.title}><a href={file.to} download><span className="file-type">{file.type}</span><span><b>{file.title}</b><small>{file.about}</small></span><Icon name="download" /></a></li>)}</ul>
+      <p className="after-table">Charts can be taken along too. The picture button at the top right of a chart saves it with its title, its place and what the colours mean.</p>
     </Panel>
     <Panel title="In words">
       {summary.data ? <><ul className="sentences">{summary.data.lines.map(line => <li key={line}>{line}</li>)}</ul>
