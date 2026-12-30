@@ -30,11 +30,12 @@ def accuracy_page(db: Store) -> str:
     if not tested:
         raise ValueError("The accuracy cannot be measured yet. Import MODIS and VIIRS for 2018 to 2022 first.")
     places = db.execute("SELECT name, synthetic FROM region ORDER BY name").fetchall()
+    named = ', '.join(row["name"] for row in places) if len(places) <= 12 else "the whole world"
     lines = ["# How accurate is the common scale?", ""]
     if any(row["synthetic"] for row in places):
         lines += ["**Made-up demo data. These figures test the method and say nothing about real NASA data.**", ""]
     lines += [f"Measured on {date.today():%d %B %Y} with NASA FIRMS standard data for "
-              f"{', '.join(row['name'] for row in places)}." if not any(row["synthetic"] for row in places)
+              f"{named}." if not any(row["synthetic"] for row in places)
               else f"Measured on {date.today():%d %B %Y}.", "",
               "The figure is the typical monthly error: all misses added up, as a share of what MODIS reported. Lower is better. "
               "Each year was worked out from VIIRS with factors that had not seen that year, and was then compared with MODIS.", ""]
@@ -43,7 +44,7 @@ def accuracy_page(db: Store) -> str:
         later = card["later_years"]
         lines += [f"## VIIRS on {NAMES[key]}", "",
                   f"{facts['overlap_days']:,} days were seen by both sensors. VIIRS reports {facts['viirs_per_modis']:.1f} detections "
-                  f"for each MODIS one. For the whole country the bias is {monthly['bias_percent']:+.1f}% and the correlation "
+                  f"for each MODIS one. For all places together the bias is {monthly['bias_percent']:+.1f}% and the correlation "
                   f"{monthly['correlation']:.3f}.", "",
                   "### Each year left out in turn", "", *_table(card["left_out"]), "",
                   f"### Factors from {later['made_from'][0]} to {later['made_from'][-1]}, tested on "

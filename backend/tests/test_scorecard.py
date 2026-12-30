@@ -46,6 +46,7 @@ def test_an_area_gets_the_error_of_its_size(world):
 
 def test_the_page_marks_made_up_data_and_is_never_saved_for_it(world, tmp_path):
     text = accuracy.accuracy_page(world[0])
+    assert "For all places together the bias is" in text
     assert "Made-up demo data" in text and "0.25° square" in text
     with pytest.raises(ValueError, match="made up"):
         accuracy.write_page(world[0], tmp_path / "accuracy.md")

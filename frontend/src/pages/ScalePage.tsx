@@ -69,8 +69,8 @@ export default function ScalePage({ selection, version, status }: PageProps) {
         : <Stat label="Hot spots per one from Terra" value={single.data ? number(single.data.aqua_per_terra, 1) : '–'} note="Aqua passes in the early afternoon, when more burns" />}
     </div> : <div className="stats">
       <Stat label={`${name} per MODIS detection`} value={facts.viirs_per_modis ? number(facts.viirs_per_modis, 1) : '–'} note="Before counting on one scale" />
-      <Stat label="Typical monthly error" value={percent(check?.monthly.fire_atlas?.typical_error_percent)} note={check ? 'On years that were left out' : 'Not tested yet'} />
-      <Stat label="Bias" value={signed(check?.monthly.fire_atlas?.bias_percent, 1)} note="0% would be neither high nor low" />
+      <Stat label="Typical monthly error" value={percent(check?.monthly.fire_atlas?.typical_error_percent)} note={check ? 'All places together, on years that were left out' : 'Not tested yet'} />
+      <Stat label="Bias" value={signed(check?.monthly.fire_atlas?.bias_percent, 1)} note="All places together. 0% would be neither high nor low" />
       <Stat label="Days seen by both" value={number(facts.overlap_days)} note={facts.calibration_years.length ? `${facts.calibration_years[0]} to ${facts.calibration_years[facts.calibration_years.length - 1]}` : 'None yet'} />
     </div>}
     {single.data && <Satellites data={single.data} chosen={wanted} partly={Boolean(selection.state || selection.bbox || selection.polygon)} />}
@@ -80,13 +80,13 @@ export default function ScalePage({ selection, version, status }: PageProps) {
     {facts.scorecard && <Scorecard card={facts.scorecard} name={name} />}
     <Panel title="When each instrument began, and when its fire record begins" note="The ring is the launch, and the dot is the camera’s first picture. The bar is NASA’s fire record, which starts some months later. Its bright part is stored here."><Records status={status} region={selection.region ?? status.regions[0]?.code ?? null} />
       {silent.length > 0 && <p className="after-table">Left out because the satellite was silent while others saw fire: {silent.map(([name, days]) => `${name} on ${number(days)} days`).join(', ')}. Silence is not counted as “no fire”.</p>}</Panel>
-    <Panel title="What the sensors report, and the single record made from them" note="Complete months. MODIS and one scale on top, VIIRS below on its own height, because it reports several times as many"
+    <Panel picture title="What the sensors report, and the single record made from them" note="Complete months. MODIS and one scale on top, VIIRS below on its own height, because it reports several times as many"
       table={{ columns: ['Month', 'One scale', 'MODIS', 'VIIRS'], rows: rows.map(row => [monthName(row.period_start), number(row.harmonized), number(row.modis), number(row.viirs)]) }}>
       {rows.length ? <Chart option={recordOption} height={388} label="MODIS, VIIRS and the merged record per month" /> : <Waiting resource={monthly} />}
       <Legend items={[{ color: '#b3b0ff', label: 'MODIS, Terra and Aqua together', kind: 'line' }, { color: SERIES.harmonized, label: 'One scale', kind: 'band' }, { color: SERIES.viirs, label: 'VIIRS, Suomi NPP and NOAA-20 together', kind: 'line' }]} />
     </Panel>
     {check && <div className="pair">
-      <Panel title="The test" note={`Each year was left out, then worked out from ${name} alone`}
+      <Panel picture="" title="The test" note={`Each year was left out, then worked out from ${name} alone`}
         table={{ columns: ['Month', 'MODIS reported', 'From VIIRS', 'With one ratio'], rows: months.map(row => [monthName(row.month), number(row.observed), number(row.fire_atlas), number(row.single_ratio)]) }}>
         <Chart option={testOption} height={240} label="MODIS as reported and as worked out from VIIRS" />
         <Legend items={[{ color: SERIES.modis, label: 'MODIS really reported', kind: 'line' }, { color: SERIES.harmonized, label: 'Worked out from VIIRS', kind: 'line' }]} />

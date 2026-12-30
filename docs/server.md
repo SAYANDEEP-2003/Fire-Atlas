@@ -26,7 +26,7 @@ flowchart LR
 | Stealing the Groq key, or using it up | It is in one file that only root can read, and only the part that knows no database gets it. Questions are taken from our own pages alone, up to 40 KB, twelve at once and then one every 45 seconds for each visitor. On Groq's free tier nothing can be charged |
 | Too many requests | An allowance for each visitor, a limit on what one question may read, and 15 seconds for a question to the database |
 | Listening in or posing as the site | https only, and only the site's own name is answered |
-| Other websites using the browser of a visitor | A strict list of what the page may load, no framing, and answers for our own pages on Vercel alone |
+| Other websites using the browser of a visitor | A strict list of what the page may load, no framing, and answers only for pages at the site's own name and at addresses on Vercel that begin with `fire-atlas` |
 | A news page that leads inside | The part that opens news pages checks that each address is on the public internet, connects to exactly that address, checks again after every forwarding, and takes plain text only. It cannot reach the database or Redis |
 | Known weaknesses | Exact versions with fingerprints for every Python package, and automatic security updates for the system. The PDF library brings Pillow along, which has an open weakness in reading damaged pictures. Fire Atlas never reads a picture |
 | Losing the data | A backup every Sunday on the same server. The record can also be loaded from NASA again |
@@ -65,7 +65,7 @@ Open the form again in Azure, fill in only what changes, and leave NASA's key em
 
 ### The pages on Vercel
 
-Import the repository under the name `fire-atlas`. `vercel.json` holds the settings, so there is nothing to fill in and no key to give. The server answers pages at `https://fire-atlas.vercel.app` and at the longer addresses that Vercel gives the same project. For another address, write `PAGES_ORIGIN=https://...` into `/etc/fireatlas/web.env` and start the website again.
+Import the repository under the name `fire-atlas`. `vercel.json` holds the settings, so there is nothing to fill in and no key to give. Vercel then gives it an address that begins with `fire-atlas`. This one is <https://fire-atlas-chi.vercel.app>. The server answers pages at `https://fire-atlas.vercel.app` and at addresses that begin with `https://fire-atlas-` there. For another address, write `PAGES_ORIGIN=https://...` into `/etc/fireatlas/web.env` and start the website again.
 
 To bring back a backup into an empty database:
 
