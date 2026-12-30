@@ -60,6 +60,9 @@ export function saidAfter(answer: string, gone: number): number {
   return last.index + last[0].length;
 }
 
+/** How the flame greets a visitor, by the hour on the visitor's own clock. */
+export const greetingAt = (hour: number) => hour >= 5 && hour < 12 ? 'Good morning' : hour >= 12 && hour < 17 ? 'Good afternoon' : hour >= 17 && hour < 22 ? 'Good evening' : 'Hello';
+
 /** What the flame does while nobody comes near it: it waves for a while, and after a long quiet time it falls asleep. */
 export function idleMood(quiet: number): 'waving' | 'sleeping' {
   return quiet < 40_000 ? 'waving' : 'sleeping';
