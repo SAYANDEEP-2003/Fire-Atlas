@@ -64,7 +64,7 @@ export default function MapPage({ selection, setSelection, regions, status, vers
   const [playing, setPlaying] = useState(false);
   const stage = useRef<HTMLDivElement>(null), { full, wide, turn } = useFull(stage);
   // The tools show their names, or only their pictures. A small screen begins with the pictures.
-  const [slim, setSlim] = useState(() => { const kept = remembered('map-tools'); return kept ? kept === 'slim' : window.innerWidth <= 820; });
+  const [slim, setSlim] = useState(() => { const kept = remembered('map-tools'); return kept ? kept === 'slim' : window.innerWidth <= 820 || window.innerHeight <= 520; });
   const shownMonth = month ?? lastMonth;
 
   // Single hot spots are shown for a drawn area. A whole country has far too many to tell apart.
@@ -107,7 +107,7 @@ export default function MapPage({ selection, setSelection, regions, status, vers
       {mode !== 'difference' && <MapSwitch measure={measure} onMeasure={setMeasure} points={mode === 'points'} />}
     </div>
     <div className={`map-tools ${slim ? 'is-slim' : ''}`} role="group" aria-label="Map tools">
-      <button className="map-tools-size" aria-expanded={!slim} title={slim ? 'Show the names' : 'Show only the pictures'} onClick={() => { setSlim(!slim); remember('map-tools', slim ? 'wide' : 'slim'); }}><Icon name="lines" size={16} /><span className="sr-only">{slim ? 'Show the names of the tools' : 'Show only the pictures of the tools'}</span></button>
+      <button className="map-tools-size" aria-expanded={!slim} onClick={() => { setSlim(!slim); remember('map-tools', slim ? 'wide' : 'slim'); }}><Icon name="lines" size={16} /><span>{slim ? 'Expand' : 'Collapse'}</span></button>
       <button title={slim ? 'Rectangle' : undefined} aria-pressed={drawing === 'rectangle'} onClick={() => setDrawing(drawing === 'rectangle' ? 'none' : 'rectangle')}><Icon name="rectangle" size={16} /><span>Rectangle</span></button>
       <button title={slim ? 'Polygon' : undefined} aria-pressed={drawing === 'polygon'} onClick={() => setDrawing(drawing === 'polygon' ? 'none' : 'polygon')}><Icon name="polygon" size={16} /><span>Polygon</span></button>
       <button title={slim ? 'Fly to area' : undefined} onClick={() => setResets(resets + 1)}><Icon name="home" size={16} /><span>Fly to area</span></button>

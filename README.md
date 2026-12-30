@@ -427,6 +427,7 @@ The newest day comes first.
 - **Added:** headlines in other languages are translated by the model of the flame when there is no translator
 - **Added:** a waiting line for many visitors at once. The same question is worked out once, and a page asks again by itself when the server is busy
 - **Added:** the import stops before the disk is full, and says so
+- **Changed:** the button with three lines on the map says Expand when the side bar is closed, and Collapse when it is open
 - **Changed:** the ring on Home is drawn anew: each day is a small tile, and strong fire glows
 - **Changed:** the page of a day is for reading only. The flame greets by the time of day and no longer has a pause button
 - **Changed:** news is only about fire, heat, drought and smoke, never politics, films or sport, and only from the chosen place and dates. Forest and field fires come first

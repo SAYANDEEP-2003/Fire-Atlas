@@ -212,6 +212,8 @@ table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nu
 .map-tools .map-tools-size { margin-bottom: 4px; padding-bottom: 9px; border-radius: 10px 10px 0 0; border-bottom: 1px solid #2a3d52; }
 .map-tools .map-tools-size[aria-expanded=true] { background: none; }
 .map-tools.is-slim button { padding: 9px 10px; } .map-tools.is-slim button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.map-tools.is-slim .map-tools-size { position: relative; }
+.map-tools.is-slim .map-tools-size:is(:hover, :focus-visible) span { width: auto; height: auto; clip-path: none; right: calc(100% + 12px); top: 50%; transform: translateY(-50%); padding: 5px 11px; border-radius: 7px; font-size: 13.500px; line-height: 1.4; color: var(--page); background: var(--strong); pointer-events: none; }
 .map-tools.is-slim ~ .map-side { right: 72px; }
 .map-tools button:hover { background: var(--raised); color: var(--strong); }
 .map-tools button[aria-pressed=true], .map-tools button[aria-expanded=true] { background: #2a3d53; color: var(--strong); }
@@ -794,7 +796,7 @@ main.is-home { max-width: none; padding: 0; }
   .film-text.is-hero > i { display: none; }
   .map-stage { height: calc(100vh - 66px); height: calc(100svh - 66px); min-height: 290px; }
   .map-stage .map-bottom, .place-map .map-bottom { display: none; } .map-stage .map-title span { display: none; } .map-title { padding: 5px 13px; } .map-title b { font-size: 14px; }
-  .map-top { top: 8px; left: 8px; gap: 5px; } .map-tools { top: 8px; right: 8px; padding: 3px; } .map-tools button { font-size: 0; gap: 0; padding: 9px; }
+  .map-top { top: 8px; left: 8px; gap: 5px; } .map-tools { top: 8px; right: 8px; padding: 3px; } .map-tools.is-slim button { gap: 0; padding: 9px; } .map-tools button { padding: 7px 11px 7px 9px; }
   .map-side { right: 58px; top: 8px; max-height: calc(100% - 16px); z-index: 4; } .place-map .map-side { right: 12px; }
   .timeline { left: 8px; right: 60px; bottom: 8px; padding: 4px 8px 4px 5px; max-width: none; } .timeline-play { width: 36px; height: 36px; }
   .map-stage .maplibregl-ctrl-group, .map-stage .maplibregl-ctrl-scale { display: none; }
