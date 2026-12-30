@@ -5,6 +5,7 @@
 Fire Atlas takes the fire hot spots of two kinds of NASA sensor and turns them into one continuous record. You can then ask whether a month really had more fire than usual, and get an answer that does not depend on which satellite was looking.
 
 - **Challenge:** [NASA Space Apps 2026](https://www.spaceappschallenge.org/), "Harmonization of MODIS and VIIRS Hot Spots"
+- **Website:** <https://fire-atlas-chi.vercel.app>
 - **Data:** [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/)
 - **Needs:** Python 3.10 or newer and PostgreSQL. No Docker.
 - **Status:** Complete. It runs on your computer and on a public server.
@@ -16,23 +17,24 @@ Fire Atlas takes the fire hot spots of two kinds of NASA sensor and turns them i
 ## Table of contents
 
 1. [Why this project](#why-this-project)
-2. [How it works](#how-it-works)
-3. [The data](#the-data)
-4. [The common scale](#the-common-scale)
-5. [How the scale is tested](#how-the-scale-is-tested)
-6. [What "usual" means](#what-usual-means)
-7. [Fire seasons](#fire-seasons)
-8. [The pages](#the-pages)
-9. [Tech stack](#tech-stack)
-10. [Folder structure](#folder-structure)
-11. [Run it locally](#run-it-locally)
-12. [API](#api)
-13. [Security](#security)
-14. [Limitations](#limitations)
-15. [What comes next](#what-comes-next)
-16. [Changes by date](#changes-by-date)
-17. [Credits](#credits)
-18. [License](#license)
+2. [What the challenge asks](#what-the-challenge-asks)
+3. [How it works](#how-it-works)
+4. [The data](#the-data)
+5. [The common scale](#the-common-scale)
+6. [How the scale is tested](#how-the-scale-is-tested)
+7. [What "usual" means](#what-usual-means)
+8. [Fire seasons](#fire-seasons)
+9. [The pages](#the-pages)
+10. [Tech stack](#tech-stack)
+11. [Folder structure](#folder-structure)
+12. [Run it locally](#run-it-locally)
+13. [API](#api)
+14. [Security](#security)
+15. [Limitations](#limitations)
+16. [What comes next](#what-comes-next)
+17. [Changes by date](#changes-by-date)
+18. [Credits](#credits)
+19. [License](#license)
 
 ---
 
@@ -43,6 +45,22 @@ MODIS has reported fires from space since November 2000, and VIIRS since January
 Put the two records together and fire seems to explode in 2012, when only the sensor changed. Drop one of them and you lose either the long history or the recent years.
 
 Fire Atlas was built to answer one question: **how do you compare 26 years of fire when the sensor changed halfway?**
+
+## What the challenge asks
+
+[The challenge](https://www.spaceappschallenge.org/2026/challenges/modis-and-viirs-hot-spots/) asks for a web application in which the sensor of origin no longer matters.
+
+| It asks for | Where it is |
+|---|---|
+| MODIS and VIIRS as one consistent record | [The common scale](#the-common-scale), and the One scale page with its test |
+| A calendar of burning from the early 2000s to today | Calendar: every day of the record, one row per year |
+| Which months and years had the most fire | Calendar and Overview |
+| The current month against the historical median | The first sentence of Overview, and Compare |
+| How a current fire compares with earlier ones | The page of a day, with the same date in every year |
+| A region and dates of one's own | A country, a state, a rectangle, a shape drawn on the map, or a latitude and longitude |
+| Analytics and visualizations to download | CSV files, a region report as PDF, and a button that saves a chart as a picture |
+| A CSV file of the hot spots | Downloads |
+| Colours that everyone can read | Every ramp goes steadily from dark to bright, and the map also has Viridis and Cividis. Charts can be switched to their numbers |
 
 ## How it works
 
@@ -167,7 +185,9 @@ For each year, the season starts when a tenth of its fire has happened, ends whe
 | A day | Where it burned and at what hours, how it compares with other years, likely reasons, the weather, the news, and [a flame that explains the page](#the-flame-on-the-page-of-a-day-optional) |
 | Compare | Two months, years, date ranges or places side by side, or a month against its usual |
 | One scale | How MODIS and VIIRS become one record, how exact that is, and when each satellite was launched and began its fire record |
-| Downloads | The same numbers as CSV files, and a [region report](#the-region-report): an illustrated PDF of about 12 pages |
+| Downloads | The numbers as CSV files, and a [region report](#the-region-report): an illustrated PDF of about 12 pages |
+
+Charts have a button that saves them as a picture, with title, place, colours and source. To choose an area of your own, draw it on the map, or open Layers there and type a latitude and a longitude.
 
 The pages fit a laptop, a tablet and a phone, upright and sideways. The address of a page holds the place and the dates, so a copied link opens the same view.
 
@@ -217,7 +237,7 @@ fire-atlas/
 │   │   ├── news.py, about.py     news of a place on a day, and whether a story is about fire there
 │   │   ├── summaries.py          a publisher's own headline and short description
 │   │   ├── translate.py          headlines in English
-│   │   ├── chat.py               questions about a day, answered by a model at Groq
+│   │   ├── chat.py               the answers of the flame, by a model at Groq
 │   │   ├── ingest/               read FIRMS files, download them, import the whole world
 │   │   ├── harmonization/        the common scale, its tests, and silent satellites
 │   │   ├── analysis/             counts, days, seasons, the usual month, pieces of the map
@@ -236,6 +256,7 @@ fire-atlas/
 │   │   ├── App.tsx, address.ts   the frame of the pages, and links that open the same view
 │   │   ├── api.ts, loading.ts    questions to the web API
 │   │   ├── memory.ts, needs.ts   answers that are remembered, and what a page will ask for
+│   │   ├── picture.ts            saves a chart as a picture
 │   │   ├── map/                  the globe in pieces, fire, streets and satellite pictures
 │   │   ├── home/                 the opening page and its scenes
 │   │   ├── pages/                one file for each page
@@ -313,7 +334,7 @@ Without a key, the news shows stories in English. With a key of [Azure Translato
 
 With a key of [Groq](https://console.groq.com/keys), a small flame sits at the bottom right of the page of a day, and on no other page. It waves, and after a long quiet time it falls asleep. A click opens a small window with ready questions and a line to type your own. The flame looks up the answer on its laptop and then tells it, in writing.
 
-It explains the figures on that page and takes them from nowhere else, in a few sentences or in detail. A button in the window keeps it still, and it stays still for visitors who switched animations off on their device. Groq's free tier needs no card and allows a few questions a minute. Without a key there is no flame.
+It explains the figures on that page and takes them from nowhere else, in a few sentences or in detail. It also answers general questions about itself, about Fire Atlas and about NASA's fire data. Other questions it turns down in a friendly way. A button in the window keeps it still, and it stays still for visitors who switched animations off on their device. Groq's free tier needs no card and allows a few questions a minute. Without a key there is no flame.
 
 1. Make a free account at Groq and a key.
 2. Add it to the file `.env`: `GROQ_API_KEY=your-key`. It stays on the server. The browser never gets it.
@@ -354,7 +375,7 @@ All addresses start with `/api/v1`. [The API in full](docs/api.md) has every add
 | `/sensors`, `/satellites`, `/harmonization` | the sensors as reported, and the common scale with its test |
 | `/map/piece/...`, `/map/brightest` | one piece of the globe: density, honeycomb or single hot spots |
 | `/map/grid`, `/map/months`, `/map/difference`, `/map/hotspots`, `/map/steady` | whole areas for the map |
-| `/day`, `/day/.../weather`, `/day/.../news`, `/day/.../chat` | one day in detail, its weather, its news, and questions about it |
+| `/day`, `/day/.../weather`, `/day/.../news`, `/day/.../chat` | one day in detail, its weather, its news, and questions to the flame |
 | `/summary`, `/imagery`, `/reports/...` | the selection in sentences, NASA pictures of a day, CSV files and a PDF |
 
 On your own computer there are also addresses to import and to make demo data. The public website does not have them.
@@ -382,6 +403,17 @@ The pages hold no secret, and the server behind them can only read. The database
 ## Changes by date
 
 The newest day comes first.
+
+### December 31, 2026
+
+- **Added:** a button that saves a chart, or the calendar of all days, as a picture with its title, place, colours and source
+- **Added:** a latitude and a longitude choose the area around that point on the map
+- **Added:** the flame also answers general questions about itself, about Fire Atlas and about NASA's fire data
+- **Added:** what the challenge asks for, and where to find it, in this README
+- **Fixed:** the axis of a chart with very little fire showed the same number several times
+- **Fixed:** One scale says that its first figures are for all places together
+- **Fixed:** the API and server documents named an address that no longer exists and left out two that do
+- **Removed:** two charts that no page used any more, with their styles
 
 ### December 30, 2026
 
