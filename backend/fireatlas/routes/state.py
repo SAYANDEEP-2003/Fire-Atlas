@@ -43,8 +43,7 @@ def status(db: Db) -> dict:
               "maptiler_key": settings.maptiler_key or None}
     if settings.public_site:
         return {**answer, "public": True}
-    return {**answer, "public": False, "key_configured": bool(settings.firms_api_key),
-            "explain_configured": bool(settings.llm_api_key and settings.llm_model), "import": jobs.state()}
+    return {**answer, "public": False, "key_configured": bool(settings.firms_api_key), "import": jobs.state()}
 
 
 @router.get("/progress", tags=["App"])

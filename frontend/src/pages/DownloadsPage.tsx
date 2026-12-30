@@ -1,10 +1,9 @@
 import { areaQuery, link, useApi, type Summary } from '../api';
-import Ask from '../components/Ask';
 import { Icon, Panel, Waiting } from '../components/ui';
 import { day } from '../format';
 import type { PageProps } from './types';
 
-export default function DownloadsPage({ selection, version, status }: PageProps) {
+export default function DownloadsPage({ selection, version }: PageProps) {
   const query = areaQuery(selection), place = areaQuery(selection, false);
   const summary = useApi<Summary>(link('/summary', query), version);
   const files = [
@@ -20,8 +19,7 @@ export default function DownloadsPage({ selection, version, status }: PageProps)
     </Panel>
     <Panel title="In words">
       {summary.data ? <><ul className="sentences">{summary.data.lines.map(line => <li key={line}>{line}</li>)}</ul>
-        <a className="button quiet" href={summary.data.imagery.browse_url} target="_blank" rel="noreferrer">NASA satellite picture of {day(summary.data.imagery.day)}</a>
-        <Ask selection={selection} ready={Boolean(status.explain_configured)} /></> : <Waiting resource={summary} />}
+        <a className="button quiet" href={summary.data.imagery.browse_url} target="_blank" rel="noreferrer">NASA satellite picture of {day(summary.data.imagery.day)}</a></> : <Waiting resource={summary} />}
     </Panel>
   </div>;
 }

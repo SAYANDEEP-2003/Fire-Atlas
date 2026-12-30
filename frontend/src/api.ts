@@ -27,7 +27,7 @@ export interface Status {
   /** MapTiler's key for the sharp satellite pictures, when the server has one. Everyone who opens the page can see it, so it only works for this site. */
   maptiler_key?: string | null;
   /** The public website leaves the rest out, because nobody can import there. */
-  public: boolean; key_configured?: boolean; explain_configured?: boolean;
+  public: boolean; key_configured?: boolean;
   import?: { running: boolean; message: string; progress: number; error: string | null };
 }
 export interface Bucket {

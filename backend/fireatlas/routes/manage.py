@@ -1,15 +1,14 @@
-"""Importing, demo data, the key and the optional language model. The public website does not have these addresses."""
+"""Importing, demo data and the key. The public website does not have these addresses."""
 from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from fireatlas import jobs
-from fireatlas.analysis.summary import explain
 from fireatlas.areas import find_country
 from fireatlas.config import get_settings
 from fireatlas.key import check_key
-from fireatlas.routes.common import AreaQuery, Db, Range, written_summary
+from fireatlas.routes.common import Db
 
 router = APIRouter()
 
@@ -55,15 +54,3 @@ def start_demo(db: Db) -> dict:
     if not jobs.start_demo():
         raise HTTPException(409, "Another import is running.")
     return jobs.state()
-
-
-class Question(BaseModel):
-    question: str = Field(min_length=3, max_length=500)
-
-
-@router.post("/explain", tags=["Analysis"])
-def explain_selection(request: Question, db: Db, area: AreaQuery, dates: Range) -> dict:
-    """Optional: a language model answers from the summary. Needs LLM_API_KEY and LLM_MODEL."""
-    lines = written_summary(db, area, dates)
-    answer, source = explain(lines, request.question.strip())
-    return {"answer": answer, "source": source, "lines": lines}

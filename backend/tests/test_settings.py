@@ -8,7 +8,7 @@ from fireatlas.database import StoreMissing, connect
 @pytest.fixture
 def env_file(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "PROJECT_ROOT", tmp_path)
-    for name in ("FIRMS_API_KEY", "FIREATLAS_DATA_DIR", "DATABASE_URL", "DATABASE_PASSWORD", "LLM_API_KEY", "LLM_MODEL"):
+    for name in ("FIRMS_API_KEY", "FIREATLAS_DATA_DIR", "DATABASE_URL", "DATABASE_PASSWORD"):
         monkeypatch.delenv(name, raising=False)
     return tmp_path / ".env"
 
