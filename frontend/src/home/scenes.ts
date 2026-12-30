@@ -5,7 +5,7 @@ import { FIRE, LAKES, RIVERS } from './spots.ts';
 type Ctx = CanvasRenderingContext2D;
 export type Ring = [number, number][];
 /** `at` is how far through its year a day is, from 0 to 1, and `day` counts the days since 1970. */
-export interface DayLight { year: number; at: number; day: number; color: string; size: number }
+export interface DayLight { year: number; at: number; day: number; color: string }
 /** A line on the ball, with its middle and how far it reaches from there, so that lines behind the Earth are skipped. */
 export interface Line { at: Float32Array; middle: [number, number, number]; reach: number }
 export interface World { rings: Line[]; lakes: Line[]; rivers: Line[]; days: DayLight[];
@@ -34,6 +34,8 @@ export const fineLines = (fine: Fine) => {
   const open = (list: number[][]) => list.map(steps => { const made = new Float32Array(steps.length / 2 * 3); let x = 0, y = 0; for (let i = 0, k = 0; i < steps.length; i += 2) { x += steps[i]; y += steps[i + 1]; const spot = onBall(x / 100, y / 100); made[k++] = spot[0]; made[k++] = spot[1]; made[k++] = spot[2]; } return asLine(made); });
   return { rings: open(fine.land), lakes: open(fine.lakes), rivers: open(fine.rivers) };
 };
+/** Quiet days stay dark, so that the fire seasons stand out. */
+const dayColor = (part: number) => { const [r, g, b] = rampColor(RAMPS.ember.stops, .03 + .97 * part ** 1.35).match(/\d+/g)!.map(Number), seen = .55 + .45 * ease(part / .45); return `rgb(${Math.round(mix(22, r, seen))},${Math.round(mix(30, g, seen))},${Math.round(mix(42, b, seen))})`; };
 /** Every year has a fixed ring, from the year in which the satellites' record begins. So the picture looks the same however many years are loaded. */
 export function buildWorld(rings: Ring[], record: { first: string; values: (number | null)[] } | null, begin = '2000-11-01'): World {
   const thin = rings.filter(ring => ring.length > 8).map(ring => {
@@ -54,7 +56,7 @@ export function buildWorld(rings: Ring[], record: { first: string; values: (numb
       if (value == null) { empty ??= time; return; }
       close(time);
       const part = value ? Math.min(1, share(value, top)) : 0;
-      days.push({ year, at, day: time / 86400000, color: part ? rampColor(RAMPS.ember.stops, .12 + .88 * part) : '#1a2735', size: .55 + .75 * part });
+      days.push({ year, at, day: time / 86400000, color: part ? dayColor(part) : '#16222f' });
     });
     close(start + (record.values.length - 1) * 86400000);
   }
@@ -261,29 +263,58 @@ function oneScale(ctx: Ctx, x: number, y: number, size: number, u: number, alpha
 }
 
 const MONTH_LETTERS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-/** Every day of the record as a point of light: a ring for each year, from the inside out, and January on top. */
+/** The ring with every day in it, painted once for each size. The scene then shows as much of it as has been told. */
+let drum: { world: World; size: number; sheet: HTMLCanvasElement } | null = null;
+const spin = (when: number) => (when % 1) * TURN - Math.PI / 2;
+function wholeRing(world: World, size: number, inner: number, step: number) {
+  if (drum?.world === world && drum.size === size) return drum;
+  const sheet = document.createElement('canvas'); sheet.width = sheet.height = size * 2; const paint = sheet.getContext('2d')!, thick = step * .43;
+  paint.translate(size, size);
+  // A thin line where nothing is loaded. It is no day, and it says nothing about fire.
+  paint.strokeStyle = '#1b2a39'; paint.lineWidth = Math.max(1, step * .12);
+  for (const [from, to] of world.blank) {
+    paint.beginPath();
+    for (let k = 0, steps = Math.max(1, Math.ceil((to - from) * 120)); k <= steps; k++) { const year = mix(from, to, k / steps), r = inner + (year - world.first + .5) * step; paint.lineTo(Math.cos(spin(year)) * r, Math.sin(spin(year)) * r); }
+    paint.stroke();
+  }
+  // Each day is a small tile that follows the curve, a little wider than a day, so that no gap shows between two of them.
+  for (const day of world.days) {
+    const r = inner + (day.year - world.first + day.at + .5) * step, from = spin(day.at) - .0014, to = from + TURN / 366 + .0028, [a, b, c, d] = [Math.cos(from), Math.sin(from), Math.cos(to), Math.sin(to)];
+    paint.fillStyle = day.color; paint.beginPath(); paint.moveTo(a * (r - thick), b * (r - thick)); paint.lineTo(a * (r + thick), b * (r + thick)); paint.lineTo(c * (r + thick), d * (r + thick)); paint.lineTo(c * (r - thick), d * (r - thick)); paint.fill();
+  }
+  return drum = { world, size, sheet };
+}
+/** Every day of the record: a ring for each year, from the inside out, and January on top. */
 function rings(ctx: Ctx, world: World, x: number, y: number, size: number, part: number, alpha: number) {
   if (alpha <= .01 || !world.days.length) return;
-  const count = world.last - world.first + 1, inner = size * .33, step = (size * .93 - inner) / count, shown = Math.floor(world.days.length * part);
+  const count = world.last - world.first + 1, inner = size * .31, step = (size * .89 - inner) / (count + .5), shown = Math.floor(world.days.length * part);
+  const dense = ctx.getTransform?.().a || 1, wide = Math.max(8, Math.round(size * dense)), scale = wide / size, { sheet } = wholeRing(world, wide, inner * scale, step * scale);
+  const day = world.days[Math.max(0, shown - 1)], now = shown ? day.year + day.at + 1 / 366 : world.first, turnAt = (when: number, more = .5): [number, number] => { const r = inner + (when - world.first + more) * step; return [x + Math.cos(spin(when)) * r, y + Math.sin(spin(when)) * r]; };
   ctx.save();
-  // A thin line where nothing is loaded. It is no day, and it says nothing about fire.
-  ctx.globalAlpha = alpha; ctx.strokeStyle = '#263a4d'; ctx.lineWidth = Math.max(.7, step * .2);
-  for (const [from, to] of world.blank) {
-    ctx.beginPath();
-    for (let k = 0, steps = Math.max(1, Math.ceil((to - from) * 90)); k <= steps; k++) { const year = mix(from, to, k / steps), angle = year % 1 * TURN - Math.PI / 2, r = inner + (year - world.first) * step; ctx.lineTo(x + Math.cos(angle) * r, y + Math.sin(angle) * r); }
-    ctx.stroke();
+  // The warmth around the ring grows with it.
+  const edge = inner + (now - world.first + .5) * step, warm = ctx.createRadialGradient(x, y, edge * .86, x, y, edge * 1.32);
+  warm.addColorStop(0, 'rgba(255,122,44,.2)'); warm.addColorStop(.4, 'rgba(255,122,44,.13)'); warm.addColorStop(1, 'rgba(255,122,44,0)');
+  ctx.globalAlpha = alpha; ctx.fillStyle = warm; ctx.beginPath(); ctx.arc(x, y, edge * 1.32, 0, TURN); ctx.arc(x, y, inner + step * .5, 0, TURN, true); ctx.fill();
+  // The months, as fine lines behind the days.
+  ctx.globalAlpha = alpha * .5; ctx.strokeStyle = '#1d2c3c'; ctx.lineWidth = 1; ctx.beginPath();
+  for (let i = 0; i < 12; i++) { const angle = i / 12 * TURN - Math.PI / 2; ctx.moveTo(x + Math.cos(angle) * inner, y + Math.sin(angle) * inner); ctx.lineTo(x + Math.cos(angle) * size * .93, y + Math.sin(angle) * size * .93); }
+  ctx.stroke();
+  // Everything inside the last turn has been told. The edge runs along the days like the groove of a record.
+  ctx.save(); ctx.beginPath();
+  for (let k = 0; k <= 180; k++) ctx.lineTo(...turnAt(now - 1 + k / 180, 1));
+  if (part >= 1) ctx.arc(x, y, size, 0, TURN);
+  ctx.closePath(); ctx.clip();
+  ctx.globalAlpha = alpha; ctx.drawImage(sheet, x - size, y - size, size * 2, size * 2);
+  ctx.restore();
+  if (shown > 0 && part < 1) {
+    const [hx, hy] = turnAt(now); ctx.globalCompositeOperation = 'lighter';
+    for (let i = 1; i < 26 && shown > i * 3; i++) { const old = world.days[shown - i * 3], [ox, oy] = turnAt(old.year + old.at); stamp(ctx, '#ff8a3d', ox, oy, step * 1.5, alpha * .3 * (1 - i / 26)); }
+    stamp(ctx, '#ffb066', hx, hy, size * .1, alpha); ctx.globalCompositeOperation = 'source-over';
   }
-  for (let i = 0; i < shown; i++) {
-    const day = world.days[i], angle = day.at * TURN - Math.PI / 2, r = inner + (day.year - world.first + day.at) * step, dot = step * day.size * .62, fresh = clamp((i - shown + 420) / 420);
-    ctx.globalAlpha = alpha * mix(.92, 1, fresh); ctx.fillStyle = day.color; const s = dot * (1 + fresh * .7);
-    ctx.fillRect(x + Math.cos(angle) * r - s, y + Math.sin(angle) * r - s, s * 2, s * 2);
-  }
-  if (shown > 0 && part < 1) { const day = world.days[shown - 1], angle = day.at * TURN - Math.PI / 2, r = inner + (day.year - world.first + day.at) * step; ctx.globalCompositeOperation = 'lighter'; stamp(ctx, '#ffb066', x + Math.cos(angle) * r, y + Math.sin(angle) * r, size * .1, alpha); ctx.globalCompositeOperation = 'source-over'; }
-  ctx.globalAlpha = alpha; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#8c9bab'; ctx.font = `400 ${Math.max(10, size * .038)}px "Archivo Variable", sans-serif`;
+  ctx.globalAlpha = alpha; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#9fb0c0'; ctx.font = `500 ${Math.max(10, size * .038)}px "Archivo Variable", sans-serif`;
   MONTH_LETTERS.forEach((name, i) => { const angle = (i + .5) / 12 * TURN - Math.PI / 2; ctx.fillText(name, x + Math.cos(angle) * size, y + Math.sin(angle) * size); });
-  const day = world.days[Math.max(0, shown - 1)];
-  ctx.fillStyle = '#f3efe6'; ctx.font = `720 ${size * .2}px "Archivo Variable", sans-serif`; ctx.fillText(String(day.year), x, y - size * .015);
-  ctx.fillStyle = '#8c9bab'; ctx.font = `400 ${Math.max(11, size * .046)}px "Archivo Variable", sans-serif`; ctx.fillText(`${Math.max(1, shown).toLocaleString('en')} days`, x, y + size * .13);
+  ctx.fillStyle = '#f3efe6'; ctx.font = `720 ${size * .19}px "Archivo Variable", sans-serif`; ctx.fillText(String(day.year), x, y - size * .015);
+  ctx.fillStyle = '#8c9bab'; ctx.font = `400 ${Math.max(11, size * .044)}px "Archivo Variable", sans-serif`; ctx.fillText(`${Math.max(1, shown).toLocaleString('en')} days`, x, y + size * .125);
   ctx.restore();
 }
 
