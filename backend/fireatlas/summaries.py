@@ -1,4 +1,4 @@
-"""The short description that a publisher gives of its own story.
+"""The headline and the short description that a publisher gives of its own story.
 
 News pages carry one or two sentences about themselves for search engines and link previews.
 Fire Atlas shows them under the headline, shortened, with the link to the story. Nothing is made
@@ -124,19 +124,28 @@ def fetch(url: str) -> tuple[bytes, str]:
     raise NotAllowed("forwarded too often")
 
 
-class _Description(HTMLParser):
-    """Finds the descriptions in the head of a page."""
+class _Head(HTMLParser):
+    """Finds the headline, the descriptions and the name of the paper in the head of a page."""
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.found: dict[str, str] = {}
+        self.in_title = False
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.in_title = tag == "title" and "title" not in self.found
         if tag == "meta":
             facts = dict(attrs)
             name = (facts.get("property") or facts.get("name") or "").lower()
-            if name in {"og:description", "description", "twitter:description"} and facts.get("content"):
+            if name in {"og:description", "description", "twitter:description", "og:title", "og:site_name"} and facts.get("content"):
                 self.found.setdefault(name, facts["content"] or "")
+
+    def handle_data(self, data: str) -> None:
+        if self.in_title:
+            self.found["title"] = (self.found.get("title", "") + data)[:1000]
+
+    def handle_endtag(self, tag: str) -> None:
+        self.in_title = False
 
 
 def _decoded(body: bytes, code: str) -> str:
@@ -168,26 +177,51 @@ def _about(text: str, title: str) -> bool:
     return bool(pieces(text, length) & pieces(title, length))
 
 
-def description_of(body: bytes, code: str, title: str) -> str | None:
-    page = _Description()
-    page.feed(_decoded(body, code))
+def _line(text: str) -> str:
+    text = re.sub(r"<[^>]*>", " ", text)
+    return " ".join("".join(letter if letter.isprintable() else " " for letter in text).split())
+
+
+def _description(found: dict[str, str], title: str) -> str | None:
     for name in ("og:description", "description", "twitter:description"):
-        text = re.sub(r"<[^>]*>", " ", page.found.get(name, ""))
-        text = " ".join("".join(letter if letter.isprintable() else " " for letter in text).split())
+        text = _line(found.get(name, ""))
         if len(text) >= SHORTEST and text.casefold() != title.casefold() and _about(text, title):
             return shorten(text)
     return None
 
 
-def summary_of(url: str, title: str) -> str | None:
+def _headline(found: dict[str, str], host: str) -> str | None:
+    """The headline without the name of the paper, which many pages put behind it."""
+    text = _line(found.get("og:title") or found.get("title", ""))
+    begin, mark, end = max((text.rpartition(mark) for mark in (" | ", " - ", " – ", " — ", " :: ")), key=lambda parts: len(parts[0]))
+    paper = re.sub(r"\W", "", end).casefold()
+    if mark and len(begin) >= 15 and paper and (paper in re.sub(r"\W", "", host).casefold() or paper == re.sub(r"\W", "", found.get("og:site_name", "")).casefold()):
+        text = begin.strip()
+    return text[:240] if len(text) >= 15 else None
+
+
+def _head(body: bytes, code: str) -> dict[str, str]:
+    page = _Head()
+    page.feed(_decoded(body, code))
+    return page.found
+
+
+def description_of(body: bytes, code: str, title: str) -> str | None:
+    return _description(_head(body, code), title)
+
+
+def story_of(url: str, title: str | None = None) -> tuple[str | None, str | None]:
+    """The headline and the description of the page behind an address. A headline that is known already is kept."""
     try:
-        return description_of(*fetch(url), title)
+        found = _head(*fetch(url))
+        title = title or _headline(found, urllib.parse.urlsplit(url).hostname or "")
+        return title, _description(found, title) if title else None
     except Exception as error:      # any page may be broken in its own way, and none of them matters
-        log.info("A news page gave no summary: %s", type(error).__name__)
-        return None
+        log.info("A news page gave nothing: %s", type(error).__name__)
+        return title, None
 
 
-def summaries(stories: list[tuple[str, str]]) -> list[str | None]:
-    """The summary of each (address, headline), or None."""
+def stories(addresses: list[tuple[str, str | None]]) -> list[tuple[str | None, str | None]]:
+    """The headline and the description of each (address, headline if known), or None."""
     with ThreadPoolExecutor(AT_ONCE) as pool:
-        return list(pool.map(lambda story: summary_of(*story), stories))
+        return list(pool.map(lambda story: story_of(*story), addresses))

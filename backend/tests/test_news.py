@@ -1,0 +1,169 @@
+"""The news of a day, with pretend sources in place of the real ones."""
+import io
+import time
+import zipfile
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from test_about import POONCH
+
+from fireatlas import asking, news, outside
+
+ASK = "/api/v1/day/2026-06-13/news"
+
+
+def article(title, n=1, language="English", land="India", day="20260613"):
+    return {"title": title, "url": f"https://www.paper{n}.example/story", "seendate": f"{day}T101500Z", "language": language, "sourcecountry": land}
+
+
+def daily(*rows):
+    """A daily file with one event for each (address, place)."""
+    lines = ["\t".join([str(n), "20260613", *[""] * 33, "4", "Delhi, Delhi, India", "IN", "IN07", "28.6", "77.2", "-1", "4", "", "", "", "", "", "",
+                        "4", place, "IN", "IN21", "20.4", "85.8", "-2", "20260613", url]) for n, (url, place) in enumerate(rows)]
+    packed = io.BytesIO()
+    with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED) as folder:
+        folder.writestr("20260613.export.CSV", "\n".join(lines) + "\n")
+    return packed.getvalue()
+
+
+class Sources:
+    def __init__(self):
+        self.search, self.files, self.pages, self.english, self.asked, self.fetched = [], {}, {}, {}, [], []
+
+
+@pytest.fixture
+def sources(monkeypatch):
+    here = Sources()
+
+    def ask(address, values, seconds=0):
+        here.asked.append(values)
+        found = here.search(values) if callable(here.search) else here.search
+        if found is None:
+            raise asking.NoAnswer("busy")
+        return {"articles": found}
+
+    def get_file(address, seconds=0):
+        here.fetched.append(address)
+        found = here.files.get(address.rsplit("/", 1)[1][:8])
+        if isinstance(found, str):
+            raise asking.NoAnswer(found)
+        return found
+    monkeypatch.setattr(news, "ask", ask)
+    monkeypatch.setattr(news, "get_file", get_file)
+    monkeypatch.setattr(news, "stories", lambda wanted: [(title or here.pages.get(url, (None, None))[0], here.pages.get(url, (None, None))[1]) for url, title in wanted])
+    monkeypatch.setattr(news, "to_english", lambda texts: {text: here.english[text] for text in texts if text in here.english})
+    monkeypatch.setattr(news, "BETWEEN", 0)
+    monkeypatch.setattr(news, "PAUSE", 0)
+    monkeypatch.setattr(news, "_questions", {})
+    monkeypatch.setattr(news, "_searching", ThreadPoolExecutor(1))
+    for name in ("_days", "_listed", "_pages", "_chosen"):
+        monkeypatch.setattr(news, name, asking.Remembered(50, 1))
+    monkeypatch.setenv("PUBLIC_SITE", "")
+    with TestClient(outside.create_app()) as client:
+        here.get = lambda place="Odisha", within="India", ask=ASK: client.get(ask, params={"place": place, **({"within": within} if within else {})}).json()
+        yield here
+
+
+def test_the_landslide_in_poonch_is_not_shown_for_odisha(sources):
+    headline, _, description = POONCH.partition(". ")
+    sources.search = [article(headline)]
+    sources.pages["https://www.paper1.example/story"] = (headline, description)
+    answer = sources.get()
+    assert (answer["available"], answer["items"], answer["why"], answer["place"], answer["unfinished"]) == (False, [], "not about", "Odisha", False)
+    assert '"Orissa"' in sources.asked[0]["query"] and '"India"' in sources.asked[1]["query"]
+
+
+def test_fires_in_the_place_come_first_and_then_the_country(sources):
+    sources.search = [article("Fire guts market in Cuttack", 1), article("Troops open fire in Odisha", 2), article("Heat wave goes on", 3), article("Forest fire in Odisha", 4), article("Forest fire in Odisha!", 5)]
+    sources.pages["https://www.paper3.example/story"] = (None, "The heat wave has led to forest fires in Koraput and Rayagada, officials said.")
+    answer = sources.get()
+    assert [item["title"] for item in answer["items"]] == ["Heat wave goes on", "Forest fire in Odisha", "Fire guts market in Cuttack"] or [
+        item["title"] for item in answer["items"]] == ["Forest fire in Odisha", "Heat wave goes on", "Fire guts market in Cuttack"]
+    assert answer["place"] == "Odisha" and answer["items"][0]["outlet"] == "paper4.example" and answer["items"][0]["day"] == "2026-06-13"
+    wider = sources.get("Kerala")
+    assert wider["available"] and wider["place"] == "India" and len(wider["items"]) == 3
+    assert sources.get("Kerala", "Peru")["why"] == "not about"
+    assert len({str(values) for values in sources.asked}) == len(sources.asked)                       # no question twice
+
+
+def test_the_daily_files_answer_when_the_search_does_not(sources):
+    sources.search = None
+    urls = ["https://a.example/news/forest-fire-spreads-in-similipal-123.html", "https://b.example/2026/ceasefire-in-odisha", "https://c.example/landslide-in-poonch",
+            "https://d.example/massive-fire-in-odisha-factory", "https://e.example/forest-fire-in-kerala", "https://f.example/forest-fire-odisha-gone"]
+    sources.files["20260613"] = daily((urls[0], "Similipal, Orissa, India"), (urls[1], "Orissa, India"), (urls[2], "Poonch, Jammu And Kashmir, India"),
+                                      (urls[3], "India"), (urls[4], "Kochi, Kerala, India"), (urls[5], "Orissa, India"))
+    sources.files["20260614"] = "down"
+    sources.pages.update({urls[0]: ("Forest fire spreads in Similipal", "Flames were seen on the hills since Friday, the forest office said."), urls[3]: ("Massive fire in Odisha factory", None),
+                          urls[4]: ("Forest fire in Kerala", None)})
+    answer = sources.get()
+    assert [(item["title"], item["summary"], item["url"]) for item in answer["items"]] == [("Forest fire spreads in Similipal", "Flames were seen on the hills since Friday, the forest office said.", urls[0]),
+                                                                                          ("Massive fire in Odisha factory", None, urls[3])]     # no headline is made from an address
+    assert answer["unfinished"] and answer["source"] == "GDELT" and answer["source_url"] == "https://www.gdeltproject.org/"
+    assert [address[-23:-15] for address in sources.fetched] == [f"202606{n}" for n in range(12, 19)]
+    sources.get("Kerala")
+    assert sum("20260613" in address for address in sources.fetched) == 1                              # one file serves every place
+
+
+def test_a_search_without_an_answer_goes_on_by_itself(sources):
+    turns = iter([None, None, [article("Forest fire in Odisha")]])
+    sources.search = lambda values: next(turns)
+    first = sources.get()
+    assert (first["available"], first["unfinished"], first["why"], first["place"]) == (False, True, "busy", "Odisha")       # and not yet a story about the whole country
+    for _ in range(3):
+        answer = sources.get()
+    assert answer["available"] and not answer["unfinished"] and len(sources.asked) == 3
+    sources.search = None
+    for _ in range(news.TRIES + 2):
+        last = sources.get("Peru", None)
+    assert (last["unfinished"], last["why"]) == (False, "busy") and len(sources.asked) == 3 + news.TRIES
+
+
+def test_a_slow_search_does_not_hold_the_page(sources, monkeypatch):
+    monkeypatch.setattr(news, "WAIT", .05)
+
+    def slowly(values):
+        time.sleep(.3)
+        return [article("Forest fire in Odisha")]
+    sources.search = slowly
+    assert sources.get()["unfinished"] and sources.get()["unfinished"]
+    time.sleep(.4)
+    assert sources.get()["available"] and len(sources.asked) == 1
+    monkeypatch.setattr(news, "QUEUE", 0)
+    assert sources.get("Peru", None)["unfinished"] and len(sources.asked) == 1                          # a visitor cannot fill the queue without end
+
+
+def test_stories_in_other_languages_are_judged_and_shown_in_english(sources):
+    sources.search = [article("Incendios forestales en el Perú", 1, "Spanish", "Peru"), article("Unbekanntes Feuer", 2, "German"), article("Elecciones en Perú", 3, "Spanish")]
+    sources.pages["https://www.paper1.example/story"] = (None, "Los incendios siguen")
+    sources.english = {"Incendios forestales en el Perú": "Forest fires in Peru", "Elecciones en Perú": "Elections in Peru", "Los incendios siguen": "The fires go on"}
+    items = sources.get("Peru", None)["items"]
+    assert [(item["title"], item["translated_from"], item["summary"]) for item in items] == [("Forest fires in Peru", "Spanish", "The fires go on")]
+    sources.english = {}
+    news._chosen.kept.clear()
+    assert sources.get("Peru", None)["why"] == "not in English"
+
+
+def test_only_real_links_and_no_commands_of_a_visitor(sources):
+    sources.search = [{**article("Forest fire in Odisha"), "url": url} for url in ("javascript:alert(1)", "ftp://x.example/", "https://", "https://x.example/" + "a" * 500)] + [{"title": 5}, {**article("Forest fire"), "seendate": "soon"}]
+    assert sources.get()["why"] == "no story"
+    sources.get('Odisha" sourcelang:other (a OR b)', None)
+    query = sources.asked[-1]["query"]
+    assert ":" not in query and query.startswith('("Odisha  sourcelang other  a OR b" OR ') and sources.asked[0]["startdatetime"] == "20260612000000"
+
+
+def test_days_before_the_archive_and_the_last_days(sources):
+    assert sources.get(ask="/api/v1/day/2013-03-31/news") == {"available": False, "items": [], "unfinished": False, "why": "too old"} and not sources.asked
+    assert sources.get(ask=f"/api/v1/day/{date.today() + timedelta(days=2)}/news")["why"] == "no story" and not sources.asked
+    sources.get(ask="/api/v1/day/2015-06-13/news")
+    assert not sources.asked and len(sources.fetched) == 7                                            # the search begins in 2017, the files in 2013
+    sources.fetched.clear()
+    sources.get(ask=f"/api/v1/day/{date.today()}/news")
+    assert len(sources.fetched) <= 1 and sources.asked[0]["enddatetime"][:8] <= f"{date.today() + timedelta(days=1):%Y%m%d}"
+
+
+def test_a_broken_file_is_no_error(sources):
+    sources.files = {"20260612": b"not a zip", "20260613": daily(("https://a.example/forest-fire-odisha", "Odd"))[:80]}
+    sources.search = None
+    assert sources.get()["available"] is False
