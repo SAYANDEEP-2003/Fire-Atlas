@@ -741,3 +741,7 @@ main.is-home { max-width: none; padding: 0; }
 @container (max-width: 400px) { .place-layers { font-size: 0; gap: 0; padding: 0 11px; } .map-switch span { display: none; } .place-map .map-bottom, .map-bottom { display: none; } }
 .day-states div { grid-template-columns: 150px minmax(0, 1fr) 72px; } .day-states span { white-space: nowrap; }
 @media (max-width: 820px) { .day-states div { grid-template-columns: 116px minmax(0, 1fr) 68px; } }
+/* A small phone held upright: shorter words, so that the picture above them stays free. */
+@media (max-width: 480px) and (max-height: 820px) and (orientation: portrait) {
+  .film-text:not(.is-hero) { bottom: 16px; gap: 8px; } .film-text h2 { font-size: 24px; line-height: 1.08; } .film-text:not(.is-hero) p { font-size: 14px; line-height: 1.4; } .film-text li { font-size: 13px; } .film-text ul { gap: 3px; }
+}

@@ -318,9 +318,10 @@ export function drawStage(ctx: Ctx, w: number, h: number, world: World, scene: n
     groundView(ctx, x, y, size, 3, MODIS_HITS, SERIES.modis, scan, show, ['MODIS', '1 km squares'], time);
     groundView(ctx, x + size + gap, y, size, 8, VIIRS_HITS, SERIES.viirs, scan, show, ['VIIRS', '375 m squares'], time);
   }
-  const bx = narrow ? w / 2 : w * .71, by = narrow ? h * .34 : h * .53;
+  // On a small phone the ring gets the room that its words leave: they need about 280 pixels below it.
+  const bx = narrow ? w / 2 : w * .71, room = (h - 280) / 2, by = narrow ? scene === 5 ? Math.min(h * .34, room) : h * .34 : h * .53;
   if (scene === 4) oneScale(ctx, bx, by, narrow ? Math.min(w * .62, h * .42) : Math.min(h * .74, w * .355), u, ease((u - .1) / .14) * (1 - ease((u - .93) / .07)), time);
-  if (scene === 5) rings(ctx, world, bx, by, narrow ? Math.min(w * .42, h * .27) : Math.min(h * .41, w * .25), clamp((u - .1) / .72), ease(u / .1));
+  if (scene === 5) rings(ctx, world, bx, by, narrow ? Math.min(w * .42, h * .27, room - 8) : Math.min(h * .41, w * .25), clamp((u - .1) / .72), ease(u / .1));
   ctx.globalAlpha = 1;
   return ball;
 }
