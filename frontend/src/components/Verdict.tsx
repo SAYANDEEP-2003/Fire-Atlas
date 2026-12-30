@@ -28,12 +28,12 @@ export function YearStrip({ comparison }: { comparison: Comparison }) {
   const top = Math.max(...comparison.history.map(item => item.value), comparison.value, 1);
   const place = (value: number) => `${2 + value / top * 96}%`;
   return <div className="strip-box">
-    <div className="strip" role="img" aria-label={`${comparison.history.length} earlier years, with a median of ${number(comparison.baseline?.median)}. ${comparison.year}: ${number(comparison.value)}.`}>
+    <div className="strip" role="img" aria-label={`${comparison.history.length} earlier years, ${comparison.baseline ? `with a median of ${number(comparison.baseline.median)}` : 'too few to say what is usual'}. ${comparison.year}: ${number(comparison.value)}.`}>
       {comparison.baseline && <i className="strip-band" style={{ left: place(comparison.baseline.p25), right: `calc(100% - ${place(comparison.baseline.p75)})` }} />}
       {comparison.history.map(item => <i key={item.year} className="strip-dot" style={{ left: place(item.value) }} title={`${item.year}: ${number(item.value)}`} />)}
       {comparison.baseline && <span className="strip-median" style={{ left: place(comparison.baseline.median) }}><b>usual</b></span>}
       <i className="strip-now" style={{ left: place(comparison.value) }} title={`${comparison.year}: ${number(comparison.value)}`} />
     </div>
-    <div className="strip-caption"><span><i className="strip-key now" />{MONTHS[comparison.month - 1]} {comparison.year}: {number(comparison.value)}</span><span><i className="strip-key" />The same {comparison.complete ? 'month' : 'days'} in each earlier year</span><span><i className="strip-key band" />Middle half</span></div>
+    <div className="strip-caption"><span><i className="strip-key now" />{MONTHS[comparison.month - 1]} {comparison.year}: {number(comparison.value)}</span><span><i className="strip-key" />The same {comparison.complete ? 'month' : 'days'} in each earlier year</span>{comparison.baseline && <span><i className="strip-key band" />Middle half</span>}</div>
   </div>;
 }

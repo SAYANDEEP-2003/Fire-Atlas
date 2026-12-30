@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { areaQuery, link, useApi, type DayRecord } from '../api';
 import type { Extent } from '../components/Controls';
 import { Icon } from '../components/ui';
-import { day, daysBetween, number } from '../format';
+import { addDays, day, number } from '../format';
 import type { PageName, PageProps } from '../pages/types';
 import StartForm, { missing, type Answers } from './StartForm';
 import { countryMap, file } from '../loading';
@@ -16,7 +16,7 @@ const START = LONG.map((_, i) => LONG.slice(0, i).reduce((a, b) => a + b, 0)), W
 /** Some apps make a page's frame as tall as the page. Then nothing scrolls inside it, so Home stands still and shows every scene's words. */
 const endless = () => window.innerHeight > Math.max(1200, (window.screen?.height || 0) * 1.7);
 const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches || endless();
-const EMPTY: World = { rings: [], lakes: [], rivers: [], days: [], first: 0, last: 0 };
+const EMPTY: World = { rings: [], lakes: [], rivers: [], days: [], first: 0, last: 0, blank: [] };
 
 const FINDS: { page: PageName; title: string; text: string; art: ReactNode }[] = [
   { page: 'overview', title: 'Overview', text: 'One sentence first: does this month have more fire than usual, or less?', art: <>{Array.from({ length: 13 }, (_, i) => <circle key={i} cx={14 + i * 14.500} cy={52 - [6, 14, 2, 22, 10, 26, 18, 8, 28, 16, 4, 20, 12][i]} r={i === 9 ? 8 : 3.500} fill={i === 9 ? '#e8692a' : '#5d7a93'} />)}<path d="M6 66h188" stroke="#3d5a73" /></> },
@@ -53,7 +53,8 @@ export default function HomePage({ selection, regions, status, version, open, ex
   const countries = useApi<{ code: string; name: string }[]>(link('/countries'), version);
   const [outlines, setOutlines] = useState<Ring[]>([]);
   useEffect(() => { let wanted = true; countryMap().then(map => { if (wanted) setOutlines(map.features.flatMap(item => item.geometry.coordinates.map(polygon => polygon[0]))); }).catch(() => undefined); return () => { wanted = false; }; }, []);
-  const world = useMemo(() => outlines.length ? buildWorld(outlines, days.data?.available ? days.data : null) : EMPTY, [outlines, days.data]);
+  const begin = status.records.map(record => record.first).sort()[0];
+  const world = useMemo(() => outlines.length ? buildWorld(outlines, days.data?.available ? days.data : null, begin) : EMPTY, [outlines, days.data, begin]);
   // The page opens with simple outlines. The fine ones take their place a moment later.
   const [fine, setFine] = useState<ReturnType<typeof fineLines> | null>(null);
   useEffect(() => { let wanted = true; const timer = setTimeout(() => file<Fine>('/globe.json', true).then(got => { if (wanted) setFine(fineLines(got)); }).catch(() => undefined), 700); return () => { wanted = false; clearTimeout(timer); }; }, []);
@@ -113,7 +114,7 @@ export default function HomePage({ selection, regions, status, version, open, ex
         const at = (eased - START[i]) / LONG[i], here = i === 0 ? 1 - ease((at - .45) / .4) : Math.min(ease((at - .12) / .2), i === SCENES - 1 ? 1 : 1 - ease((at - .84) / .16));
         text.style.opacity = String(here); text.style.visibility = here < .01 ? 'hidden' : 'visible'; text.style.transform = `translateY(${((at - .5) * -70).toFixed(1)}px)`; text.style.filter = !phone && here < .98 ? `blur(${((1 - here) * 9).toFixed(1)}px)` : '';
       });
-      const part = clamp((u - .1) / .72), total = held.current.days.length, today = scene === SCENES - 1 && total ? Math.floor(part * total) : -1;
+      const part = clamp((u - .1) / .72), total = held.current.days.length, today = scene === SCENES - 1 && total ? held.current.days[Math.min(total - 1, Math.floor(part * total))].day : -1;
       marks.forEach(mark => mark.classList.toggle('is-lit', today >= Number(mark.dataset.day)));
     };
     const scrolled = () => {
@@ -137,7 +138,10 @@ export default function HomePage({ selection, regions, status, version, open, ex
     return () => watch.disconnect();
   }, []);
 
-  const since = (text: string) => String(Math.max(0, daysBetween(extent.first, text) - 1));
+  const record = days.data?.available ? days.data : null, known = record ? record.values.findIndex(value => value != null) : -1;
+  const firstDay = record && known > 0 ? addDays(record.first, known) : record?.first ?? extent.first;
+  // A satellite lights up on its first day in the picture. The text says when its record really begins, also while the older years are still loading.
+  const since = (text: string) => String(Date.parse(text < firstDay ? firstDay : text) / 86400000);
   const joined = status.records.filter(record => record.first <= extent.last);
   const land = status.whole_world ? 'the whole world' : regions.length === 1 ? regions[0].name : `${regions.length} countries`;
   return <div className="home" ref={page}>
@@ -150,8 +154,8 @@ export default function HomePage({ selection, regions, status, version, open, ex
         <div className="film-text"><span>How it works, 1</span><h2>Four satellites look for heat</h2><p>Terra and Aqua carry a camera called <b className="is-modis">MODIS</b>. Suomi NPP and NOAA-20 carry a newer one called <b className="is-viirs">VIIRS</b>. Ground that is much hotter than the ground around it is reported as a hot spot.</p></div>
         <div className="film-text"><span>How it works, 2</span><h2>One fire, two different counts</h2><p>MODIS sees squares of about 1 km. VIIRS sees much smaller ones, so it reports the same fire many more times. More hot spots do not mean more fire.</p></div>
         <div className="film-text"><span>How it works, 3</span><h2>So everything goes on one scale</h2><p>Fire Atlas compares the days that both cameras saw, place by place and month by month. Then each VIIRS hot spot counts for what it is worth in MODIS hot spots.</p></div>
-        <div className="film-text"><span>From when to when</span><h2>Every day from {day(extent.first).replace(/ /g, '\u00a0')} to {day(extent.last).replace(/ /g, '\u00a0')}</h2><p>Each ring is a year, and each light is a day. The brighter it is, the more fire.</p>
-          <ul>{joined.map(record => <li key={record.satellite} data-day={since(record.first < extent.first ? extent.first : record.first)} className={record.sensor === 'MODIS' ? 'is-modis' : 'is-viirs'}><b>{record.satellite}</b> since {day(record.first < extent.first ? extent.first : record.first)}</li>)}</ul></div>
+        <div className="film-text"><span>From when to when</span><h2>Every day from {day(firstDay).replace(/ /g, '\u00a0')} to {day(extent.last).replace(/ /g, '\u00a0')}</h2><p>Each ring is a year, and each light is a day. The brighter it is, the more fire.{firstDay > begin && ' The thin lines are older years that are not loaded yet.'}</p>
+          <ul>{joined.map(record => <li key={record.satellite} data-day={since(record.first)} className={record.sensor === 'MODIS' ? 'is-modis' : 'is-viirs'}><b>{record.satellite}</b> since {day(record.first)}{record.last && `, until ${day(record.last)}`}</li>)}</ul></div>
       </div>
     </div>
 

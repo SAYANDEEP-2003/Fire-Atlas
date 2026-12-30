@@ -49,7 +49,7 @@ function AgainstUsual({ selection, version }: PageProps) {
       return tipHead(`By ${Number(row.day.slice(3))} ${MONTHS[Number(row.day.slice(0, 2)) - 1]}`) + tip(SERIES.harmonized, String(data.year), number(row.current)) + tip(INK.normal, 'Usual', number(row.median));
     } },
     xAxis: { type: 'category', data: data.running.map(row => row.day), boundaryGap: false, ...axis, splitLine: { show: false },
-      axisLabel: { ...axis.axisLabel, interval: (i: number, text: string) => i === 0 || Number(text.slice(3)) <= 5, formatter: (text: string) => SHORT_MONTHS[Number(text.slice(0, 2)) - 1] } }, yAxis: value,
+      axisLabel: { ...axis.axisLabel, hideOverlap: true, interval: (i: number, text: string) => i === 0 || Number(text.slice(3)) <= 5, formatter: (text: string) => SHORT_MONTHS[Number(text.slice(0, 2)) - 1] } }, yAxis: value,
     series: [...band(data.running.map(row => row.p25), data.running.map(row => row.p75)),
       { type: 'line', data: data.running.map(row => row.median), symbol: 'none', lineStyle: { color: INK.normal, width: 2 } },
       { type: 'line', data: data.running.map(row => row.current), symbol: 'none', lineStyle: { color: SERIES.harmonized, width: 2.4 } }],
@@ -58,6 +58,8 @@ function AgainstUsual({ selection, version }: PageProps) {
   if (!data) return <Panel title="Compared with usual"><Waiting resource={resource} /></Panel>;
   const lastYear = Number(selection.end.slice(0, 4));
   const choose = (year: number, month: number) => setChosen({ year, month });
+  // Nothing is called usual until five other years are complete.
+  const keys = (usual: boolean) => <Legend items={[{ color: SERIES.harmonized, label: String(data.year), kind: 'line' }, ...usual ? [{ color: INK.normal, label: 'Usual', kind: 'line' as const }, { color: '#33485c', label: 'Middle half of years', kind: 'band' as const }] : []]} />;
   return <>
     <div className="row-controls">
       <label className="field"><span>Month</span><select value={data.month ?? chosen?.month ?? 1} onChange={event => choose(data.year ?? chosen?.year ?? lastYear, Number(event.target.value))}>{MONTHS.map((name, i) => <option key={name} value={i + 1}>{name}</option>)}</select></label>
@@ -68,7 +70,7 @@ function AgainstUsual({ selection, version }: PageProps) {
       <section className="verdict"><div><h2>{headline(data)}</h2><VerdictText comparison={data} /></div><YearStrip comparison={data} /></section>
       <div className="stats">
         <Stat label={`${MONTHS[data.month - 1]} ${data.year}`} color={SERIES.harmonized} value={number(data.value)} note={data.complete ? 'Whole month, on one scale' : `First ${data.through_day} days, against the same days of other years`} />
-        <Stat label="Usual" value={number(data.baseline?.median)} note={data.baseline ? `Median of ${data.baseline.n} other years` : 'No other years stored'} />
+        <Stat label="Usual" value={number(data.baseline?.median)} note={data.baseline ? `Median of ${data.baseline.n} other years` : `At least five other years are needed. ${data.history.length} ${data.history.length === 1 ? 'is' : 'are'} loaded.`} />
         <Stat label="Difference" value={signed(data.difference_percent)} note={data.label} />
         <Stat label="Rank" value={data.years_below == null ? '–' : `${data.history.length - data.years_below + 1} of ${data.history.length + 1}`} note="1 is the most fire" />
       </div>
@@ -80,12 +82,12 @@ function AgainstUsual({ selection, version }: PageProps) {
         <Panel title="The shape of the year" note="Each month against its own history"
           table={{ columns: ['Month', String(data.year), 'Usual', 'Middle half'], rows: data.months.map(row => [SHORT_MONTHS[row.month - 1], number(row.current), number(row.median), `${number(row.p25)} to ${number(row.p75)}`]) }}>
           <Chart option={seasonOption} height={250} label="Monthly counts against the usual year" />
-          <Legend items={[{ color: SERIES.harmonized, label: String(data.year), kind: 'line' }, { color: INK.normal, label: 'Usual', kind: 'line' }, { color: '#33485c', label: 'Middle half of years', kind: 'band' }]} />
+          {keys(data.months.some(row => row.median != null))}
         </Panel>
         <Panel title="Adding up through the year" note="Total since 1 January"
           table={{ columns: ['Day', String(data.year), 'Usual'], rows: data.running.map(row => [row.day, number(row.current), number(row.median)]) }}>
           <Chart option={runningOption} height={250} label="Running total through the year" />
-          <Legend items={[{ color: SERIES.harmonized, label: String(data.year), kind: 'line' }, { color: INK.normal, label: 'Usual', kind: 'line' }, { color: '#33485c', label: 'Middle half of years', kind: 'band' }]} />
+          {keys(data.running.some(row => row.median != null))}
         </Panel>
       </div>
     </>}
