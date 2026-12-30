@@ -18,7 +18,7 @@ from fireatlas.ingest import firms
 from fireatlas.main import create_app
 
 SITE = "fire-atlas.example"
-SECRETS = {"FIRMS_API_KEY": "nasa-key-0123456789", "DATABASE_PASSWORD": "import-word-xyz", "LLM_API_KEY": "language-key-777", "TRANSLATOR_KEY": "translator-key-555"}
+SECRETS = {"FIRMS_API_KEY": "nasa-key-0123456789", "DATABASE_PASSWORD": "import-word-xyz", "TRANSLATOR_KEY": "translator-key-555"}
 
 
 @pytest.fixture(scope="module")
@@ -45,7 +45,6 @@ def site(two_users, monkeypatch):
     monkeypatch.setenv("PUBLIC_SITE", SITE)
     for name, value in SECRETS.items():
         monkeypatch.setenv(name, value)
-    monkeypatch.setenv("LLM_MODEL", "some-model")
     with TestClient(create_app(), base_url=f"https://{SITE}", raise_server_exceptions=False) as client:
         yield client
 
@@ -59,7 +58,7 @@ def test_the_website_answers_and_says_nothing_secret(site):
     assert "import" not in texts[1].json() and texts[2].json() == {"progress": None}
 
 
-@pytest.mark.parametrize("path", ["/import", "/import/stop", "/demo", "/key", "/explain"])
+@pytest.mark.parametrize("path", ["/import", "/import/stop", "/demo", "/key"])
 def test_nothing_can_be_changed_from_outside(site, path):
     assert site.get("/api/v1" + path).status_code == 404
     for method in ("POST", "PUT", "PATCH", "DELETE", "OPTIONS"):
@@ -220,7 +219,7 @@ def test_no_secret_is_in_the_project():
     root = Path(__file__).resolve().parents[2]
     if not (root / ".git").exists():
         pytest.skip("not a Git folder")
-    looks_like = re.compile(r"(?:FIRMS_API_KEY|MAP_KEY|LLM_API_KEY|MAPTILER_KEY|TRANSLATOR_KEY|DATABASE_PASSWORD)\s*=\s*['\"]?((?!your)[0-9a-zA-Z_\-]{16,})|AIza[0-9A-Za-z_\-]{30,}"
+    looks_like = re.compile(r"(?:FIRMS_API_KEY|MAP_KEY|MAPTILER_KEY|TRANSLATOR_KEY|DATABASE_PASSWORD)\s*=\s*['\"]?((?!your)[0-9a-zA-Z_\-]{16,})|AIza[0-9A-Za-z_\-]{30,}"
                             r"|-----BEGIN [A-Z ]*PRIVATE KEY|(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])")
     text = subprocess.run(["git", "log", "-p", "--all", "--no-color", "--text", "--", ".", ":!*lock*", ":!*.geojson", ":!*.svg", ":!*.png"], cwd=root,
                           capture_output=True, check=True).stdout.decode("utf-8", "replace")

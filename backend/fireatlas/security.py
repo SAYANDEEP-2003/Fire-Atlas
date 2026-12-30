@@ -1,7 +1,7 @@
 """What protects the public website.
 
 PUBLIC_SITE holds the name of the website. With it, the app only reads: the addresses
-that import, make demo data, ask about the key or use a language model do not exist,
+that import, make demo data or ask about the key do not exist,
 and neither does the list of all addresses. Without it, the app is for one computer.
 
 - Each visitor has an allowance that fills up again by itself, and big downloads use more of it.
@@ -95,7 +95,7 @@ class HideSecrets(logging.Filter):
 
     def clean(self, text: str) -> str:
         settings = get_settings()
-        for secret in (settings.firms_api_key, settings.database_password, settings.llm_api_key, settings.translator_key):
+        for secret in (settings.firms_api_key, settings.database_password, settings.translator_key):
             if secret:
                 text = text.replace(secret, "[hidden]")
         for pattern in self.PATTERNS:
