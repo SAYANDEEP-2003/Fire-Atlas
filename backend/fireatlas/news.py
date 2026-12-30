@@ -1,16 +1,16 @@
-"""News about fires in one place on one day, from anywhere on Earth.
+"""News about fires, and the heat, drought and smoke that go with them, in one place on one day, from anywhere on Earth.
 
 Both sources belong to the GDELT Project, which reads newspapers all over the world. Its data may be
 used freely if it is named and linked. Neither needs a key.
 
 - The search finds stories in 65 languages through their English translations, since 2017. It takes one
-  question every few seconds and does not answer every time. So the question goes on in the background,
-  and the page asks again until it is answered.
+  question every few seconds and does not answer every time. So a question goes on by itself in the
+  background, and the page asks again until it is answered.
 - The daily files list the events of a day with the place and the address of the story, since April 2013.
   They are plain files, so they answer when the search does not. A story is found by the words in
   its address and by its place, and its headline is read from the page itself.
 
-A story is shown only if its headline or its publisher's own short description speaks of fire and names
+A story is shown only if its headline or its publisher's own short description speaks of fire, heat, drought or smoke and names
 the place or a place inside it (see ``about``). What is in another language is translated (see
 ``translate``) and marked, and judged by the translation.
 """
@@ -23,7 +23,7 @@ import threading
 import time
 import urllib.parse
 import zipfile
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as NotYet
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, timezone
@@ -31,8 +31,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, Path, Query
 
-from fireatlas.about import Place, fire_in, news_names, place_of
-from fireatlas.asking import NO_ANSWER, NoAnswer, Remembered, ask, get_file
+from fireatlas import shelf
+from fireatlas.about import Place, news_names, place_of, topic_in
+from fireatlas.asking import NoAnswer, Remembered, ask, get_file
 from fireatlas.summaries import stories
 from fireatlas.translate import to_english
 
@@ -40,13 +41,16 @@ log = logging.getLogger("fireatlas")
 GDELT = "https://api.gdeltproject.org/api/v2/doc/doc"
 FILES = "https://data.gdeltproject.org/events/"
 FIRST_SEARCH, FIRST_FILE = date(2017, 1, 1), date(2013, 4, 1)
-FIRES = '(wildfire OR wildfires OR "forest fire" OR "forest fires" OR bushfire OR "crop fire" OR "stubble burning" OR "farm fires")'
+FIRES = '(wildfire OR wildfires OR "forest fire" OR "forest fires" OR bushfire OR "crop fire" OR "stubble burning" OR "farm fires" OR heatwave OR drought)'
 BEFORE, AFTER = 1, 5                # days around the day from which stories are taken
 BETWEEN = 6                         # seconds between two questions to the search, which asks for at least five
 PATIENCE = 45                       # seconds for one answer of the search, which is often slow
-WAIT = 15                           # seconds that a visitor waits for the search before the page gets what there is
-TRIES, PAUSE = 5, 15                # how often a question is asked that gets no answer, and the seconds in between
+WAIT = 6                            # seconds that a visitor waits for the search before the page gets what there is
+TRIES, PAUSE = 8, 15                # how often a question is asked that gets no answer, and the seconds after the first try, which grow with each
 QUEUE = 12                          # questions that may wait for their turn
+FILES_WAIT = 6                      # seconds that a visitor waits for the daily files before the page gets what there is
+FILES_QUEUE = 45                    # days that may wait to be read
+SETTLED = timedelta(days=30)        # the archives do not add to a day that is longer ago
 SHOWN = 6                           # stories on the page
 OPENED, AT_A_TIME, READING = 18, 6, 20      # pages that are opened for one answer, how many together, and the seconds for all of them
 LARGEST_DAY = 600_000_000           # bytes of one daily file when it is unpacked, about ten times the usual
@@ -64,15 +68,18 @@ class Story:
     near: tuple[str, ...] = ()      # names of places inside the place that the daily file gives for the story
     summary: str | None = None
     score: int = 0
+    from_address: bool = False      # the page could not be read, so the words of its address stand in for the headline
 
 
 # --- The search ---
 
-@dataclass
 class _Question:
-    answer: Future
-    asked: float
-    tries: int = 1
+    """A question that is on its way to the search. It is asked again by itself until there is an answer."""
+
+    def __init__(self) -> None:
+        self.asked, self.tries, self.over = time.monotonic(), 0, threading.Event()
+        self.found: list | None = None
+        self.why: str | None = None
 
 
 _searching, _questions, _lock = ThreadPoolExecutor(1), {}, threading.Lock()
@@ -89,6 +96,23 @@ def _ask_search(names: str, day: date) -> list:
         _last[0] = time.monotonic()
 
 
+def _work(question: _Question, key: tuple, names: str) -> None:
+    place, day = key
+    question.tries += 1
+    try:
+        question.found, question.why = _ask_search(names, day), None
+        if question.found and datetime.now(timezone.utc).date() - day > SETTLED:
+            shelf.put("search", f"{place} {day}", question.found)
+    except NoAnswer as error:
+        question.why = error.why
+        if question.tries < TRIES:
+            again = threading.Timer(PAUSE * question.tries, lambda: _searching.submit(_work, question, key, names))
+            again.daemon = True
+            again.start()
+            return
+    question.over.set()
+
+
 def _search(place: str, day: date) -> tuple[list | None, str | None]:
     """The stories that the search has, or why there are none yet: "asking" while there is hope, and else the reason."""
     if day < FIRST_SEARCH:
@@ -96,22 +120,21 @@ def _search(place: str, day: date) -> tuple[list | None, str | None]:
     names = [f'"{name}"' for name in news_names(place)]
     key, query, now = (place, day), names[0] if len(names) == 1 else f"({' OR '.join(names)})", time.monotonic()
     with _lock:
-        for old in [old for old, question in _questions.items() if question.answer.done() and now - question.asked > 900]:
+        for old in [old for old, question in _questions.items() if question.over.is_set() and now - question.asked > 900]:
             del _questions[old]
-        while len(_questions) > 300 and next(iter(_questions.values())).answer.done():
+        while len(_questions) > 300 and next(iter(_questions.values())).over.is_set():
             del _questions[next(iter(_questions))]
         question = _questions.get(key)
-        failed = question is not None and question.answer.done() and question.answer.exception() is not None
-        if question is None or (failed and question.tries < TRIES and now - question.asked > PAUSE):
-            if sum(not other.answer.done() for other in _questions.values()) >= QUEUE:
+        if question is None:
+            if (kept := shelf.take("search", f"{place} {day}")) is not None:
+                return kept, None
+            if sum(not other.over.is_set() for other in _questions.values()) >= QUEUE:
                 return None, "asking"
-            question = _questions[key] = _Question(_searching.submit(_ask_search, query, day), now, question.tries + 1 if question else 1)
-    try:
-        return question.answer.result(WAIT), None
-    except NotYet:
-        return None, "asking"
-    except NoAnswer as error:
-        return None, "asking" if question.tries < TRIES else error.why
+            question = _questions[key] = _Question()
+            _searching.submit(_work, question, key, query)
+    # The first answer is worth a moment. A question that failed once goes on without the visitor.
+    question.over.wait(WAIT if question.tries <= 1 else 0.1)
+    return (question.found, None if question.found is not None else question.why) if question.over.is_set() else (None, "asking")
 
 
 def _from_search(articles: list) -> list[Story]:
@@ -133,8 +156,9 @@ def _from_search(articles: list) -> list[Story]:
 
 # --- The daily files ---
 
-_days, _listed, _reading = Remembered(150, 24 * 30), Remembered(300, 1), threading.Lock()
-_FIRE = re.compile(rb"fire|blaze|burn|inferno|flames", re.I)
+_days, _listed = Remembered(150, 24 * 30), Remembered(300, 1)
+_filing, _filed, _line = ThreadPoolExecutor(1), {}, threading.Lock()      # one file at a time, because the server is small
+_FIRE = re.compile(rb"fire|blaze|burn|inferno|flames|heat|drought|smoke|smog|haze|pollution|deforest", re.I)
 
 
 def _words(url: str) -> str:
@@ -159,7 +183,7 @@ def _read_day(day: date) -> dict:
                     if not _FIRE.search(url) or not url.startswith((b"http://", b"https://")) or len(url) > 500:
                         continue
                     text = url.decode("utf-8", "replace")
-                    if text not in found and (len(found) >= MOST or not fire_in(_words(text))):
+                    if text not in found and (len(found) >= MOST or not topic_in(_words(text))):
                         continue
                     # A place is a kind from 1 to 5 and then its name, such as "Cuttack, Orissa, India".
                     cells = line.decode("utf-8", "replace").split("\t")
@@ -170,23 +194,63 @@ def _read_day(day: date) -> dict:
     return {"available": True, "stories": [(url, tuple(sorted(places))) for url, places in found.items()]}
 
 
+def _day_of(moment: date) -> dict:
+    """One day from the shelf, or from its file, which then goes on the shelf."""
+    if (kept := shelf.take("day", str(moment))) is not None:
+        return {"available": True, "stories": [(url, tuple(places)) for url, places in kept]}
+    found = _read_day(moment)
+    if found["available"]:
+        shelf.put("day", str(moment), found["stories"])
+    return found
+
+
+def _wait_for(moment: date, until: float) -> dict:
+    """The stories of a day. While its file is still on the way, the reason is "asking"."""
+    with _line:
+        reading = _filed.get(moment)
+        if reading is None:
+            if len(_filed) >= FILES_QUEUE:
+                raise NoAnswer("asking")
+            reading = _filed[moment] = _filing.submit(_days.get, moment, lambda: _day_of(moment))
+    try:
+        found = reading.result(max(0.01, until - time.monotonic()))
+    except NotYet:
+        raise NoAnswer("asking") from None
+    except NoAnswer:
+        with _line:
+            _filed.pop(moment, None)
+        raise
+    with _line:
+        _filed.pop(moment, None)
+    return found
+
+
 def _from_files(place: Place, day: date) -> dict:
-    found, missing = [], None
-    for back in range(-BEFORE, AFTER + 1):
+    found, missing, until = [], None, time.monotonic() + FILES_WAIT
+    # The day itself comes first, so that a page which does not wait has the nearest stories.
+    for back in sorted(range(-BEFORE, AFTER + 1), key=lambda back: (abs(back), -back)):
         moment = day + timedelta(days=back)
         if not FIRST_FILE <= moment < datetime.now(timezone.utc).date():
             continue
-        with _reading:                              # one at a time, because the server is small
-            try:
-                rows = _days.get(moment, lambda moment=moment: _read_day(moment))["stories"]
-            except NoAnswer as error:
-                missing = error.why
-                continue
+        try:
+            rows = _days.kept[moment][1]["stories"] if moment in _days.kept else _wait_for(moment, until)["stories"]
+        except NoAnswer as error:
+            missing = "asking" if "asking" in (error.why, missing) else error.why
+            continue
         for url, places in rows:
             near = place.near(places)
             if near is not None or place.named_in(_words(url).title()):
                 found.append(Story(url, moment, near=near or ()))
-    return {"available": bool(found) and not missing, "why": missing, "stories": found}
+    return {"available": bool(found) and not missing, "why": "busy" if missing == "asking" else missing, "stories": found}
+
+
+def _spelled(url: str) -> str | None:
+    """The words of an address, when they read like a headline: /news/forest-fire-in-odisha-123.html."""
+    parts = [re.sub(r"\.(?:html?|php|aspx?|cms|ece|amp)$", "", part) for part in urllib.parse.unquote(urllib.parse.urlsplit(url).path).split("/")]
+    words = max(([word for word in re.split(r"[-_+ ]+", part) if re.fullmatch(r"[A-Za-z']+|\d{1,3}", word)] for part in parts), key=len, default=[])
+    while words and words[-1].isdigit():
+        words.pop()
+    return " ".join(words)[:1].upper() + " ".join(words)[1:] if len(words) >= 5 else None
 
 
 # --- Which stories are shown ---
@@ -202,7 +266,7 @@ def _open(chosen: list[Story]) -> list[Story]:
 
 
 def choose(place: Place, day: date, candidates: list[Story]) -> tuple[list[Story], str]:
-    """The stories that are about fire in the place, and why there are none."""
+    """The stories that are about fire, or what goes with it, in the place, and why there are none."""
     foreign = [story for story in candidates if story.language != "English"][:3 * SHOWN]
     english = to_english([story.title for story in foreign if story.title])
     known = [story for story in candidates if story.language == "English"] + [replace(story, title=english[story.title]) for story in foreign if story.title in english]
@@ -212,23 +276,25 @@ def choose(place: Place, day: date, candidates: list[Story]) -> tuple[list[Story
             continue
         seen.add(story.url)
         text = story.title or _words(story.url).title()
-        fire, named = fire_in(text), place.named_in(text, story.land, story.near)
-        likely.append(replace(story, score=4 + fire if fire and named else 2 if fire else 1 if named else 0))
+        topic, named = topic_in(text), place.named_in(text, story.land, story.near)
+        likely.append(replace(story, score=4 + topic if topic and named else 2 if topic else 1 if named else 0))
     likely.sort(key=lambda story: (-story.score, abs((story.day - day).days)))
     good, titles, until = [], set(), time.monotonic() + READING
     for first in range(0, min(len(likely), OPENED), AT_A_TIME):
         if len(good) >= SHOWN or time.monotonic() > until:
             break
         read = _open(likely[first:min(first + AT_A_TIME, OPENED)])
+        read = [story if story.title else replace(story, title=words, from_address=True) if (words := _spelled(story.url)) else story for story in read]
         in_english = to_english([story.summary for story in read if story.summary and story.language != "English"])
         for story in read:
             if story.language != "English":
                 story = replace(story, summary=in_english.get(story.summary))
             same = re.sub(r"\W", "", story.title or "").casefold()
             text = f"{story.title}. {story.summary or ''}"
-            if story.title and same not in titles and (fire := fire_in(text)) and place.named_in(text, story.land, story.near):
+            # An address has no capital letters, and names are found by theirs.
+            if story.title and same not in titles and (topic := topic_in(story.title, story.summary or "")) and place.named_in(text.title() if story.from_address else text, story.land, story.near):
                 titles.add(same)
-                good.append(replace(story, score=fire))
+                good.append(replace(story, score=topic * 2 - story.from_address))
     good.sort(key=lambda story: (-story.score, abs((story.day - day).days)))
     return good[:SHOWN], "" if good else "not about" if known else "not in English" if foreign else "no story"
 
@@ -236,36 +302,41 @@ def choose(place: Place, day: date, candidates: list[Story]) -> tuple[list[Story
 _chosen = Remembered(1000, 24)
 
 
-def _answer(place: str, day: date, items: list[Story], why: str = "", unfinished: bool = False) -> dict:
+def _answer(place: str, items: list[Story], why: str = "", unfinished: bool = False) -> dict:
     return {"available": bool(items), "place": place, "source": "GDELT", "source_url": "https://www.gdeltproject.org/", "unfinished": unfinished, **({} if items else {"why": why}),
             "items": [{"kind": "News", "title": story.title, "outlet": (urllib.parse.urlsplit(story.url).hostname or "").removeprefix("www."), "day": story.day.isoformat(), "url": story.url,
-                       "translated_from": None if story.language == "English" else story.language, "summary": story.summary} for story in items]}
+                       "translated_from": None if story.language == "English" else story.language, "summary": story.summary, "from_address": story.from_address} for story in items]}
 
 
 def find_news(name: str, within: str | None, day: date) -> dict:
+    """The stories about one place and nothing else. A place without any gets none of another place."""
     place = place_of(name, within)
-    articles, why = None, None
     with ThreadPoolExecutor(1) as helper:                       # both sources at the same time
-        files = helper.submit(_listed.get, (name, within, day), lambda: _from_files(place, day))
+        listed = helper.submit(_listed.get, (name, within, day), lambda: _from_files(place, day))
         articles, why = _search(name, day)
-        listed = files.result()["stories"]
-    unfinished = why == "asking"
+        files = listed.result()
+    if files["why"]:                                            # a day is still missing, so the next question looks again
+        _listed.kept.pop((name, within, day), None)
+    unfinished = why == "asking" or bool(files["why"])
 
     def look() -> dict:
-        items, reason = choose(place, day, _from_search(articles or []) + listed)
-        if not items and why:
-            reason = "busy" if unfinished else why
-        return _answer(name, day, items, reason, unfinished)
-    return _chosen.get((name, within, day, unfinished, len(listed)), look)
+        items, reason = choose(place, day, _from_search(articles or []) + files["stories"])
+        if not items and (why or files["why"]):
+            reason = "busy" if unfinished else why or reason
+        return _answer(name, items, reason, unfinished)
+    return _chosen.get((name, within, day, unfinished, len(articles or []), len(files["stories"])), look)
 
 
 @router.get("/day/{day}/news", tags=["One day"])
 def news(day: Annotated[date, Path()], place: Annotated[str, Query(min_length=2, max_length=80)],
          within: Annotated[str | None, Query(min_length=2, max_length=80)] = None) -> dict:
-    """News stories about fires in the place, from the day before until five days after.
+    """News stories about fires, heat, drought and smoke in the place, from the day before until five days after.
 
-    ``within`` is a larger place around it, such as the country of a state. It is asked
-    when no story is about the place itself, and ``place`` in the answer says which one it was.
+    ``within`` is a larger place around it, such as the country of a state. It only helps to tell places of the same
+    name apart: a place without news never gets the news of another one.
+
+    ``from_address`` is true when the page of a paper could not be read, so that the words of its address stand in
+    for its headline.
 
     ``unfinished`` is true while a source has not answered yet. It is asked again in the background,
     so the same question a little later may bring more.
@@ -277,10 +348,4 @@ def news(day: Annotated[date, Path()], place: Annotated[str, Query(min_length=2,
     """
     if not FIRST_FILE <= day <= date.today():
         return {"available": False, "items": [], "unfinished": False, "why": "too old" if day < FIRST_FILE else "no story"}
-    result = find_news(place, within, day)
-    if result["available"] or result["unfinished"] or not within or within == place:
-        return result
-    wider = find_news(within, None, day)
-    if wider["available"]:
-        return wider
-    return {**result, "unfinished": wider["unfinished"], "why": wider["why"] if wider["why"] in NO_ANSWER else result["why"]}
+    return find_news(place, within, day)
