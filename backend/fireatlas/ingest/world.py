@@ -12,6 +12,8 @@ stop or a restart the import looks at what is missing and goes on from there.
   two months, and fetches the days that NASA has completed since then.
 - NASA allows 5,000 transactions in ten minutes, and a day of VIIRS for the whole
   world takes about 36. The import asks how much is used and waits when it has to.
+- The whole record takes about 10 GB. Before each month, the import looks at how much of the disk
+  is free. It stops before the disk is full, says so, and the website goes on with what is stored.
 """
 from __future__ import annotations
 
@@ -19,6 +21,7 @@ import hashlib
 import io
 import json
 import logging
+import shutil
 import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -41,6 +44,7 @@ UNFINISHED = 7                    # days of near-real-time data that may still g
 RECENT = 90                       # days that are fetched before everything else
 LOOK_AGAIN = 3 * 3600             # seconds after which a long round looks for new days
 AHEAD = 2                         # downloads that run while the last one is being stored
+ROOM = 3_000_000_000              # bytes that stay free on the disk
 SPARE = 700                       # transactions that stay unused, for the downloads under way
 NEW_SCALE = (2021, 2012)          # after these years there is clearly more to make the factors from
 
@@ -147,7 +151,15 @@ class WorldImport:
         self.say("waiting")
         return {"requests": self.requests, "stored": self.stored, "failed": self.failed}
 
+    def _room(self) -> None:
+        """The website and the database share one disk, and both stop when it is full. So the import stops before."""
+        free = shutil.disk_usage(get_settings().data_dir if get_settings().data_dir.is_dir() else "/").free
+        if free < ROOM:
+            self.say("full")
+            raise firms.FirmsError(f"Only {free / 1e9:.1f} GB of the disk are free, so nothing more is stored. The website goes on with what is there.")
+
     def _load(self, work: list[Piece]) -> None:
+        self._room()
         for piece, rows in self._stored(self._fetch(work)):
             self.stored += rows
             self.say("loading", from_day(piece.first))
@@ -250,12 +262,23 @@ class WorldImport:
     def say(self, doing: str, at: date | None = None) -> None:
         """Leave a note of the progress for the website: numbers and dates only."""
         state = {"doing": doing, "at": at.isoformat() if at else None, "sources": {}}
+        settled = to_day(self.today()) - UNFINISHED
+        lacking = total = 0
         for source, first in firms.FIRST_DAY.items():
             last = min(self.today() - timedelta(days=1), firms.LAST_DAY.get(source, self.today()))
             days, oldest, newest = self.db.execute("""SELECT count(*), min(day), max(day) FROM coverage JOIN region ON id = region_id
                                                       WHERE code = %s AND source = %s""", (WORLD, source)).fetchone()
             state["sources"][source] = {"days": days, "of": (last - first).days + 1, "oldest": oldest and from_day(oldest).isoformat(),
                                         "newest": newest and from_day(newest).isoformat()}
+            older = self.db.execute("SELECT count(*) FROM coverage JOIN region ON id = region_id WHERE code = %s AND source = %s AND day < %s",
+                                    (WORLD, source, settled)).fetchone()[0]
+            wanted = min(to_day(last) + 1, settled) - to_day(first)
+            lacking, total = lacking + max(0, wanted - older), total + wanted
+        # The record is whole once a round has gone through to its end and put everything on one scale. After that, only new days
+        # come. A few days that NASA cannot give do not change that, and the page of the progress says how many they are.
+        before = self.db.execute("SELECT state FROM import_state").fetchone()
+        state["lacking"] = lacking
+        state["whole"] = lacking * 200 <= total and (doing == "waiting" or bool(before and before[0].get("whole")))
         self.db.execute("""INSERT INTO import_state VALUES (1, %s, now())
                            ON CONFLICT (id) DO UPDATE SET state = excluded.state, at = excluded.at""", (json.dumps(state),))
 
@@ -266,7 +289,9 @@ def progress(db: Store) -> dict | None:
     if not row:
         return None
     state, sources = row[0], row[0]["sources"].values()
-    return {**state, "percent": round(100 * sum(s["days"] for s in sources) / sum(s["of"] for s in sources), 1),
+    whole, share = state.get("whole", False), 100 * sum(s["days"] for s in sources) / sum(s["of"] for s in sources)
+    # A new day begins every day, so the share would never stay at 100. And 100 is not said before everything is there.
+    return {**state, "whole": whole, "percent": 100 if whole else min(99.9, int(share * 10) / 10),
             "updated": row[1].isoformat(timespec="seconds")}
 
 

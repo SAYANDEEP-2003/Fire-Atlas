@@ -2,13 +2,14 @@
 import json
 import random
 from datetime import date, timedelta
+from types import SimpleNamespace
 
 import pytest
 
 from fireatlas import spots
 from fireatlas.analysis.series import time_series
 from fireatlas.areas import Area
-from fireatlas.database import from_day, to_day
+from fireatlas.database import WORLD, from_day, to_day
 from fireatlas.harmonization import model
 from fireatlas.harmonization.seen import read_seen
 from fireatlas.ingest import firms, world
@@ -267,3 +268,32 @@ def test_a_new_place_counts_from_its_first_day(nasa, db, monkeypatch):
     importer(db).run()
     chile = time_series(db, Area("CHL"), date(2022, 2, 27), date(2022, 2, 27), "day")["series"][0]
     assert chile["viirs"] == 1 and 0 < chile["harmonized"] < 1
+
+
+def test_the_record_is_whole_only_after_a_full_round_and_stays_so(nasa, db, monkeypatch):
+    said, real = [], world.WorldImport.say
+
+    def say(self, doing, at=None):
+        real(self, doing, at)
+        said.append((doing, world.progress(db)["whole"], world.progress(db)["percent"]))
+    monkeypatch.setattr(world.WorldImport, "say", say)
+    importer(db).run()
+    assert said[-1] == ("waiting", True, 100) and not any(whole or percent >= 100 for _, whole, percent in said[:-1])      # also not while it is put on one scale
+    later = world.WorldImport(db, wait=lambda _: None, today=lambda: TODAY + timedelta(days=2))
+    later.say("loading")                                                                          # two new days: the old record is still whole
+    assert said[-1] == ("loading", True, 100)
+    region = db.execute("SELECT id FROM region WHERE code = %s", (WORLD,)).fetchone()
+    db.execute("DELETE FROM coverage WHERE region_id = %s AND day < %s", (region[0], to_day(FIRST) + 60))
+    later.say("waiting")
+    assert said[-1][1] is False and said[-1][2] < 100 and world.progress(db)["lacking"] == 180      # half of it is gone, so nobody says that it is there
+
+
+def test_the_import_stops_before_the_disk_is_full(nasa, db, monkeypatch):
+    importer(db).run()
+    before = stored(db)
+    monkeypatch.setattr(world.shutil, "disk_usage", lambda _: SimpleNamespace(free=2e9))
+    later = world.WorldImport(db, wait=lambda _: None, today=lambda: TODAY + timedelta(days=2))
+    asked = len(nasa.asked)
+    with pytest.raises(firms.FirmsError, match="2.0 GB"):
+        later.run()
+    assert world.progress(db)["doing"] == "full" and stored(db) == before and len(nasa.asked) == asked
