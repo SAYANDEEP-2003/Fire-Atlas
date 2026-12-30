@@ -1,21 +1,24 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { link, send, useApi } from '../api';
-import { idleMood, saidAfter, timeToSay, whyNoAnswer, type Turn } from '../chat';
+import { greetingAt, idleMood, saidAfter, timeToSay, whyNoAnswer, type Turn } from '../chat';
+import { useSpeech } from '../speech';
 import Flame, { type Mood } from './Flame';
 import { Icon } from './ui';
 
-const FIRST = ['Explain this day in simple words', 'Tell me about it in detail', 'Why did it burn here?', 'Why does VIIRS count more than MODIS?', 'What is Fire Atlas?', 'Who are you?'];
+const FIRST = ['Explain this day in simple words', 'Tell me about it in detail', 'Why did it burn here?', 'Why does VIIRS count more than MODIS?', 'Why did Suomi NPP stop?', 'What is Fire Atlas?', 'Who are you?'];
+const MOST = 400;
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const kept = () => { try { return localStorage.getItem('flame-still') === 'yes'; } catch { return false; } };
 
 /** The flame at the bottom right of a day's page. A click opens a small window for questions about the day, about Fire Atlas and about NASA's fire data.
  *  It shows only where the server has an assistant. */
 export default function AskDay({ day, name, facts }: { day: string; name: string; facts: () => string }) {
   const ready = useApi<{ ready: boolean }>(link(`/day/${day}/chat`));
   const [open, setOpen] = useState(false), [turns, setTurns] = useState<Turn[]>([]), [text, setText] = useState(''), [asking, setAsking] = useState<string | null>(null), [problem, setProblem] = useState<string | null>(null);
-  const [still, setStill] = useState(() => calm() || kept()), [said, setSaid] = useState<number | null>(null), [idle, setIdle] = useState<Mood>('waving'), [aside, setAside] = useState(false), [greeting, setGreeting] = useState(true), [hello, setHello] = useState(false);
+  // It always moves. Only a device that asks every page for less movement gets a still one.
+  const [still] = useState(calm), [said, setSaid] = useState<number | null>(null), [idle, setIdle] = useState<Mood>('waving'), [aside, setAside] = useState(false), [greeting, setGreeting] = useState(true), [hello, setHello] = useState(false);
   const now = useRef(0), log = useRef<HTMLDivElement>(null), box = useRef<HTMLElement>(null), input = useRef<HTMLInputElement>(null), flame = useRef<HTMLButtonElement>(null);
-  const shown = Boolean(ready.data?.ready), last = turns.at(-1);
+  const shown = Boolean(ready.data?.ready), last = turns.at(-1), speech = useSpeech({ text, onText: setText, most: MOST });
+  const [hi, setHi] = useState(() => greetingAt(new Date().getHours()));
   useEffect(() => () => { now.current++; }, []);
 
   // Nobody comes near: it waves, and after a long quiet time it falls asleep. A pointer or the keyboard wakes it.
@@ -27,7 +30,7 @@ export default function AskDay({ day, name, facts }: { day: string; name: string
     button?.addEventListener('pointerenter', wake); button?.addEventListener('focus', wake);
     return () => { clearInterval(timer); button?.removeEventListener('pointerenter', wake); button?.removeEventListener('focus', wake); };
   }, [shown, open, still]);
-  useEffect(() => { if (!open) return; setHello(true); const timer = setTimeout(() => setHello(false), 3600); return () => clearTimeout(timer); }, [open]);
+  useEffect(() => { if (!open) { speech.quiet(); return; } setHi(greetingAt(new Date().getHours())); setHello(true); const timer = setTimeout(() => setHello(false), 3600); return () => clearTimeout(timer); }, [open]);
   useEffect(() => { if (!shown) return; const timer = setTimeout(() => setGreeting(false), 9000); return () => clearTimeout(timer); }, [shown]);
 
   // The words of an answer come one after the other, as if the flame says them.
@@ -66,7 +69,7 @@ export default function AskDay({ day, name, facts }: { day: string; name: string
   if (!shown) return null;
   const ask = async (question: string) => {
     if (asking || question.trim().length < 2) return;
-    const mine = ++now.current;
+    speech.quiet(); const mine = ++now.current;
     setAsking(question.trim()); setProblem(null); setText(''); setSaid(null);
     try {
       const got = await send<{ available: boolean; answer?: string; why?: string }>(`/day/${day}/chat`, { question: question.trim(), facts: facts(), before: turns.slice(-2) });
@@ -78,7 +81,6 @@ export default function AskDay({ day, name, facts }: { day: string; name: string
   };
   const submit = (event: FormEvent) => { event.preventDefault(); void ask(text); };
   const keys = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.stopPropagation(); close(); } };
-  const calmDown = () => { setStill(!still); setSaid(null); try { localStorage.setItem('flame-still', still ? 'no' : 'yes'); } catch { /* It is only forgotten. */ } };
   const mood: Mood = asking ? 'searching' : said != null ? 'speaking' : problem ? 'sorry' : open ? hello ? 'hello' : 'listening' : idle;
   const paragraphs = (answer: string) => answer.split('\n').map((line, i) => <p key={i}>{line}</p>);
 
@@ -86,13 +88,12 @@ export default function AskDay({ day, name, facts }: { day: string; name: string
     <button ref={flame} type="button" className="guide-flame" aria-expanded={open} aria-controls="guide-window" onClick={() => open ? close() : setOpen(true)}>
       <Flame mood={mood} still={still} /><span className="sr-only">{open ? 'Close the questions' : 'Ask the flame about this day or about Fire Atlas'}</span>
     </button>
-    {!open && <span className={`guide-hello${greeting ? ' is-new' : ''}`} aria-hidden="true">Ask me about this day</span>}
+    {!open && <span className={`guide-hello${greeting ? ' is-new' : ''}`} aria-hidden="true">Hello! 😊 Ask me about this day</span>}
     {open && <section ref={box} id="guide-window" className="guide-window" role="dialog" aria-label="Ask the flame" tabIndex={-1}>
       <header><div><h2>Ask the flame</h2><p>{name}</p></div>
-        {!calm() && <button type="button" className="icon-button" aria-pressed={still} title={still ? 'Let the flame move' : 'Keep the flame still'} onClick={calmDown}><Icon name={still ? 'play' : 'pause'} size={16} /><span className="sr-only">Keep the flame still</span></button>}
         <button type="button" className="icon-button" title="Close" onClick={close}><Icon name="close" size={16} /><span className="sr-only">Close</span></button></header>
       <div className="talk" ref={log}>
-        <div className="talk-said"><p>I am the flame of Fire Atlas. Ask me about this day, about Fire Atlas, or about NASA’s fire data, in your own language.</p></div>
+        <div className="talk-said"><p>{hi}! 😊 I am the flame of Fire Atlas, and I am glad you are here.</p><p>Ask me about this day, about Fire Atlas, or about NASA’s fire data, MODIS and VIIRS, in your own language.{speech.able && ' You can type or speak.'}</p></div>
         {!turns.length && !asking && <div className="talk-first">{FIRST.map(question => <button key={question} type="button" className="button quiet small" onClick={() => void ask(question)}>{question}</button>)}</div>}
         {turns.map((turn, i) => { const speaks = said != null && turn === last; return <div key={i}><p className="talk-asked"><span className="sr-only">You asked: </span>{turn.question}</p>
           <div className={`talk-said${speaks ? ' is-speaking' : ''}`} aria-hidden={speaks || undefined} onClick={speaks ? () => setSaid(null) : undefined}>{paragraphs(speaks ? turn.answer.slice(0, said) : turn.answer)}</div></div>; })}
@@ -102,10 +103,12 @@ export default function AskDay({ day, name, facts }: { day: string; name: string
       <p className="sr-only" aria-live="polite">{asking ? 'Looking it up' : last?.answer}</p>
       <form className="talk-box" onSubmit={submit}>
         <label className="sr-only" htmlFor="ask-day">Your question about this day or about Fire Atlas</label>
-        <input ref={input} id="ask-day" value={text} onChange={event => setText(event.target.value)} maxLength={400} placeholder="Ask about this day or Fire Atlas" autoComplete="off" enterKeyHint="send" />
-        <button className="button" type="submit" disabled={Boolean(asking) || text.trim().length < 2}><span className="sr-only">Ask</span><Icon name="right" size={18} /></button>
+        <input ref={input} id="ask-day" value={text} onChange={event => setText(event.target.value)} maxLength={MOST} placeholder={speech.listening ? 'Listening… speak now' : 'Ask about this day or Fire Atlas'} autoComplete="off" enterKeyHint="send" />
+        {speech.able && <button type="button" className={`button quiet talk-mic ${speech.listening ? 'is-on' : ''}`} aria-pressed={speech.listening} disabled={Boolean(asking)} title={speech.listening ? 'Stop listening' : 'Speak your question'} onClick={() => { speech.turn(); input.current?.focus({ preventScroll: true }); }}><Icon name="mic" size={18} /><span className="sr-only">{speech.listening ? 'Stop listening' : 'Speak your question. Your words appear in the box, and you send them yourself.'}</span></button>}
+        <button className="button" type="submit" disabled={Boolean(asking) || text.trim().length < 2}><span className="sr-only">Ask</span><Icon name="send" size={18} /></button>
       </form>
-      <small>A computer model at Groq answers and can be wrong, so check it against the page. Leave out anything personal.</small>
+      {speech.trouble && <p className="talk-note" role="alert">{speech.trouble}</p>}
+      <small>{speech.able && 'Your browser turns your speech into text, and only sends it to the flame when you press send. '}A computer model at Groq answers and can be wrong, so check it against the page. Leave out anything personal.</small>
     </section>}
   </div>;
 }
