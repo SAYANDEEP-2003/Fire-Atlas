@@ -6,7 +6,11 @@ import { addDays, dateIndex, dateName, daysBetween, number, parseBounds, rankNam
 test('typed edges are checked before they are used', () => {
   assert.deepEqual(parseBounds('73, 28, 78, 33'), [73, 28, 78, 33]);
   assert.deepEqual(parseBounds('-10.5 -5 0 5'), [-10.5, -5, 0, 5]);
-  for (const wrong of ['', '1,2,3', 'a,b,c,d', '78,28,73,33', '73,33,78,28', '-200,0,0,10']) assert.equal(typeof parseBounds(wrong), 'string');
+  for (const wrong of ['', '5', '1,2,3', '95, 10', '10, 190', 'a,b,c,d', '78,28,73,33', '73,33,78,28', '-200,0,0,10']) assert.equal(typeof parseBounds(wrong), 'string');
+});
+test('a latitude and a longitude choose the square of one degree around them', () => {
+  assert.deepEqual(parseBounds('20.5, 85.5'), [85, 20, 86, 21]);
+  assert.deepEqual(parseBounds('-90 180'), [179, -90, 180, -89]);
 });
 test('numbers read well, and a missing number is not a zero', () => {
   assert.equal(number(12345.6), '12,346');

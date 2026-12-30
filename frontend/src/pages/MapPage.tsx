@@ -102,9 +102,9 @@ export default function MapPage({ selection, setSelection, regions, status, vers
         {showSteady && steady.data && <p>{steady.data.cells.length ? `${number(steady.data.cells.length)} cells burn in at least ten months of most years, with ${number(100 * (steady.data.share ?? 0), 1)}% of the fire. They are often factories, gas flares or volcanoes.`
           : steady.data.years.length ? 'No place here burns in nearly every month.' : 'This needs at least three complete years.'}</p>}</fieldset>
       <form className="typed" onSubmit={event => { event.preventDefault(); const box = parseBounds(typed); if (typeof box === 'string') setMistake(box); else { setMistake(''); useBox(box); } }}>
-        <label htmlFor="edges">Type the edges of an area</label>
-        <div><input id="edges" value={typed} placeholder="73, 28, 78, 33" aria-describedby="edges-note" onChange={event => setTyped(event.target.value)} /><button className="button small">Go</button></div>
-        <small id="edges-note" className={mistake ? 'is-error' : ''}>{mistake || 'West, south, east, north'}</small>
+        <label htmlFor="edges">Type a place or the edges of an area</label>
+        <div><input id="edges" value={typed} placeholder="20.3, 85.8" aria-describedby="edges-note" onChange={event => setTyped(event.target.value)} /><button className="button small">Go</button></div>
+        <small id="edges-note" className={mistake ? 'is-error' : ''}>{mistake || 'Latitude, longitude. Or west, south, east, north'}</small>
       </form>
     </aside>}
     <div className="map-bottom">
