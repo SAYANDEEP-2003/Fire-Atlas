@@ -52,7 +52,7 @@ The early and the final version of a fire differ slightly, so they cannot be mat
 
 Each step is one transaction. If it is interrupted, nothing of it is stored.
 
-**Zero and unknown.** A day that was imported and has no hot spot is zero. A day that was not imported is unknown, and is never drawn or counted as zero.
+**Zero and unknown.** A day that was imported and has no hot spot is zero. A day that was not imported is unknown, and is never drawn or counted as zero. A year that is being loaded for the first time stays unknown until it is merged.
 
 **What is left out.** Detections with low confidence: under 30% for MODIS and `l` for VIIRS. Rows without a valid place, time or satellite are dropped and counted in the import log.
 

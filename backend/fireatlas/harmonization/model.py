@@ -40,7 +40,7 @@ import numpy as np
 from fireatlas.database import COLUMNS, Store, from_day, to_day, zone_sql
 from fireatlas.harmonization import merging
 from fireatlas.harmonization.scale import AQUA_START, NO_LIMIT, zone_of
-from fireatlas.harmonization.seen import FLAGS, Seen, coverage_flags, write_seen
+from fireatlas.harmonization.seen import FLAGS, Seen, coverage_flags, read_seen, write_seen
 from fireatlas.harmonization.silence import leave_out_silent_days
 from fireatlas.kept import forget
 
@@ -118,6 +118,11 @@ def stored_years(db: Store) -> list[int]:
     return list(range(from_day(first).year, from_day(last).year + 1)) if first is not None else []
 
 
+def waiting(db: Store) -> list[int]:
+    """The years with new hot spots, which the merged record does not hold yet."""
+    return [row[0] for row in db.execute("SELECT year FROM changed_year ORDER BY year DESC")]
+
+
 def build(db: Store, mode: str = "all", progress: Callable[[str], None] = lambda _: None, only: Collection[int] | None = None) -> dict:
     """Work out the factors, test them and rebuild the merged record.
 
@@ -131,9 +136,7 @@ def build(db: Store, mode: str = "all", progress: Callable[[str], None] = lambda
     seen = coverage_flags(db)
     silent = leave_out_silent_days(db, seen)
     model = read_model(db)
-    changed = [row[0] for row in db.execute("SELECT year FROM changed_year ORDER BY year DESC") if only is None or row[0] in only]
-    with db.transaction():
-        write_seen(db, seen)
+    changed = [year for year in waiting(db) if only is None or year in only]
     overlap = {source: _overlap(seen, FLAGS[source.upper()], stable) for source in VIIRS_SATELLITES}
     drift = any(needed for _, needed in overlap.values())
     counted = {row[0] for row in db.execute("SELECT DISTINCT year FROM shared")}
@@ -151,11 +154,17 @@ def build(db: Store, mode: str = "all", progress: Callable[[str], None] = lambda
         db.execute("""INSERT INTO model VALUES (1, %s, %s)
                       ON CONFLICT (id) DO UPDATE SET built_at = excluded.built_at, details = excluded.details""",
                    (datetime.now(timezone.utc).isoformat(timespec="seconds"), json.dumps(details)))
+    shown = seen.with_years([*years, *waiting(db)], read_seen(db))
+    with db.transaction():
+        write_seen(db, shown)
     for year in years:
         progress(f"Putting both sensors on one scale: {year}")
-        merging.merge(db, modis_limit(details), [year])
+        merging.merge(db, modis_limit(details), [year], seen, shown)
         forget()
     db.execute("DELETE FROM changed_year WHERE NOT year = ANY(%s)", (stored_years(db),))
+    with db.transaction():
+        write_seen(db, seen.with_years(waiting(db), shown))
+    forget()
     return details
 
 

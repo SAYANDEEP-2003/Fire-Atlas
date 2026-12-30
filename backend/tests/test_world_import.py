@@ -10,6 +10,7 @@ from fireatlas.analysis.series import time_series
 from fireatlas.areas import Area
 from fireatlas.database import from_day, to_day
 from fireatlas.harmonization import model
+from fireatlas.harmonization.seen import read_seen
 from fireatlas.ingest import firms, world
 from fireatlas.ingest.firms_csv import read_columns, read_csv
 
@@ -127,6 +128,13 @@ def test_new_days_arrive_while_the_old_years_load(nasa, db, monkeypatch):
         now["hours"] += 1 if first < date(2022, 1, 1) else 0.1
         newest, oldest = db.execute("SELECT (SELECT max(day) FROM merged_total), (SELECT min(day) FROM coverage)").fetchone()
         seen.append((newest, oldest))
+        for (year,) in db.execute("SELECT year FROM changed_year").fetchall():       # a year under way is unknown, and not without fire
+            begin, end = to_day(date(year, 1, 1)), to_day(date(year, 12, 31))
+            if not db.execute("SELECT 1 FROM merged_total WHERE day BETWEEN %s AND %s LIMIT 1", (begin, end)).fetchone():
+                known = read_seen(db).known
+                under_way.append(year)
+                assert not ((known >= begin) & (known <= end)).any()
+    under_way = []
     monkeypatch.setattr(firms, "availability", availability)
     nasa.fail = an_hour_passes
     pages = []
@@ -136,6 +144,7 @@ def test_new_days_arrive_while_the_old_years_load(nasa, db, monkeypatch):
     done = world.WorldImport(db, wait=lambda _: None, today=today, clock=lambda: now["hours"] * 3600).run()
     assert today() > TODAY and done["failed"] == 0
     assert any(newest is not None and newest >= to_day(TODAY) and oldest > to_day(FIRST) for newest, oldest in seen)
+    assert set(under_way) >= {2021}
     assert {2022} in pages and None in pages                                 # only the year of the new days, and not the year under way
     assert db.execute("SELECT count(*) FROM changed_year").fetchone()[0] == 0
     # Nothing is stored twice, nothing is lost, and no old day was asked for a second time.

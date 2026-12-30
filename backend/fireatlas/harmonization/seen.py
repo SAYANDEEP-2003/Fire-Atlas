@@ -2,6 +2,8 @@
 
 One row of ``seen`` holds all days of a region, a byte for each: 1 for MODIS, 2 for
 Suomi NPP and 4 for NOAA-20, added together. No byte, or 0, means that the day is unknown.
+A day stays unknown until it is part of the merged record. Without this, a year that is
+still being loaded would look like a year without any fire.
 """
 from __future__ import annotations
 
@@ -10,7 +12,7 @@ from datetime import date
 
 import numpy as np
 
-from fireatlas.database import WORLD, Store, from_day
+from fireatlas.database import WORLD, Store, from_day, to_day
 
 FLAGS = {"MODIS": 1, "SNPP": 2, "NOAA20": 4}
 
@@ -34,6 +36,18 @@ class Seen:
         row, column = np.searchsorted(self.regions, region), day - self.first
         inside = (column >= 0) & (column < self.flags.shape[1])
         return np.where(inside, self.flags[row, np.clip(column, 0, self.flags.shape[1] - 1)], 0)
+
+    def with_years(self, years: list[int], other: Seen) -> Seen:
+        """The same, but with what ``other`` says about these years."""
+        flags = self.flags.copy()
+        for year in years:
+            begin, end = (min(max(to_day(date(year + i, 1, 1)) - self.first, 0), flags.shape[1]) for i in (0, 1))
+            day = np.arange(begin, end) + self.first
+            flags[:, begin:end] = 0
+            for row, region in enumerate(self.regions):
+                if region in other.regions and other.flags.shape[1]:
+                    flags[row, begin:end] = other.at(np.full(len(day), region), day)
+        return Seen(self.regions, self.first, flags)
 
     def complete(self, month: int | None = None) -> list[int]:
         """The years, or the years of one calendar month, of which every day is known."""
