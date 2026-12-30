@@ -98,13 +98,16 @@ def cell_sums(db: Store, start: date, end: date, regions: list[int] | None = Non
         for name in ("modis", "viirs", "one"):
             result[name] = np.add.reduceat(rows[name][order], starts) if len(starts) else 0
         return result
-    totals = {name: np.zeros(ROWS * COLUMNS) for name in ("modis", "viirs", "one")}
+    known = None if cells is None else np.unique(cells)            # for one place, a short list is added up and not the whole world
+    size = ROWS * COLUMNS if known is None else len(known)
+    totals = {name: np.zeros(size) for name in ("modis", "viirs", "one")}
     waiting: list[np.ndarray] = []
 
     def add() -> None:
         rows = np.concatenate(waiting) if waiting else np.zeros(0, MAP)
+        at = rows["cell"] if known is None else np.searchsorted(known, rows["cell"])
         for name, total in totals.items():
-            total += np.bincount(rows["cell"], rows[name], ROWS * COLUMNS)
+            total += np.bincount(at, rows[name], size)
         waiting.clear()
 
     for table, when, values in asked:
@@ -115,7 +118,7 @@ def cell_sums(db: Store, start: date, end: date, regions: list[int] | None = Non
     add()
     found = np.flatnonzero(totals["modis"] + totals["viirs"])
     result = np.zeros(len(found), WIDE)
-    result["cell"] = found
+    result["cell"] = found if known is None else known[found]
     for name, total in totals.items():
         result[name] = total[found]
     return result
@@ -227,24 +230,37 @@ def tiles_of(db: Store, area: Area, regions: list[int]) -> list[int] | None:
     return sorted({row * 360 + min(359, column) if east <= 180 else row * 360 + column % 360 for row in rows for column in columns})
 
 
+def part_of(db: Store, area: Area, start: date | None, end: date | None, sensor: str, enough: int = 300_000) -> int:
+    """1 when every hot spot of a choice can be read quickly, or else which part of the squares and months to read."""
+    regions = regions_for(db, area)
+    days = _days(db, regions, start, end) if regions else None
+    if not days or area.is_whole:
+        return 1
+    rough = spots.how_many(db, *days, regions=regions, tiles=tiles_of(db, area, regions), sensors=SENSORS[sensor])
+    part = 1 if rough <= 2 * enough else -(-rough // enough)
+    while part > 1 and (part % 7 == 0 or part % 11 == 0):      # the numbers that ``spots.read`` mixes with
+        part += 1
+    return part
+
+
 def found_spots(db: Store, area: Area, start: date | None, end: date | None, sensor: str = "ALL", every: int = 1,
-                regions: list[int] | None = None) -> Iterator[spots.Spots]:
+                regions: list[int] | None = None, part: int = 1) -> Iterator[spots.Spots]:
     """The stored hot spots that are in the area, in portions. The shape of the area is tested for every single one."""
     regions = regions_for(db, area) if regions is None else regions
     days = _days(db, regions, start, end) if regions else None
     if not days:
         return
     tiles = tiles_of(db, area, regions)
-    if spots.how_many(db, *days, regions=regions, tiles=tiles, sensors=SENSORS[sensor]) > MOST_SPOTS[bool(get_settings().public_site)]:
+    if part == 1 and spots.how_many(db, *days, regions=regions, tiles=tiles, sensors=SENSORS[sensor]) > MOST_SPOTS[bool(get_settings().public_site)]:
         raise AreaError("There are too many hot spots in this choice to list each one. Choose a smaller area or fewer days.")
-    for part in spots.read(db, *days, regions=regions, tiles=tiles, sensors=SENSORS[sensor]):
+    for found in spots.read(db, *days, regions=regions, tiles=tiles, sensors=SENSORS[sensor], every=part):
         if not area.is_whole:
-            part = part.take(area.contains(part.lon / spots.STEPS - 180, part.lat / spots.STEPS - 90))
+            found = found.take(area.contains(found.lon / spots.STEPS - 180, found.lat / spots.STEPS - 90))
         if every > 1:
             # Mixes position and time, so the sample is spread evenly instead of taking the newest.
-            part = part.take((part.lat * 31 + part.lon * 17 + part.minute) % every == 0)
-        if len(part):
-            yield part
+            found = found.take((found.lat * 31 + found.lon * 17 + found.minute) % every == 0)
+        if len(found):
+            yield found
 
 
 def sensor_facts(db: Store, regions: list[int], start: date | None, end: date | None) -> dict:
@@ -264,9 +280,9 @@ def sensor_facts(db: Store, regions: list[int], start: date | None, end: date | 
     return result
 
 
-def count_detections(db: Store, area: Area, start: date | None, end: date | None, sensor: str) -> int:
+def count_detections(db: Store, area: Area, start: date | None, end: date | None, sensor: str, part: int = 1) -> int:
     if not area.is_whole:
-        return sum(len(part) for part in found_spots(db, area, start, end, sensor))
+        return sum(len(found) for found in found_spots(db, area, start, end, sensor, part=part))
     satellites = {"ALL": ["T", "A", "NPP", "N20"], "MODIS": ["T", "A"], "VIIRS": ["NPP", "N20"]}[sensor]
     return db.execute("""SELECT coalesce(sum(n), 0) FROM day_count WHERE region_id = ANY(%s) AND satellite = ANY(%s)
                          AND day BETWEEN %s AND %s""", (regions_for(db, area), satellites, to_day(start) if start else -10 ** 6,
@@ -274,7 +290,7 @@ def count_detections(db: Store, area: Area, start: date | None, end: date | None
 
 
 def detections(db: Store, area: Area, start: date | None, end: date | None, sensor: str = "ALL",
-               every: int = 1) -> Iterator[dict]:
+               every: int = 1, part: int = 1) -> Iterator[dict]:
     """Single detections with their MODIS-equivalent weight. ``every`` = 5 takes an even fifth of them."""
     regions = regions_for(db, area)
     days = _days(db, regions, start, end) if regions else None
@@ -285,9 +301,9 @@ def detections(db: Store, area: Area, start: date | None, end: date | None, sens
     months = months_of(first, last)
     early = {tuple(row) for row in db.execute("""SELECT region_id, source, day FROM coverage WHERE region_id = ANY(%s)
                 AND day BETWEEN %s AND %s AND quality = 'near-real-time'""", (regions, first, last))}
-    for part in found_spots(db, area, start, end, sensor, every):
-        weight = scale.weights(part.region, part.day, months[part.day - first], part.cell, part.satellite, part.night)
-        columns = (part.region, part.day, part.minute, part.satellite, part.lat, part.lon, part.confidence, part.power, part.night, weight)
+    for found in found_spots(db, area, start, end, sensor, every, part=part):
+        weight = scale.weights(found.region, found.day, months[found.day - first], found.cell, found.satellite, found.night)
+        columns = (found.region, found.day, found.minute, found.satellite, found.lat, found.lon, found.confidence, found.power, found.night, weight)
         for region, day, minute, satellite, lat, lon, confidence, power, night, one in zip(*(c.tolist() for c in columns), strict=True):
             source = ("MODIS", "MODIS", "SNPP", "NOAA20")[satellite]
             yield {
