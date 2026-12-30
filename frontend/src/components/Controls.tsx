@@ -1,6 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Region, Selection } from '../api';
-import { addDays } from '../format';
+import { addDays, day } from '../format';
+import type { Option } from '../pick';
+import { areaOf, inArea, inDrawing, inRegion, isDrawn, offers, type Place, type Sketch } from '../place';
+import Pick, { DateField, Fixed } from './Pick';
 import { Icon } from './ui';
 
 export interface Extent { first: string; last: string }
@@ -15,43 +18,44 @@ export function dateChoices({ first, last }: Extent) {
   ];
 }
 
-export default function Controls({ regions, states = [], everywhere = false, selection, extent, withDates, onChange }: {
-  states?: string[]; everywhere?: boolean; regions: Region[]; selection: Selection; extent: Extent; withDates: boolean; onChange: (selection: Selection) => void;
+const WORLD = 'all', ALL = 'all of it', DRAWN = 'the drawn area';
+export const areaName = (place: Place, regions: Region[], everywhere: boolean) => { const area = areaOf(place); return area ? regions.find(region => region.code === area)?.name ?? area : everywhere ? 'The whole world' : 'All imported countries'; };
+
+/** The country. With `fixed` it can be read but not changed. */
+export function AreaPick<T extends Place>({ place, regions, everywhere, fixed = false, label = 'Area', onChange }: { place: T; regions: Region[]; everywhere: boolean; fixed?: boolean; label?: string; onChange: (place: T) => void }) {
+  const options = useMemo<Option[]>(() => [...regions.map(region => ({ value: region.code, label: region.name, also: region.code })), ...(regions.length > 1 ? [{ value: WORLD, label: everywhere ? 'The whole world' : 'All imported countries', also: 'world all' }] : [])], [regions, everywhere]);
+  if (fixed) return <Fixed label={label} title="Change the area on Home, Overview or Map">{areaName(place, regions, everywhere)}</Fixed>;
+  return <Pick label={label} value={areaOf(place) ?? WORLD} options={options} onChange={next => onChange(inArea(place, next === WORLD ? null : next))} />;
+}
+/** Where in the country: all of it, one of its regions, or the area that was drawn on the map, if there is one. */
+export function RegionPick<T extends Place>({ place, states, sketch, label = 'Region', onChange }: { place: T; states: string[]; sketch: Sketch | null; label?: string; onChange: (place: T) => void }) {
+  const drawn = isDrawn(place), offered = offers(place, sketch);
+  const options = useMemo<Option[]>(() => [{ value: ALL, label: 'All of it' }, ...(offered || drawn ? [{ value: DRAWN, label: 'Drawn area' }] : []), ...states.map(name => ({ value: name, label: name }))], [states, offered, drawn]);
+  if (options.length < 2) return null;
+  return <Pick label={label} value={drawn ? DRAWN : place.state ?? ALL} options={options} onChange={next => next === DRAWN ? sketch && onChange(inDrawing(place, sketch, areaOf(place))) : onChange(inRegion(place, next === ALL ? '' : next))} />;
+}
+
+/** Place and dates of a page. What is fixed there is shown as words and changed on Home, Overview or Map. */
+export default function Controls({ regions, states = [], everywhere = false, selection, extent, sketch, fixedArea = false, fixedDates = false, onChange, onRemove }: {
+  states?: string[]; everywhere?: boolean; regions: Region[]; selection: Selection; extent: Extent; sketch: Sketch | null; fixedArea?: boolean; fixedDates?: boolean; onChange: (selection: Selection) => void; onRemove: () => void;
 }) {
   const choices = dateChoices(extent);
   const chosen = choices.find(choice => choice.start === selection.start && choice.end === selection.end)?.id ?? 'custom';
   const [custom, setCustom] = useState(chosen === 'custom');
-  const [draft, setDraft] = useState({ start: selection.start, end: selection.end });
-  useEffect(() => { setDraft({ start: selection.start, end: selection.end }); setCustom(chosen === 'custom'); }, [selection.start, selection.end, chosen]);
-  const drawn = Boolean(selection.bbox || selection.polygon);
-  const valid = Boolean(draft.start && draft.end && draft.start <= draft.end);
+  useEffect(() => { setCustom(chosen === 'custom'); }, [selection.start, selection.end, chosen]);
+  const set = (start: string, end: string) => onChange({ ...selection, start, end });
   return <div className="controls">
-    <label className="field"><span>Area</span>
-      <select value={drawn ? 'drawn' : selection.region ?? 'all'} onChange={event => {
-        if (event.target.value !== 'drawn') onChange({ ...selection, bbox: undefined, polygon: undefined, state: undefined, region: event.target.value === 'all' ? null : event.target.value });
-      }}>
-        {drawn && <option value="drawn">{selection.polygon ? 'Drawn area' : 'Selected rectangle'}</option>}
-        {regions.map(region => <option key={region.code} value={region.code}>{region.name}</option>)}
-        {regions.length > 1 && <option value="all">{everywhere ? 'The whole world' : 'All imported countries'}</option>}
-      </select>
-    </label>
-    {!drawn && selection.region && states.length > 0 && <label className="field"><span>Region</span>
-      <select value={selection.state ?? ''} onChange={event => onChange({ ...selection, state: event.target.value || undefined })}><option value="">All of it</option>{states.map(name => <option key={name}>{name}</option>)}</select></label>}
-    {withDates && <label className="field"><span>Period</span>
-      <select value={custom ? 'custom' : chosen} onChange={event => {
-        const choice = choices.find(item => item.id === event.target.value);
-        if (choice) { setCustom(false); onChange({ ...selection, start: choice.start, end: choice.end }); } else setCustom(true);
-      }}>
-        {choices.map(choice => <option key={choice.id} value={choice.id}>{choice.label}</option>)}
-        <option value="custom">Choose dates</option>
-      </select>
-    </label>}
-    {withDates && custom && <form className="dates" onSubmit={event => { event.preventDefault(); if (valid) onChange({ ...selection, ...draft }); }}>
-      <input type="date" aria-label="First day" value={draft.start} min={extent.first} max={extent.last} onChange={event => setDraft({ ...draft, start: event.target.value })} />
-      <span>to</span>
-      <input type="date" aria-label="Last day" value={draft.end} min={extent.first} max={extent.last} onChange={event => setDraft({ ...draft, end: event.target.value })} />
-      <button className="button small" disabled={!valid}>Show</button>
-    </form>}
-    {drawn && <button className="button quiet small" onClick={() => onChange({ ...selection, bbox: undefined, polygon: undefined })}><Icon name="close" size={14} />Clear the drawn area</button>}
+    <AreaPick place={selection} regions={regions} everywhere={everywhere} fixed={fixedArea} onChange={onChange} />
+    <RegionPick place={selection} states={states} sketch={sketch} onChange={onChange} />
+    {fixedDates ? <Fixed label="Dates" title="Change the dates on Home, Overview, Map or Calendar">{selection.start === selection.end ? day(selection.start) : `${day(selection.start)} to ${day(selection.end)}`}</Fixed> : <>
+      <Pick label="Period" value={custom ? 'custom' : chosen} options={[...choices.map(choice => ({ value: choice.id, label: choice.label })), { value: 'custom', label: 'Choose dates' }]} onChange={next => {
+        const choice = choices.find(item => item.id === next);
+        if (choice) { setCustom(false); set(choice.start, choice.end); } else setCustom(true);
+      }} />
+      {custom && <div className="dates">
+        <DateField label="From" value={selection.start} first={extent.first} last={extent.last} onChange={iso => set(iso, iso > selection.end ? iso : selection.end)} />
+        <DateField label="to" value={selection.end} first={extent.first} last={extent.last} onChange={iso => set(iso < selection.start ? iso : selection.start, iso)} />
+      </div>}</>}
+    {isDrawn(selection) && !fixedArea && <button className="button quiet small" onClick={onRemove}><Icon name="close" size={14} />Remove the drawn area</button>}
   </div>;
 }

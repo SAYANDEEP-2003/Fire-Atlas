@@ -35,7 +35,7 @@ export default function CalendarPage({ selection, status, frame, outline, versio
   const rows = monthly.data?.series ?? [];
   const byMonth = useMemo(() => new Map(rows.map(row => [row.period_start.slice(0, 7), row])), [rows]);
   const years = useMemo(() => [...new Set(rows.map(row => Number(row.period_start.slice(0, 4))))].sort((a, b) => b - a), [rows]);
-  const year = steps.year && years.includes(steps.year) ? steps.year : years[0];
+  const wished = steps.year ?? Number(selection.end.slice(0, 4)), year = years.includes(wished) ? wished : years[0];
   // Another year keeps the open month, so that the same month can be read in every year.
   const setYear = (next: number) => onSteps({ year: next, month: steps.month, day: null });
 
@@ -71,7 +71,7 @@ export default function CalendarPage({ selection, status, frame, outline, versio
   return <>
     <Panel picture title="Every day of the record" note={view === 'amount' ? `Fire activity ${LABEL[measure]}. One row per year. Click a year to open it below.` : 'The two weeks around each day, against the same two weeks of every other year.'}
       action={<div className="row-controls">{colours}{count}</div>}>
-      {days.data?.available ? <DayGrid record={days.data} view={view} unit={UNIT[measure]} picked={year} onPick={openYear} /> : <Waiting resource={days} />}
+      {days.data?.available ? <DayGrid record={days.data} view={view} unit={UNIT[measure]} picked={year} from={selection.start} until={selection.end} onPick={openYear} /> : <Waiting resource={days} />}
     </Panel>
     {year && days.data?.available && <section className="one-year" aria-label={`The year ${year}`} onTouchStart={event => { const at = event.touches[0]; touch.current = (event.target as Element).closest('input') ? null : [at.clientX, at.clientY]; }}
       onTouchEnd={event => {
@@ -97,7 +97,7 @@ export default function CalendarPage({ selection, status, frame, outline, versio
           <MonthDays record={days.data} measure={measure} name={NAME[measure]} unit={UNIT[measure]} year={year} month={steps.month} rows={rows} onDay={openInYear} onYear={setYear} selection={selection} frame={frame} outline={outline} skyKey={status.maptiler_key} />
         </Panel></Step>}
       <Step at={boxes} label={`${year}, day by day`}><Panel title={`${year}, day by day`} note={view === 'amount' ? `Fire activity ${LABEL[measure]}. Click a date to open that day in its own tab.` : 'The two weeks around each day, against the same two weeks of every other year. Click a date to open that day in its own tab.'} action={<div className="row-controls">{colours}{count}</div>}>
-        <YearCalendar key={year} record={days.data} view={view} unit={UNIT[measure]} year={year} picked={steps.day} onOpen={onDay} onPoint={point} />
+        <YearCalendar key={year} record={days.data} view={view} unit={UNIT[measure]} year={year} picked={steps.day} from={selection.start} until={selection.end} onOpen={onDay} onPoint={point} />
       </Panel></Step>
     </section>}
   </>;

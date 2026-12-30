@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'react';
-import { areaQuery, link, useApi, type Bucket, type Region, type Selection, type Series, type Shapes, type Status } from '../api';
+import { areaQuery, link, useApi, type Bucket, type Selection, type Series, type Shapes, type Status } from '../api';
 import { SERIES } from '../colors';
 import { MONTHS, SHORT_MONTHS, addDays, compact, day, daysBetween, number } from '../format';
 import Chart, { axis, tip, tipHead, tooltip } from './Chart';
-import type { Extent } from './Controls';
+import { areaOf, inArea, inRegion, isDrawn, placeOf, samePlace, type Place, type Sketch } from '../place';
+import { AreaPick, RegionPick, areaName, type Extent } from './Controls';
+import Pick, { DateField, monthOptions, yearOptions } from './Pick';
 import { Choice, Legend, Panel, Waiting } from './ui';
 
 export type What = 'months' | 'years' | 'dates' | 'places';
-interface Place { region: string; state?: string }
 interface Side { place: Place; start: string; end: string; name: string }
 type Row = [modis: number | null, viirs: number | null, one: number | null];
 const RECORDS = [{ name: 'Harmonized', about: 'both sensors on one scale', color: SERIES.harmonized, at: 2 }, { name: 'MODIS', about: 'raw detections', color: SERIES.modis, at: 0 }, { name: 'VIIRS', about: 'raw detections', color: SERIES.viirs, at: 1 }] as const;
@@ -26,48 +27,59 @@ function daysOf(side: Side, series: Bucket[]): Row[] {
   return rows;
 }
 
-function MonthPicker({ letter, value, extent, onChange }: { letter: string; value: [number, number]; extent: Extent; onChange: (value: [number, number]) => void }) {
+const yearsOf = (extent: Extent) => { const [first, last] = [Number(extent.first.slice(0, 4)), Number(extent.last.slice(0, 4))]; return Array.from({ length: last - first + 1 }, (_, i) => last - i); };
+function MonthPicker({ value, extent, onChange }: { value: [number, number]; extent: Extent; onChange: (value: [number, number]) => void }) {
   const known = (year: number, month: number) => { const text = `${year}-${String(month).padStart(2, '0')}`; return text >= extent.first.slice(0, 7) && text <= extent.last.slice(0, 7); };
   const pick = (year: number, month: number) => { while (!known(year, month)) month += `${year}-${String(month).padStart(2, '0')}` > extent.last ? -1 : 1; onChange([year, month]); };
-  return <div className="side-pick"><b className={`side-letter is-${letter}`}>{letter}</b>
-    <label className="field"><span>Month</span><select value={value[1]} onChange={event => pick(value[0], Number(event.target.value))}>{MONTHS.map((name, i) => <option key={name} value={i + 1} disabled={!known(value[0], i + 1)}>{name}</option>)}</select></label>
-    <label className="field"><span>Year</span><select value={value[0]} onChange={event => pick(Number(event.target.value), value[1])}>{yearsOf(extent).map(year => <option key={year}>{year}</option>)}</select></label></div>;
-}
-const yearsOf = (extent: Extent) => { const [first, last] = [Number(extent.first.slice(0, 4)), Number(extent.last.slice(0, 4))]; return Array.from({ length: last - first + 1 }, (_, i) => last - i); };
-/** A country, and one of its states if the reader wants. */
-function PlacePicker({ value, regions, onChange, label = 'Place' }: { value: Place; regions: Region[]; onChange: (value: Place) => void; label?: string }) {
-  const states = useApi<Shapes>(link('/shapes', `region=${value.region}`)).data?.states ?? [];
-  return <><label className="field"><span>{label}</span><select value={value.region} onChange={event => onChange({ region: event.target.value })}>{regions.map(region => <option key={region.code} value={region.code}>{region.name}</option>)}</select></label>
-    {states.length > 1 && <label className="field"><span>Region inside it</span><select value={value.state ?? ''} onChange={event => onChange({ region: value.region, state: event.target.value || undefined })}><option value="">All of it</option>{states.map(state => <option key={state.name}>{state.name}</option>)}</select></label>}</>;
+  return <><Pick label="Month" value={String(value[1])} options={monthOptions(month => !known(value[0], month))} onChange={next => pick(value[0], Number(next))} />
+    <Pick label="Year" value={String(value[0])} options={yearOptions(yearsOf(extent))} onChange={next => pick(Number(next), value[1])} /></>;
 }
 function DatePicker({ value, extent, onChange }: { value: [string, string]; extent: Extent; onChange: (value: [string, string]) => void }) {
-  const set = (i: 0 | 1, text: string) => { if (!text || text < extent.first || text > extent.last) return; const next: [string, string] = [...value]; next[i] = text; if (next[0] > next[1]) next[1 - i] = text; onChange(next); };
-  return <><label className="field"><span>From</span><input type="date" min={extent.first} max={extent.last} value={value[0]} onChange={event => set(0, event.target.value)} /></label>
-    <label className="field"><span>To</span><input type="date" min={extent.first} max={extent.last} value={value[1]} onChange={event => set(1, event.target.value)} /></label></>;
+  const set = (i: 0 | 1, text: string) => { const next: [string, string] = [...value]; next[i] = text; if (next[0] > next[1]) next[1 - i] = text; onChange(next); };
+  return <><DateField label="From" first={extent.first} last={extent.last} value={value[0]} onChange={iso => set(0, iso)} /><DateField label="To" first={extent.first} last={extent.last} value={value[1]} onChange={iso => set(1, iso)} /></>;
 }
+/** The area and the region of one side. The area of side A comes from the other pages, so it is only shown. */
+function PlacePicker({ value, status, sketch, fixed = false, onChange }: { value: Place; status: Status; sketch: Sketch | null; fixed?: boolean; onChange: (value: Place) => void }) {
+  const area = areaOf(value), states = useApi<Shapes>(area ? link('/shapes', `region=${area}`) : null).data?.states ?? [];
+  return <><AreaPick place={value} regions={status.regions} everywhere={status.whole_world} fixed={fixed} onChange={onChange} />
+    <RegionPick place={value} states={states.length > 1 ? states.map(state => state.name) : []} sketch={sketch} onChange={onChange} /></>;
+}
+const yearBefore = (iso: string) => { const text = `${Number(iso.slice(0, 4)) - 1}${iso.slice(4)}`; return text.endsWith('02-29') ? `${text.slice(0, 8)}28` : text; };
 
-/** Two months, years, spans of dates or places beside each other, for each sensor alone and for both on one scale. */
-export default function SideBySide({ what, status, selection }: { what: What; status: Status; selection: Selection }) {
+/** Two months, years, spans of dates or places beside each other, for each sensor alone and for both on one scale. Side A begins with what the other pages show. */
+export default function SideBySide({ what, status, selection, sketch }: { what: What; status: Status; selection: Selection; sketch: Sketch | null }) {
   const regions = status.regions;
   const extent = useMemo<Extent>(() => { const all = regions.flatMap(region => Object.values(region.sensors)); return { first: all.map(item => item!.first).sort()[0], last: all.map(item => item!.last).sort().reverse()[0] }; }, [regions]);
-  const { first: FIRST, last: LAST } = extent, [lastYear, lastMonth] = [Number(LAST.slice(0, 4)), Number(LAST.slice(5, 7))];
-  const mine: Place = { region: selection.region ?? regions[0].code, state: selection.region && !selection.bbox && !selection.polygon ? selection.state : undefined };
-  const [place, setPlace] = useState<Place>(mine);
-  const [months, setMonths] = useState<[number, number][]>([[lastYear, lastMonth], [Math.max(Number(FIRST.slice(0, 4)), lastYear - 1), lastMonth]]);
-  const [years, setYears] = useState([lastYear, Math.max(Number(FIRST.slice(0, 4)), lastYear - 1)]);
-  const [ranges, setRanges] = useState<[string, string][]>(what === 'places' ? [[later(FIRST, addDays(LAST, -364)), LAST], [later(FIRST, addDays(LAST, -364)), LAST]] : [[later(FIRST, addDays(LAST, -44)), LAST], [later(FIRST, addDays(LAST, -409)), later(FIRST, addDays(LAST, -365))]]);
-  const [places, setPlaces] = useState<Place[]>(mine.region === 'IND' ? [{ region: 'IND', state: mine.state ?? 'Punjab' }, { region: 'IND', state: mine.state === 'Haryana' ? 'Punjab' : 'Haryana' }] : [mine, { region: (regions.find(region => region.code !== mine.region) ?? regions[0]).code }]);
+  const { first: FIRST, last: LAST } = extent, lastYear = Number(LAST.slice(0, 4)), mine = placeOf(selection), [endYear, endMonth] = [Number(selection.end.slice(0, 4)), Number(selection.end.slice(5, 7))];
+  const yearOk = (year: number) => Math.max(Number(FIRST.slice(0, 4)), year);
+  const [months, setMonths] = useState<[number, number][]>([[endYear, endMonth], `${endYear - 1}-${String(endMonth).padStart(2, '0')}` < FIRST.slice(0, 7) ? [Number(FIRST.slice(0, 4)), Number(FIRST.slice(5, 7))] : [endYear - 1, endMonth]]);
+  const [years, setYears] = useState([endYear, yearOk(endYear - 1)]);
+  const [ranges, setRanges] = useState<[string, string][]>([[selection.start, selection.end], [later(FIRST, yearBefore(selection.start)), later(FIRST, yearBefore(selection.end))]]);
+  // Side B begins with the same place, and in "Two places" with another one: the neighbour in the list, or the next country.
+  const [places, setPlaces] = useState<Place[]>(() => {
+    if (what !== 'places') return [mine, mine];
+    const area = areaOf(mine);
+    if (area === 'IND') return [mine, inRegion(mine, mine.state === 'Punjab' ? 'Haryana' : 'Punjab')];
+    return [mine, isDrawn(mine) || mine.state ? inRegion(mine, '') : inArea(mine, (regions.find(region => region.code !== area) ?? regions[0]).code)];
+  });
+  // The region that is chosen for A also moves B along, until B has a place of its own.
+  const [apart, setApart] = useState(what === 'places');
+  const setA = (next: Place) => setPlaces([next, apart ? places[1] : next]), setB = (next: Place) => { setApart(true); setPlaces([places[0], next]); };
   const [record, setRecord] = useState<'Harmonized' | 'MODIS' | 'VIIRS'>('Harmonized');
   const change = <T,>(list: T[], i: number, value: T) => list.map((item, k) => k === i ? value : item);
 
-  const nameOf = (item: Place) => item.state ?? regions.find(region => region.code === item.region)?.name ?? item.region;
+  const nameOf = (item: Place) => isDrawn(item) ? 'Drawn area' : item.state ?? areaName(item, regions, status.whole_world);
   const cut = what === 'years' && years.includes(lastYear) && LAST.slice(5) < '12-31';
-  const sides = useMemo<Side[]>(() => [0, 1].map(i => {
-    if (what === 'months') { const [year, month] = months[i]; return { place, start: later(FIRST, `${year}-${String(month).padStart(2, '0')}-01`), end: earlier(LAST, monthEnd(year, month)), name: `${MONTHS[month - 1]} ${year}` }; }
-    if (what === 'years') return { place, start: later(FIRST, `${years[i]}-01-01`), end: earlier(LAST, `${years[i]}-${cut ? LAST.slice(5) : '12-31'}`), name: String(years[i]) };
-    if (what === 'places') return { place: places[i], start: ranges[0][0], end: ranges[0][1], name: nameOf(places[i]) };
-    return { place, start: ranges[i][0], end: ranges[i][1], name: `${day(ranges[i][0])} to ${day(ranges[i][1])}` };
-  }), [what, place, months, years, ranges, places, cut, extent]);
+  const sides = useMemo<Side[]>(() => {
+    const spans = [0, 1].map(i => {
+      if (what === 'months') { const [year, month] = months[i]; return { start: later(FIRST, `${year}-${String(month).padStart(2, '0')}-01`), end: earlier(LAST, monthEnd(year, month)), when: `${MONTHS[month - 1]} ${year}` }; }
+      if (what === 'years') return { start: later(FIRST, `${years[i]}-01-01`), end: earlier(LAST, `${years[i]}-${cut ? LAST.slice(5) : '12-31'}`), when: String(years[i]) };
+      const [start, end] = ranges[what === 'places' ? 0 : i]; return { start, end, when: start === end ? day(start) : `${day(start)} to ${day(end)}` };
+    });
+    // A side is named by what differs: its place, its time, or both.
+    const sameTime = spans[0].when === spans[1].when, sameSpot = samePlace(places[0], places[1]);
+    return spans.map(({ start, end, when }, i) => ({ place: places[i], start, end, name: sameTime && !sameSpot ? nameOf(places[i]) : sameSpot ? when : `${nameOf(places[i])}, ${when}` }));
+  }, [what, months, years, ranges, places, cut, extent]);
   const address = (side: Side) => link('/series', `${areaQuery({ ...side.place, start: side.start, end: side.end })}&period=day`);
   const left = useApi<Series>(address(sides[0])), right = useApi<Series>(address(sides[1]));
   const rows = useMemo(() => [daysOf(sides[0], left.data?.series ?? []), daysOf(sides[1], right.data?.series ?? [])], [left.data, right.data]);
@@ -102,12 +114,15 @@ export default function SideBySide({ what, status, selection }: { what: What; st
   };
   return <>
     <div className="side-picks">
-      {what !== 'places' && <PlacePicker value={place} regions={regions} onChange={setPlace} label="Place, for both" />}
-      {what === 'months' && [0, 1].map(i => <MonthPicker key={i} letter={'AB'[i]} extent={extent} value={months[i]} onChange={value => setMonths(change(months, i, value))} />)}
-      {what === 'years' && [0, 1].map(i => <div key={i} className="side-pick"><b className={`side-letter is-${'AB'[i]}`}>{'AB'[i]}</b><label className="field"><span>Year</span><select value={years[i]} onChange={event => setYears(change(years, i, Number(event.target.value)))}>{yearsOf(extent).map(year => <option key={year}>{year}</option>)}</select></label></div>)}
-      {what === 'dates' && [0, 1].map(i => <div key={i} className="side-pick"><b className={`side-letter is-${'AB'[i]}`}>{'AB'[i]}</b><DatePicker extent={extent} value={ranges[i]} onChange={value => setRanges(change(ranges, i, value))} /></div>)}
-      {what === 'places' && <>{[0, 1].map(i => <div key={i} className="side-pick"><b className={`side-letter is-${'AB'[i]}`}>{'AB'[i]}</b><PlacePicker value={places[i]} regions={regions} onChange={value => setPlaces(change(places, i, value))} /></div>)}<DatePicker extent={extent} value={ranges[0]} onChange={value => setRanges([value, value])} /></>}
+      {[0, 1].map(i => <div key={i} className="side-pick" role="group" aria-label={`Side ${'AB'[i]}`}><b className={`side-letter is-${'AB'[i]}`}>{'AB'[i]}</b>
+        <PlacePicker value={places[i]} status={status} sketch={sketch} fixed={i === 0} onChange={i ? setB : setA} />
+        {what === 'months' && <MonthPicker extent={extent} value={months[i]} onChange={value => setMonths(change(months, i, value))} />}
+        {what === 'years' && <Pick label="Year" value={String(years[i])} options={yearOptions(yearsOf(extent))} onChange={next => setYears(change(years, i, Number(next)))} />}
+        {what === 'dates' && <DatePicker extent={extent} value={ranges[i]} onChange={value => setRanges(change(ranges, i, value))} />}
+      </div>)}
+      {what === 'places' && <div className="side-pick"><b className="side-both">Both</b><DatePicker extent={extent} value={ranges[0]} onChange={value => setRanges([value, value])} /></div>}
     </div>
+    <p className="side-note">The area of A is the one you chose on Home, Overview or Map. Its region and time can be changed here, and everything of B.</p>
     {!loaded && <Waiting resource={left.error ? left : right} />}
     {loaded && <>
     <section className="versus">
@@ -121,7 +136,7 @@ export default function SideBySide({ what, status, selection }: { what: What; st
         {item.values.map((value, i) => <div key={i} className="versus-line"><span className={`side-letter is-${'AB'[i]}`}>{'AB'[i]}</span><span className="versus-track"><i style={{ width: `${(value ?? 0) / most * 100}%`, background: item.color, opacity: i ? .5 : 1 }} /></span><span className="versus-value">{value == null ? 'not flying' : number(value)}</span></div>)}
       </div>; })}</div>
     </section>
-    <div className="pair">{sides.map((side, i) => <Panel key={i} picture="" title={`${'AB'[i]}. ${side.name}`} note={`${nameOf(side.place)}, ${unit}. Both sides use the same height`}
+    <div className="pair">{sides.map((side, i) => <Panel key={i} picture="" title={`${'AB'[i]}. ${side.name}`} note={`${side.name.startsWith(nameOf(side.place)) ? '' : `${nameOf(side.place)}, `}${unit}. Both sides use the same height`}
       table={{ columns: ['From', 'Harmonized', 'MODIS', 'VIIRS'], rows: lines[i][0].map((_, k) => [label(i, k), ...lines[i].map(line => number(line[k]))]) }}>
       <Chart option={sideOption(i)} height={240} label={`MODIS, VIIRS and harmonized fire, ${side.name}`} />
       <Legend items={RECORDS.map(item => ({ color: item.color, label: item.name, kind: 'line' as const }))} /></Panel>)}</div>
