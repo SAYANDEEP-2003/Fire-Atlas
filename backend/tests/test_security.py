@@ -147,15 +147,15 @@ def test_other_websites_get_nothing(site):
     assert "'unsafe-eval'" not in answer.headers["content-security-policy"]
 
 
-def test_the_pages_on_vercel_may_read_and_nothing_more(site, monkeypatch):
-    ours = ["https://fire-atlas.vercel.app", "https://fire-atlas-sayandeep.vercel.app", "https://fire-atlas-git-main-someone.vercel.app"]
+def test_the_pages_on_vercel_may_read_and_nothing_more(site):
+    ours = ["https://fire-atlas-chi.vercel.app", f"https://{SITE}"]
     for origin in ours:
         answer = site.get("/api/v1/health", headers={"Origin": origin})
         assert answer.headers["access-control-allow-origin"] == origin and "Origin" in answer.headers["vary"]
         assert "access-control-allow-credentials" not in answer.headers
         assert site.post("/api/v1/import", headers={"Origin": origin}).status_code == 405 and site.options("/api/v1/health", headers={"Origin": origin}).status_code == 405
-    for origin in ("http://fire-atlas.vercel.app", "https://fire-atlas.vercel.app.evil.example", "https://evil-fire-atlas.vercel.app", "https://fire-atlas.vercel.app:444", "https://evil.vercel.app",
-                   "https://fire-atlas-x.y.vercel.app", "null", "https://firexatlas.vercel.app", "https://fire-atlas.vercel.app/"):
+    for origin in ("http://fire-atlas-chi.vercel.app", "https://fire-atlas-chi.vercel.app.evil.example", "https://evil-fire-atlas-chi.vercel.app", "https://fire-atlas-chi.vercel.app:444", "https://evil.vercel.app",
+                   "https://fire-atlas-somebody.vercel.app", "null", "https://fire-atlas.vercel.app", "https://fire-atlas-chi.vercel.app/"):
         assert "access-control-allow-origin" not in site.get("/api/v1/health", headers={"Origin": origin}).headers, origin
 
 

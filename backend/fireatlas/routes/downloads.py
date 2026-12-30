@@ -1,15 +1,19 @@
 """The CSV files and the PDF."""
 from __future__ import annotations
 
-from threading import Lock
+from itertools import chain, islice
+from threading import BoundedSemaphore, Lock
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 from fastapi.responses import Response, StreamingResponse
 
 from fireatlas import reports
 from fireatlas.analysis import maps
 from fireatlas.analysis.climatology import compare_month
 from fireatlas.analysis.series import regions_for, time_series
+from fireatlas.areas import Area
+from fireatlas.asking import Remembered
+from fireatlas.crowd import FILES, busy
 from fireatlas.reading import reading
 from fireatlas.report import Facts, NothingToTell, region_report
 from fireatlas.routes.common import (
@@ -25,7 +29,9 @@ from fireatlas.routes.common import (
     written_summary,
 )
 
-ONE_REPORT = Lock()             # a report takes a few seconds and some memory, so they are drawn one after the other
+ONE_REPORT = Lock()                # a report takes a few seconds and some memory, so they are drawn one after the other
+IN_LINE = BoundedSemaphore(5)      # requests that may wait for theirs
+_reports = Remembered(6, .5)       # the last ones, for whoever wants the same place and dates, about 2 MB each
 
 router = APIRouter()
 
@@ -44,9 +50,17 @@ def hotspots_csv(area: AreaQuery, dates: Range, sensor: Sensor = "ALL") -> Strea
         regions_for(db, area)
 
     def rows():
-        with reading() as own:  # stays open while the file is being sent
-            yield from maps.detections(own, area, *dates, sensor)
-    return _csv(rows(), reports.DETECTION_COLUMNS, "fire-atlas-hotspots.csv", synthetic)
+        if not FILES.acquire(blocking=False):
+            raise busy(10)
+        try:
+            with reading() as own:  # stays open while the file is being sent
+                yield from maps.detections(own, area, *dates, sensor)
+        finally:
+            FILES.release()
+    # The first row is read before the answer begins, so that a refusal reaches the page as one, and a file that nobody fetches ends.
+    lines = rows()
+    first = list(islice(lines, 1))
+    return _csv(chain(first, lines), reports.DETECTION_COLUMNS, "fire-atlas-hotspots.csv", synthetic)
 
 
 @router.get("/reports/series.csv", tags=["Downloads"])
@@ -65,22 +79,33 @@ def climatology_csv(db: Db, area: AreaQuery, year: Year = None,
                 "fire-atlas-usual-months.csv", is_synthetic(db))
 
 
+def _draw(area: Area, dates: tuple) -> dict:
+    """The report as a file. Only one is drawn at a time, and the database is asked only when it is its turn."""
+    with ONE_REPORT, reading() as db:
+        synthetic, name = is_synthetic(db), area_name(db, area)
+        body = None
+        if area.region or area.extent:
+            try:
+                body = region_report(Facts(db, area, name, *dates, synthetic))
+            except NothingToTell:
+                pass
+        if body is None:
+            monthly = time_series(db, area, *dates, "month")["series"]
+            body = reports.summary_pdf(name, written_summary(db, area, dates), [(r["period_start"][:7], r["harmonized"] or 0) for r in monthly], synthetic)
+    return {"available": True, "body": body, "name": f"{'DEMO-' if synthetic else ''}fire-atlas-report.pdf"}
+
+
 @router.get("/reports/summary.pdf", tags=["Downloads"])
-def summary_pdf(db: Db, area: AreaQuery, dates: Range) -> Response:
-    """The region report of up to twelve months. The whole world, or a place without any fire, gets one plain page."""
-    synthetic, name = is_synthetic(db), area_name(db, area)
-    body = None
-    if area.region or area.extent:
-        if not ONE_REPORT.acquire(timeout=10):
-            raise HTTPException(503, "Other reports are being drawn right now. Try again in a moment.", {"Retry-After": "10"})
-        try:
-            body = region_report(Facts(db, area, name, *dates, synthetic))
-        except NothingToTell:
-            pass
-        finally:
-            ONE_REPORT.release()
-    if body is None:
-        monthly = time_series(db, area, *dates, "month")["series"]
-        body = reports.summary_pdf(name, written_summary(db, area, dates), [(r["period_start"][:7], r["harmonized"] or 0) for r in monthly], synthetic)
-    return Response(body, media_type="application/pdf", headers={
-        "Content-Disposition": f'attachment; filename="{"DEMO-" if synthetic else ""}fire-atlas-report.pdf"'})
+def summary_pdf(area: AreaQuery, dates: Range) -> Response:
+    """The region report of up to twelve months. The whole world, or a place without any fire, gets one plain page.
+
+    The last reports are kept for half an hour, so the next one who wants the same gets it at once.
+    """
+    if not IN_LINE.acquire(blocking=False):
+        raise busy(8)
+    try:
+        report = _reports.get((area, dates), lambda: _draw(area, dates))
+    finally:
+        IN_LINE.release()
+    return Response(report["body"], media_type="application/pdf", headers={
+        "Content-Disposition": f'attachment; filename="{report["name"]}"', "Cache-Control": "private, max-age=600"})

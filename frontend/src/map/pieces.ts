@@ -4,6 +4,7 @@
  * Only the pieces that face the reader are asked for, in the detail that their size on the screen allows. When the
  * reader turns away before an answer comes, its request is cancelled. Pieces that came are kept until the question changes.
  */
+import { isBusy, pauseOf } from '../patient.ts';
 export type Level = 'far' | 'near' | 'spots';
 export interface PieceName { level: Level; row: number; column: number }
 /** What the reader sees: the middle of the view, how many degrees it reaches from there, and its edges once the map is flat. */
@@ -87,9 +88,9 @@ export class Pieces {
     let trouble: string | null = null;
     try {
       const response = await this.ask(this.address(name), { signal: controller.signal });
-      if (response.status === 429) {        // too many at once: wait as long as the server says, then go on
+      if (isBusy(response)) {        // too many at once: wait as long as the server says, then go on
         this.line.unshift(name);
-        this.pause = Number(setTimeout(() => { this.pause = 0; this.next(); }, 1000 * Math.min(20, Number(response.headers.get('Retry-After')) || 2)));
+        this.pause = Number(setTimeout(() => { this.pause = 0; this.next(); }, pauseOf(response)));
       } else {
         const body = await response.json().catch(() => null);
         if (!response.ok) throw new Error(typeof body?.detail === 'string' ? body.detail : 'This part of the map could not load.');

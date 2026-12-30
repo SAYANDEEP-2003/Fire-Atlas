@@ -2,7 +2,8 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
-from fireatlas import jobs
+from fireatlas import jobs, kept
+from fireatlas.analysis import maps
 from fireatlas.main import app
 
 
@@ -146,3 +147,15 @@ def test_maps_that_list_every_cell_are_for_one_place(client):
     for path in ("/map/steady?", "/map/months?year=2020&", "/map/difference?year=2023&month=4&", "/map/grid?"):
         assert client.get("/api/v1" + path + wide).status_code == client.get("/api/v1" + path).status_code == 422
         assert get(client, path + "region=IND")
+
+
+def test_a_very_large_drawing_gives_an_even_part_and_says_so(client, monkeypatch):
+    address = "/map/hotspots?west=60&south=0&east=100&north=40&limit=300"
+    whole = get(client, address).json()
+    assert whole["exact"] and whole["shown_of"] > 2000
+    real = maps.part_of
+    monkeypatch.setattr(maps, "part_of", lambda *values: real(*values, enough=whole["shown_of"] // 6))
+    kept.forget()
+    part = get(client, address + "&sensor=ALL").json()
+    assert not part["exact"] and part["every"] > whole["every"] // 2 and 0 < part["shown"] <= 300
+    assert .5 < part["shown_of"] / whole["shown_of"] < 2

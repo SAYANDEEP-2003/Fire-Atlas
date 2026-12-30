@@ -87,11 +87,15 @@ def map_steady(db: Db, area: PlaceQuery) -> dict:
 @router.get("/map/hotspots", tags=["Map"])
 def map_hotspots(db: Db, area: AreaQuery, dates: Range, sensor: Sensor = "ALL",
                  limit: Annotated[int, Query(ge=1, le=20000)] = MAP_POINTS) -> dict:
-    """Single detections. A long list is thinned evenly, and ``shown_of`` says from how many."""
-    total = maps.count_detections(db, area, *dates, sensor)
-    every = max(1, -(-total // limit))
-    points = list(maps.detections(db, area, *dates, sensor, every))
-    return {"shown": len(points), "shown_of": total, "every": every, "points": points}
+    """Single detections. A long list is thinned evenly, and ``shown_of`` says from how many.
+
+    With a very large choice, only an even part of the squares and months is read, and ``exact`` says that the number is about right.
+    """
+    part = maps.part_of(db, area, *dates, sensor)
+    total = maps.count_detections(db, area, *dates, sensor, part) * part
+    every = max(1, -(-total // part // limit))
+    points = list(maps.detections(db, area, *dates, sensor, every, part))
+    return {"shown": len(points), "shown_of": total, "exact": part == 1, "every": every * part, "points": points}
 
 
 @router.get("/imagery", tags=["Map"])

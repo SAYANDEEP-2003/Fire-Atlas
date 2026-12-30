@@ -8,6 +8,8 @@ from datetime import date, timedelta
 from pathlib import Path
 from statistics import median
 
+import numpy as np
+from reportlab import rl_config
 from reportlab.lib.colors import Color, HexColor, linearlyInterpolatedColor
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.pdfbase.pdfmetrics import registerFont, registerFontFamily, stringWidth
@@ -15,7 +17,9 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen.canvas import Canvas
 from reportlab.platypus import Paragraph
 
-from fireatlas.areas import countries
+from fireatlas.report import shapes
+
+rl_config.useA85 = 0            # the pictures and fonts go into the file as they are, which is quicker and a fifth smaller
 
 FONTS = Path(__file__).with_name("fonts")
 W, H = 595.0, 842.0
@@ -208,7 +212,7 @@ class Report:
         go.k, go.frame = k, (x, y, w, h)
         reach = (cx - w / 2 / k, cx + w / 2 / k)
         go.lon, go.up = reach, (cy - h / 2 / k, cy + h / 2 / k)
-        go.mercator = up
+        go.many = lambda lon, high: (x + w / 2 + (lon - cx) * k, y + h / 2 - (high - cy) * k)
         return go
 
     def open_map(self, go, radius=8):
@@ -220,50 +224,35 @@ class Report:
         self.box(x, y, w, h, NIGHT)
         mine = self.f.area.region
         for own in (False, True):
-            path = self.c.beginPath()
-            for (code, country), turn in ((item, turn) for item in countries().items() for turn in ((0, 360) if go.lon[1] > 180 else (0,))):
+            pieces = []
+            for code, (west, south, east, north), rings in shapes.borders():
                 if (code == mine) != own:
                     continue
-                west, south, east, north = country["bbox"]
-                if east + turn < go.lon[0] or west + turn > go.lon[1] or go.mercator(max(-84, min(84, north))) < go.up[0] or go.mercator(max(-84, min(84, south))) > go.up[1]:
-                    continue
-                for polygon in country["polygons"]:
-                    last = None
-                    for lon, lat in polygon[0]:
-                        px, py = go(lon + turn, lat)
-                        if last is None:
-                            path.moveTo(px, H - py)
-                        elif abs(px - last[0]) + abs(py - last[1]) > .7:
-                            path.lineTo(px, H - py)
-                        else:
-                            continue
-                        last = (px, py)
-                    path.close()
+                for turn in (0, 360) if go.lon[1] > 180 else (0,):
+                    if east + turn < go.lon[0] or west + turn > go.lon[1] or north < go.up[0] or south > go.up[1]:
+                        continue
+                    for lon, high in rings:
+                        px, py = go.many(lon + turn, high)
+                        pieces += shapes.thinned(px, H - py)
             self.c.setFillColor(HexColor("#22364a") if own else HexColor("#142130"))
             self.c.setStrokeColor(EDGE if own else HexColor("#2c4055"))
             self.c.setLineWidth(.7 if own else .4)
-            self.c.drawPath(path, fill=1, stroke=1)
+            shapes.draw(self.c, pieces, "B")
         self.edges(go, HexColor("#4a6680"), .45)
 
     def edges(self, go, color, width):
         """The states of a country, or the line around the chosen state or drawing."""
         f = self.f
         chosen = [f.area.polygon] if f.area.polygon else f.outlines.get(f.area.state, []) if f.area.state else [ring for rings in f.outlines.values() for ring in rings] if f.states else []
-        path = self.c.beginPath()
+        pieces = []
         for ring in chosen:
-            last = None
-            for lon, lat in (*ring, ring[0]):
-                px, py = go(f.turn(lon), lat)
-                if last is None or abs(px - last[0]) > 200:
-                    path.moveTo(px, H - py)
-                elif abs(px - last[0]) + abs(py - last[1]) > .7:
-                    path.lineTo(px, H - py)
-                else:
-                    continue
-                last = (px, py)
+            corners = np.array([*ring, ring[0]], float)
+            lon = np.where(corners[:, 0] < f.cut, corners[:, 0] + 360, corners[:, 0])
+            px, py = go.many(lon, shapes.mercator(corners[:, 1]))
+            pieces += shapes.thinned(px, H - py, jump=200)
         self.c.setStrokeColor(color if f.states else HexColor("#f3efe6"))
         self.c.setLineWidth(width if f.states else 1.1)
-        self.c.drawPath(path, fill=0, stroke=1)
+        shapes.draw(self.c, pieces, "S", closed=False)
 
     def close_map(self):
         self.c.setFillAlpha(1)
@@ -275,45 +264,31 @@ class Report:
         return max(size, go.k * .25 * .66)
 
     @staticmethod
-    def in_hexagons(go, cells, size) -> dict[tuple[int, int], float]:
-        """Adds map squares up in hexagons on the page. Each square is shared out by its four quarters."""
-        sums: dict[tuple[int, int], float] = {}
-        wide, tall = size * math.sqrt(3), size * 1.5
-        for lon, lat, amount in cells:
-            for dx in (.0625, .1875):
-                for dy in (.0625, .1875):
-                    px, py = go(lon + dx, lat + dy)
-                    near = []
-                    for row in (math.floor(py / tall), math.floor(py / tall) + 1):
-                        column = round(px / wide - (row % 2) / 2)
-                        near.append(((px - (column + (row % 2) / 2) * wide) ** 2 + (py - row * tall) ** 2, column, row))
-                    _, column, row = min(near)
-                    sums[(column, row)] = sums.get((column, row), 0) + amount / 4
-        return sums
+    def in_hexagons(go, cells, size, key="harmonized") -> tuple[np.ndarray, np.ndarray]:
+        """The fire of the map squares, added up in hexagons on the page."""
+        lon, lat, amount = (np.array([cell[name] or 0 for cell in cells], float) for name in ("west", "south", key))
+        return shapes.hexagon_sums(go, lon, lat, amount, size)
 
-    def honeycomb(self, sums, size, stops=EMBER, top=None, signed=False):
+    def honeycomb(self, sums, size, stops=EMBER, signed=False):
         """Draws the hexagons. More fire gives a stronger and denser colour."""
-        wide, tall = size * math.sqrt(3), size * 1.5
-        if top is None:
-            ordered = sorted(abs(v) for v in sums.values())
-            top = ordered[int(len(ordered) * .985)] if ordered else 1
-        for (column, row), value in sorted(sums.items(), key=lambda item: abs(item[1])):
-            share = math.sqrt(min(1, abs(value) / top)) if top else 0
-            if share < (.16 if signed else .02):
-                continue
-            px, py = (column + (row % 2) / 2) * wide, row * tall
-            colors = (WARM if value > 0 else COOL) if signed else stops
-            self.c.setFillColor(ramp(colors, share if signed else .08 + .92 * share))
-            self.c.setFillAlpha(.35 + .65 * share)
-            path = self.c.beginPath()
-            for i in range(6):
-                angle = math.radians(60 * i + 30)
-                point = (px + size * .93 * math.cos(angle), H - py - size * .93 * math.sin(angle))
-                path.lineTo(*point) if i else path.moveTo(*point)
-            path.close()
-            self.c.drawPath(path, fill=1, stroke=0)
+        names, values = sums
+        if not len(values):
+            return
+        strong = np.abs(values)
+        top = np.sort(strong)[int(len(strong) * .985)]
+        share = np.sqrt(np.minimum(1, strong / top)) if top else np.zeros(len(strong))
+        x, y = shapes.place_of_hexagon(names, size)
+        step = np.ceil(share * 32)
+        for sign in (1, -1) if signed else (0,):
+            for level in np.unique(step).tolist():
+                mine = (step == level) & (share >= (.16 if signed else .02)) & ((values > 0) == (sign > 0) if signed else True)
+                if not mine.any():
+                    continue
+                part = float(share[mine].mean())
+                self.c.setFillColor(ramp((WARM if sign > 0 else COOL) if signed else stops, part if signed else .08 + .92 * part))
+                self.c.setFillAlpha(round(.35 + .65 * part, 3))
+                shapes.hexagons(self.c, x[mine], H - y[mine], size * .93)
         self.c.setFillAlpha(1)
-        return top
 
     def map_key(self, x, y, left, right, stops=EMBER, width=104):
         self.box(x, y, width + 20, 31, HexColor("#0c141f"), 6, HexColor("#2a3d52"))
@@ -367,7 +342,7 @@ class Report:
         go = self.view(LEFT, y, WIDE, 368, f.box, .03)
         self.open_map(go)
         size = self.cell(go, 5)
-        self.honeycomb(self.in_hexagons(go, [(c["west"], c["south"], c["harmonized"]) for c in f.cells], size), size)
+        self.honeycomb(self.in_hexagons(go, f.cells, size), size)
         self.map_key(LEFT + 12, y + 368 - 43, "Little fire", "Much fire")
         self.close_map()
         y = self.caption(y + 375, f"All fire in {f.place} in this period. Each cell of the honeycomb adds up the hot spots inside it. The brighter the cell, the more fire.") + 12
@@ -407,7 +382,7 @@ class Report:
             go = self.view(x, y, w, h, f.box, .03)
             self.open_map(go, 7)
             size = self.cell(go, 2.9)
-            self.honeycomb(self.in_hexagons(go, [(c["west"], c["south"], c[key] or 0) for c in f.cells], size), size, stops)
+            self.honeycomb(self.in_hexagons(go, f.cells, size, key), size, stops)
             self.close_map()
             self.text(x, y + h + 21, label, 12.5, "Archivo-Bold", color)
             self.text(x, y + h + 45, num(amount), 24, "Archivo-Bold")
@@ -500,7 +475,7 @@ class Report:
         go = self.view(LEFT, y, WIDE, height, f.box, .02)
         self.open_map(go)
         size = self.cell(go, 5.6)
-        self.honeycomb(self.in_hexagons(go, [(c["west"], c["south"], c["harmonized"]) for c in f.cells], size), size)
+        self.honeycomb(self.in_hexagons(go, f.cells, size), size)
         west, south, east, north = f.box
         if f.states:
             self.edges(go, HexColor("#a9c0d3"), .6)
@@ -543,12 +518,15 @@ class Report:
             go = self.view(LEFT, y, size + 20, size, box, .01)
             self.open_map(go, 7)
             for sensor, color in (("VIIRS", HexColor("#1fa98f")), ("MODIS", HexColor("#9d99ff"))):
-                self.c.setFillColor(color)
-                self.c.setFillAlpha(.5 if sensor == "VIIRS" else .75)
+                self.c.setStrokeColor(color)
+                self.c.setStrokeAlpha(.5 if sensor == "VIIRS" else .75)
                 points = [p for p in place["points"] if p[2] == sensor]
-                for lon, lat, _, heat in points[::max(1, math.ceil(len(points) / 3000))]:
-                    px, py = go(lon, lat)
-                    self.c.circle(px, H - py, .55 + min(1.5, math.log10(1 + heat) * .6), fill=1, stroke=0)
+                points = points[::max(1, math.ceil(len(points) / 3000))]
+                if points:
+                    lon, lat, heat = (np.array([p[i] for p in points], float) for i in (0, 1, 3))
+                    px, py = go.many(lon, shapes.mercator(lat))
+                    shapes.dots(self.c, px, H - py, .55 + np.minimum(1.5, np.log10(1 + heat) * .6))
+            self.c.setStrokeAlpha(1)
             self.c.setFillAlpha(1)
             self.tag(LEFT + 9, y + 9, f"{number}")
             self.close_map()
@@ -718,11 +696,13 @@ class Report:
         height = 318
         go = self.view(LEFT, y, WIDE, height, f.box, .02)
         self.open_map(go)
-        triples = lambda cells: [(c["west"], c["south"], c["harmonized"]) for c in cells]
         size = self.cell(go, 7.5)
-        now = self.in_hexagons(go, triples(f.cells), size)
-        then = [self.in_hexagons(go, triples(cells), size) for cells in f.window_cells]
-        self.honeycomb({key: now.get(key, 0) - median(one.get(key, 0) for one in then) for key in set(now).union(*then)}, size, signed=True)
+        now, *then = [self.in_hexagons(go, cells, size) for cells in (f.cells, *f.window_cells)]
+        names = np.unique(np.concatenate([own for own, _ in (now, *then)]))
+        table = np.zeros((len(then) + 1, len(names)))
+        for row, (own, values) in zip(table, (now, *then), strict=True):
+            row[np.searchsorted(names, own)] = values
+        self.honeycomb((names, table[0] - np.median(table[1:], axis=0)), size, signed=True)
         self.map_key(LEFT + 12, y + height - 43, "Less than usual", "More", (*COOL[::-1], "#1d2938", *WARM), 130)
         self.close_map()
         y = self.caption(y + height + 7, f"Orange cells had more fire than usual for these dates, and blue cells had less. Usual is the middle of {len(f.windows)} other years.") + 13

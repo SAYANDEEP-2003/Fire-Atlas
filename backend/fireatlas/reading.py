@@ -14,7 +14,7 @@ from psycopg_pool import ConnectionPool
 from fireatlas.config import get_settings
 from fireatlas.database import READ_ONLY, Store, address, session
 
-MOST = 6                 # connections of the public website
+MOST = 8                 # connections of the public website
 _pools: dict[str, ConnectionPool] = {}
 _lock = Lock()
 

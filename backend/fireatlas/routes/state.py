@@ -10,10 +10,12 @@ from fastapi.responses import JSONResponse
 from fireatlas import jobs
 from fireatlas.areas import countries
 from fireatlas.config import get_settings
+from fireatlas.crowd import Moment
 from fireatlas.database import WORLD, from_day
 from fireatlas.ingest import world
 from fireatlas.ingest.firms import RECORDS
-from fireatlas.routes.common import Db, is_synthetic
+from fireatlas.reading import reading
+from fireatlas.routes.common import is_synthetic
 from fireatlas.states import outlines
 
 router = APIRouter()
@@ -24,9 +26,22 @@ def health() -> dict:
     return {"status": "ok", "service": "fire-atlas"}
 
 
+# Every page begins with these two, so a crowd gets them from here and not each from the database.
+_status, _progress = Moment(20), Moment(20)
+
+
 @router.get("/status", tags=["App"])
-def status(db: Db) -> dict:
+def status() -> dict:
     """What is stored, and whether it is made-up demo data. On a computer of one's own, also what is set up and which import runs."""
+    return _status.get(_read_status) if get_settings().public_site else _read_status()
+
+
+def _read_status() -> dict:
+    with reading() as db:
+        return _status_of(db)
+
+
+def _status_of(db) -> dict:
     settings = get_settings()
     known: dict[str, dict] = {}        # days that are stored but not merged yet are left out, as on every page
     for code, source, first, last, days, early in db.execute("""SELECT code, source, min(day), max(day), count(*),
@@ -47,9 +62,12 @@ def status(db: Db) -> dict:
 
 
 @router.get("/progress", tags=["App"])
-def progress(db: Db) -> dict:
+def progress() -> dict:
     """How far the import of the whole world is: numbers and dates."""
-    return {"progress": world.progress(db)}
+    def read() -> dict:
+        with reading() as db:
+            return {"progress": world.progress(db)}
+    return _progress.get(read) if get_settings().public_site else read()
 
 
 @router.get("/shapes", tags=["App"])

@@ -37,8 +37,8 @@ HEADERS = {
     "Cross-Origin-Opener-Policy": "same-origin",
     "Cross-Origin-Resource-Policy": "same-origin",
 }
-# Where the pages stand: the project "fire-atlas" on Vercel, or another address that PAGES_ORIGIN names. They may read, and nothing else is possible.
-ON_VERCEL = re.compile(r"https://fire-atlas(-[a-z0-9-]{1,60})?\.vercel\.app")
+# Where the pages stand: on Vercel, or at another address that PAGES_ORIGIN names. It is this one address and no pattern, because anybody can open a project with a similar name there.
+ON_VERCEL = "https://fire-atlas-chi.vercel.app"
 LONGEST_QUESTION = 40_000          # bytes, with the facts of the page. Some alphabets need three or four for a letter
 DOCS_HEADERS = {name: value for name, value in HEADERS.items() if name != "Content-Security-Policy"}
 
@@ -126,7 +126,7 @@ def hide_secrets_in_logs() -> None:
 
 def is_ours(origin: str, settings: Settings) -> bool:
     """Whether a request comes from our own pages, on the server itself or on Vercel."""
-    return bool(ON_VERCEL.fullmatch(origin)) or (bool(origin) and origin in {settings.pages_origin, f"https://{settings.public_site}"})
+    return bool(origin) and origin in {ON_VERCEL, settings.pages_origin, f"https://{settings.public_site}"}
 
 
 def refuse_question(request: Request, settings: Settings) -> JSONResponse | None:
@@ -177,5 +177,5 @@ def protect(app: FastAPI, settings: Settings, questions: re.Pattern | None = Non
             origin = request.headers.get("origin", "")
             if is_ours(origin, settings):
                 response.headers["Access-Control-Allow-Origin"] = origin
-                response.headers["Access-Control-Expose-Headers"] = "Retry-After, X-Older"
+                response.headers["Access-Control-Expose-Headers"] = "Retry-After, X-Older, Content-Disposition"
         return response
