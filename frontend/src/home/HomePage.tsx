@@ -171,7 +171,7 @@ export default function HomePage({ selection, regions, status, version, open, ex
 
     <section className="home-part home-ask" ref={ask}><header><h2>Where and when?</h2><p>Give a country and at least a month. Fire Atlas opens on what you choose.</p></header>
       <StartForm answers={answers} onChange={next => { onAnswers(next); if (!missing(next).length) setAlarm(false); }} regions={regions} countries={Array.isArray(countries.data) ? countries.data : []} states={states} extent={extent} alarm={alarm} onRun={go} />
-      <div className="home-tour"><div><b>New to Fire Atlas?</b><span>The tour goes through every page and points at what you can click.</span></div><button className="button quiet" onClick={onTour}><Icon name="tour" size={16} />Take the tour</button></div>
+      <div className="home-tour"><div><b>New to Fire Atlas?</b><span>The tour explains every page, every button and the flame that answers questions. You can leave it at any time.</span></div><button className="button quiet" onClick={onTour}><Icon name="tour" size={16} />Take the tour</button></div>
     </section>
     <section className="home-end" aria-hidden="true"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="15.900" /><circle ref={ring} className="home-ring" cx="20" cy="20" r="15.900" pathLength={100} /><path d="M20 13v13m-6-6 6 6 6-6" /></svg>
       <b>{gaps ? 'Choose a country and a month first' : 'Keep scrolling to open Overview'}</b></section>

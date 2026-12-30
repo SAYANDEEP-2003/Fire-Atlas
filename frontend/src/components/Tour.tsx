@@ -1,62 +1,77 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { PageName } from '../pages/types';
-import { closeOutside } from '../outside';
+import { closeOutside, quietly } from '../outside';
+import { beginOf, CHAPTERS, STOPS, type Stop } from '../tour';
 import { Icon } from './ui';
 
-/** Each stop opens a page, lights up one thing on it and says what to click there. */
-const STOPS: { page: PageName; at: string; title: string; text: string }[] = [
-  { page: 'home', at: '.top nav', title: 'The tabs', text: 'Click a tab to open its page. Your place and dates stay the same from one page to the next.' },
-  { page: 'home', at: '.ask-start', title: 'Choose where and when', text: 'Pick a country, a month and a year, then click Run Fire Atlas. A region, a day and a time are extra.' },
-  { page: 'overview', at: '.controls', title: 'Change the place or the dates', text: 'These boxes are on most pages. Pick a region or a period, and the whole page follows.' },
-  { page: 'overview', at: '.scene-strip', title: 'Is this month unusual?', text: 'Each dot is the same month in an earlier year, and the large dot is now. Point at a dot to read its year.' },
-  { page: 'overview', at: '.map-switch', title: 'Whose fire the map shows', text: 'Switch between MODIS, VIIRS and both on one scale. The Layers button on the right changes the map to a satellite picture.' },
-  { page: 'map', at: '.maplibregl-ctrl-group', title: 'Zoom in for detail', text: 'Click plus, or turn the mouse wheel. The glow becomes a honeycomb and then single hot spots, between rivers, towns, streets and buildings.' },
-  { page: 'map', at: '.map-tools', title: 'Draw your own area', text: 'Click Rectangle, then two corners on the map. Shape lets you click any outline. Layers holds the satellite view and the colours.' },
-  { page: 'map', at: '.timeline', title: 'Watch a year go by', text: 'Click the play button, or click one month. All months share the same colours, so they can be compared.' },
-  { page: 'calendar', at: 'main .panel', title: 'Every day of the record', text: 'Click any year in this chart. Its fire season, months and days open below.' },
-  { page: 'calendar', at: '.year-bar', title: 'Go to another year', text: 'Drag the slider, or type a year. Then click a month to open its report, and click a date to open its own tab.' },
-  { page: 'day', at: '.calendar-tab', title: 'The tab of a date', text: 'It slides out of Calendar when you click a date. Open any other tab, and it slides back in.' },
-  { page: 'day', at: '.day-rating', title: 'The rating of the day', text: 'Read it first, then scroll down for the map, the weather, the likely reason and the news. The arrows above go to the next day.' },
-  { page: 'compare', at: '.side-picks', title: 'Two things side by side', text: 'Choose two months, years, dates or places. Both sides show MODIS, VIIRS and one scale.' },
-  { page: 'scale', at: '.sat-choice', title: 'The four satellites', text: 'Click Terra, Aqua, Suomi NPP or NOAA-20 to see what each one adds and how it was brought onto one scale.' },
-  { page: 'downloads', at: '.files', title: 'Take it with you', text: 'Click a file to save it. The region report is an illustrated PDF of your place.' },
-];
+const LATE = 7000;      // milliseconds until the tour goes on without a thing that is not on this page
+
+function find(stop: Stop): Element | null {
+  for (const at of stop.at) {
+    const found = at.startsWith('panel:') ? [...document.querySelectorAll('main .panel h2')].find(title => title.textContent?.startsWith(at.slice(6)))?.closest('.panel') : document.querySelector(at);
+    if (found && found.getClientRects().length) return found;
+  }
+  return null;
+}
+/** Presses the buttons that a stop needs, once each. True when they are as they should be. */
+function prepare(stop: Stop, pressed: Set<string>): boolean {
+  return (stop.first ?? []).every(([at, wanted]) => {
+    const button = document.querySelector<HTMLElement>(at), key = button?.hasAttribute('aria-expanded') ? 'aria-expanded' : 'aria-pressed';
+    if (!button) return false;
+    if ((button.getAttribute(key) === 'true') === wanted) return true;
+    if (!pressed.has(at)) { pressed.add(at); quietly(() => button.click()); }
+    return false;
+  });
+}
 
 /** A walk through the pages. It moves only when the reader presses a button, and the thing it points at can be clicked. */
 export default function Tour({ open, showDay, lastDay, onClose }: { open: (page: PageName) => void; showDay: (iso: string) => void; lastDay: string; onClose: () => void }) {
   const [step, setStep] = useState(0);
-  const card = useRef<HTMLElement>(null), ring = useRef<HTMLDivElement>(null);
-  const stop = STOPS[step];
+  const card = useRef<HTMLElement>(null), ring = useRef<HTMLDivElement>(null), row = useRef<HTMLElement>(null);
+  const stop = STOPS[step], last = step + 1 === STOPS.length;
   useEffect(() => {
     const here = window.location.hash.replace(/^#/, '').split('?')[0] || 'home';
     if (here !== stop.page) { if (stop.page === 'day') showDay(lastDay); else open(stop.page); }
     card.current?.focus({ preventScroll: true });
-    let frame = 0, found: Element | null = null, moved = false; const begin = performance.now();
+    const button = row.current?.querySelector<HTMLElement>('[aria-current]'); if (button && row.current) row.current.scrollLeft = button.offsetLeft - row.current.offsetLeft - 20;
+    let frame = 0, found: Element | null = null, moved = false; const begin = performance.now(), pressed = new Set<string>();
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const follow = () => {
       frame = requestAnimationFrame(follow);
-      if (!found?.isConnected) { found = document.querySelector(stop.at); moved = false; }
+      const gone = performance.now() - begin, ready = prepare(stop, pressed) || gone > LATE;
+      // The best thing to point at may come a moment after the page, so an earlier choice gives way to it.
+      const best = ready ? find(stop) : null;
+      if (best !== found) { found = best; moved = false; }
       if (!found) { ring.current!.style.opacity = '0'; return; }
       // The page may still be loading and growing, so the first look comes a moment later.
-      if (!moved && performance.now() - begin > 260) { moved = true; found.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' }); }
+      if (!moved && gone > 260) { moved = true; found.scrollIntoView({ block: found.getBoundingClientRect().height > window.innerHeight * .7 ? 'start' : 'center', behavior: still ? 'auto' : 'smooth' }); }
       const box = found.getBoundingClientRect(), gap = 8, look = ring.current!.style;
       look.opacity = '1'; look.transform = `translate(${box.left - gap}px, ${box.top - gap}px)`; look.width = `${box.width + gap * 2}px`; look.height = `${box.height + gap * 2}px`;
-      // The card stands at the other end of the screen from the thing it speaks of.
-      card.current?.classList.toggle('is-high', box.top + box.height / 2 > window.innerHeight * .56 && box.height < window.innerHeight * .7);
+      // The card stands where it hides the least of the thing it speaks of.
+      const own = card.current!.getBoundingClientRect(), wide = window.innerWidth > 820;
+      card.current!.classList.toggle('is-high', box.top + box.height / 2 > window.innerHeight * .56 && box.height < window.innerHeight * .7);
+      card.current!.classList.toggle('is-left', wide && box.left > window.innerWidth - own.width - 90 && box.right > window.innerWidth * .8);
     };
     frame = requestAnimationFrame(follow);
     return () => cancelAnimationFrame(frame);
   }, [stop, open, showDay, lastDay]);
   useEffect(() => {
     // A tap on the dark part leaves the tour. The thing it points at can still be pressed.
-    return closeOutside(place => Boolean(card.current?.contains(place) || document.querySelector(stop.at)?.contains(place)), onClose);
+    return closeOutside(place => Boolean(card.current?.contains(place) || find(stop)?.contains(place)), onClose);
   }, [onClose, stop]);
+  const keys = (event: KeyboardEvent) => {
+    if (event.key === 'ArrowRight' && !last) setStep(step + 1); else if (event.key === 'ArrowLeft' && step > 0) setStep(step - 1); else return;
+    event.preventDefault();
+  };
   return <><div className="tour-ring" ref={ring} aria-hidden="true" />
-    <section className="tour" ref={card} tabIndex={-1} role="dialog" aria-label="Guided tour" aria-describedby="tour-text">
+    <section className="tour" ref={card} tabIndex={-1} role="dialog" aria-label="Guided tour" aria-describedby="tour-text" onKeyDown={keys}>
+      <nav className="tour-parts" aria-label="Parts of the tour" ref={row}>{CHAPTERS.map((chapter, n) =>
+        <button key={chapter.name} type="button" aria-current={n === stop.chapter ? 'step' : undefined} className={n < stop.chapter ? 'is-done' : ''} onClick={() => setStep(beginOf(n))}>{chapter.name}</button>)}</nav>
       <header><h2>{stop.title}</h2><button className="icon-button" onClick={onClose} title="Leave the tour"><Icon name="close" size={16} /><span className="sr-only">Leave the tour</span></button></header>
-      <p id="tour-text">{stop.text}</p>
+      <p id="tour-text" aria-live="polite">{stop.text}</p>
+      <div className="tour-way" aria-hidden="true"><i style={{ width: `${(step + 1) / STOPS.length * 100}%` }} /></div>
       <footer><span>{step + 1} of {STOPS.length}</span>
         {step > 0 && <button className="button quiet small" onClick={() => setStep(step - 1)}>Back</button>}
-        <button className="button small" onClick={() => step + 1 < STOPS.length ? setStep(step + 1) : onClose()}>{step + 1 < STOPS.length ? 'Next' : 'Finish'}</button></footer>
+        <button className="button small" onClick={() => last ? onClose() : setStep(step + 1)}>{last ? 'Finish' : 'Next'}</button></footer>
     </section></>;
 }
