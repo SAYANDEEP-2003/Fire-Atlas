@@ -3,7 +3,8 @@ export const SHORT_MONTHS = MONTHS.map(name => name.slice(0, 3));
 
 export const number = (value: number | null | undefined, digits = 0) =>
   value == null || !Number.isFinite(value) ? '–' : value.toLocaleString('en', { maximumFractionDigits: digits, minimumFractionDigits: 0 });
-export const compact = (value: number) => Math.abs(value) < 1000 ? number(value) : Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(value);
+/** A short number for an axis or a bar. Below ten it keeps its decimals, so that the steps of a quiet place do not all read 0 and 1. */
+export const compact = (value: number) => Math.abs(value) < 10 ? String(Number(value.toFixed(Math.abs(value) < 1 ? 2 : 1))) : Math.abs(value) < 1000 ? number(value) : Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(value);
 export const signed = (value: number | null | undefined, digits = 0) => {
   if (value == null || !Number.isFinite(value)) return '–';
   const rounded = Number(value.toFixed(digits));

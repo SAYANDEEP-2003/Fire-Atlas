@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { rampColor, share } from '../src/colors.ts';
-import { addDays, dateIndex, dateName, daysBetween, number, parseBounds, rankName, signed } from '../src/format.ts';
+import { addDays, compact, dateIndex, dateName, daysBetween, number, parseBounds, rankName, signed } from '../src/format.ts';
 
 test('typed edges are checked before they are used', () => {
   assert.deepEqual(parseBounds('73, 28, 78, 33'), [73, 28, 78, 33]);
@@ -18,6 +18,10 @@ test('numbers read well, and a missing number is not a zero', () => {
   assert.equal(signed(5.4), '+5%');
   assert.equal(signed(-5.4), '−5%');
   assert.equal(signed(0.2), '0%');
+});
+test('small steps of an axis stay apart', () => {
+  assert.deepEqual([0, .2, .25, 1, 1.5, 2, 9.96].map(compact), ['0', '0.2', '0.25', '1', '1.5', '2', '10']);
+  assert.deepEqual([10.4, 999, 1500, 2_000_000].map(compact), ['10', '999', '1.5K', '2M']);
 });
 test('days count both ends', () => {
   assert.equal(daysBetween('2024-02-28', '2024-03-01'), 3);
