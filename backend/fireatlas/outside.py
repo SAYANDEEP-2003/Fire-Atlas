@@ -1,12 +1,13 @@
 """The weather and the news of one place on one day, from free services on the internet.
 
 Both work for the whole Earth. On the public server this runs as a program of its own:
-it may go out to the internet and knows neither the database nor any key but that of the
-translator, while the website, which reads the database, cannot go out at all.
+it may go out to the internet and knows neither the database nor any key but those of the
+translator and of the assistant, while the website, which reads the database, cannot go out at all.
 
 - Weather of a day: NASA POWER (since 1981, some days behind), or Open-Meteo when POWER has nothing.
 - Weather of an hour: Open-Meteo (since 1940), or NASA POWER (since 2001).
 - News: see ``news``.
+- Questions about the day: see ``chat``.
 
 Nothing here is needed: when a service does not answer, the page says so, and it says
 something else when the service answered and has nothing about that day.
@@ -19,7 +20,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, FastAPI, HTTPException, Query
 
-from fireatlas import news
+from fireatlas import chat, news
 from fireatlas.asking import NoAnswer, Remembered, ask
 from fireatlas.config import get_settings
 from fireatlas.security import hide_secrets_in_logs, protect
@@ -166,8 +167,9 @@ def weather(day: date, latitude: Annotated[float, Query(ge=-90, le=90)], longitu
 def create_app() -> FastAPI:
     """This part alone, for the public server."""
     hide_secrets_in_logs()
-    app = FastAPI(title="Fire Atlas, weather and news", docs_url=None, redoc_url=None, openapi_url=None)
-    protect(app, get_settings())
+    app = FastAPI(title="Fire Atlas, weather, news and questions", docs_url=None, redoc_url=None, openapi_url=None)
+    protect(app, get_settings(), chat.ADDRESS)
     app.include_router(router, prefix="/api/v1")
     app.include_router(news.router, prefix="/api/v1")
+    app.include_router(chat.router, prefix="/api/v1")
     return app
