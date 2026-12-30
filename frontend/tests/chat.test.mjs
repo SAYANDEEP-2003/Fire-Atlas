@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { factsOf, whyNoAnswer } from '../src/chat.ts';
+import { factsOf, idleMood, saidAfter, timeToSay, whyNoAnswer } from '../src/chat.ts';
 
 const DAY = {
   where: 'Odisha', within: 'India', since: '2012', rating: { name: 'High', share: 88.7 }, twoWeeks: 'The two weeks around it had more fire than usual.',
@@ -25,4 +25,22 @@ test('the facts never get longer than the server takes', () => {
 test('a missing answer is told plainly', () => {
   assert.match(whyNoAnswer('busy'), /in a minute/);
   assert.match(whyNoAnswer(undefined), /did not answer/);
+});
+
+test('an answer is said word by word, and to its end', () => {
+  const text = 'It was  a hot day.\nPlants were dry.';
+  assert.equal(text.slice(0, saidAfter(text, 0)), 'It');
+  const steps = Array.from({ length: 40 }, (_, i) => text.slice(0, saidAfter(text, i * 20)));
+  assert.ok(steps.every((said, i) => !i || said.startsWith(steps[i - 1])) && steps.every(said => /\S$/.test(said)));
+  assert.equal(saidAfter(text, timeToSay(text)), text.length);
+  assert.equal(saidAfter('', 0), 0);
+});
+
+test('a long answer does not take longer than nine seconds', () => {
+  assert.ok(timeToSay('Yes.') < 200);
+  assert.equal(timeToSay('word '.repeat(900)), 9000);
+});
+
+test('the flame sleeps only after a long quiet time', () => {
+  assert.deepEqual([0, 39_999, 40_000, 9e6].map(idleMood), ['waving', 'waving', 'sleeping', 'sleeping']);
 });
