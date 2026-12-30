@@ -19,8 +19,8 @@ export function readAddress(hash: string): Place {
   const polygon = values.get('polygon')?.split(';').map(pair => pair.split(',').map(Number) as [number, number]);
   const goodBox = box?.length === 4 && box.every(Number.isFinite) && box[0] < box[2] && box[1] < box[3];
   const goodPolygon = polygon && polygon.length >= 3 && polygon.every(point => point.length === 2 && point.every(Number.isFinite));
-  const state = values.get('state');
-  return { page, day, selection: { region: values.get('region'), start, end, ...(state && values.get('region') ? { state } : {}), ...(goodPolygon ? { polygon } : goodBox ? { bbox: box as Bounds } : {}) } };
+  const state = values.get('state'), home = values.get('in');
+  return { page, day, selection: { region: values.get('region'), start, end, ...(state && values.get('region') ? { state } : {}), ...(goodPolygon ? { polygon } : goodBox ? { bbox: box as Bounds } : {}), ...(home && !values.get('region') && (goodPolygon || goodBox) ? { home } : {}) } };
 }
 
 /** The address of a page with its area and dates, so that a link opens the same view. */
@@ -31,6 +31,7 @@ export function writeAddress({ page, selection, day }: Place): string {
   if (selection.region && selection.state && !selection.polygon && !selection.bbox) parts.push(`state=${encodeURIComponent(selection.state)}`);
   if (selection.polygon) parts.push(`polygon=${selection.polygon.map(([lon, lat]) => `${lon.toFixed(3)},${lat.toFixed(3)}`).join(';')}`);
   else if (selection.bbox) parts.push(`box=${selection.bbox.join(',')}`);
+  if (selection.home && !selection.region && (selection.polygon || selection.bbox)) parts.push(`in=${encodeURIComponent(selection.home)}`);
   if (page === 'day') parts.push(`day=${day}`);
   return `#${page}?${parts.join('&')}`;
 }

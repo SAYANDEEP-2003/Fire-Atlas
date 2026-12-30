@@ -1,14 +1,15 @@
 import { useEffect, useRef } from 'react';
 
 /** Closes something that lies on top of the page: with Escape, or with a tap or click outside it. That tap does nothing else.
- *  Dragging, as on the map, is no tap, so it leaves the panel open. `inside` says whether a place still belongs to the panel. */
-export function closeOutside(inside: (place: Node) => boolean, close: () => void): () => void {
+ *  Dragging, as on the map, is no tap, so it leaves the panel open. `inside` says whether a place still belongs to the panel, and `through` which places take the tap all the same. */
+export function closeOutside(inside: (place: Node) => boolean, close: () => void, through?: (place: Node) => boolean): () => void {
   let from: [number, number] | null = null;
   const down = (event: PointerEvent) => { from = [event.clientX, event.clientY]; };
   const click = (event: MouseEvent) => {
     const place = event.target as Node; if (!place.isConnected || inside(place)) return;
     if (from && Math.hypot(event.clientX - from[0], event.clientY - from[1]) > 8) return;
-    event.preventDefault(); event.stopPropagation(); close();
+    if (!through?.(place)) { event.preventDefault(); event.stopPropagation(); }
+    close();
   };
   const key = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.stopPropagation(); close(); } };
   document.addEventListener('pointerdown', down, true); document.addEventListener('click', click, true); document.addEventListener('keydown', key, true);

@@ -18,7 +18,9 @@ import MapPage from './pages/MapPage';
 import Overview from './pages/Overview';
 import ScalePage from './pages/ScalePage';
 import type { PageName, PageProps, Steps } from './pages/types';
-import { useLoading } from './loading';
+import { countryMap, useLoading } from './loading';
+import { holds, middleOf } from './middle';
+import { areaOf, inDrawing, inRegion, isDrawn, sameOutline, samePlace, type Outline, type Sketch } from './place';
 import { clockName, minutesOf, ownZone, zoneName } from './zone';
 
 const PAGES: { id: PageName; label: string; short: string }[] = [
@@ -86,11 +88,11 @@ export default function App() {
 
   const extent = useMemo<Extent | null>(() => {
     if (!status?.regions.length) return null;
-    const chosen = wanted?.region ? status.regions.filter(region => region.code === wanted.region) : status.regions;
+    const area = wanted ? areaOf(wanted) : null, chosen = area ? status.regions.filter(region => region.code === area) : status.regions;
     const sensors = (chosen.length ? chosen : status.regions).flatMap(region => Object.values(region.sensors));
     if (!sensors.length) return null;
     return { first: sensors.map(item => item!.first).sort()[0], last: sensors.map(item => item!.last).sort().reverse()[0] };
-  }, [status, wanted?.region]);
+  }, [status, wanted?.region, wanted?.home]);
   const selection = useMemo<Selection | null>(() => {
     if (!extent || !status) return null;
     const known = wanted && (!wanted.region || status.regions.some(region => region.code === wanted.region));
@@ -106,10 +108,31 @@ export default function App() {
     try { await navigator.clipboard.writeText(window.location.href); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { /* the address bar holds the same link */ }
   };
 
+  // The drawn area stays on offer in the list of regions until it is removed or another one is drawn.
+  const [sketch, setSketch] = useState<Sketch | null>(null);
+  useEffect(() => { if (selection && isDrawn(selection) && !sameOutline(selection, sketch)) setSketch({ bbox: selection.bbox, polygon: selection.polygon, home: selection.home }); }, [selection, sketch]);
+  const latest = useRef(selection); latest.current = selection;
+  const draw = useCallback(async (shape: Outline) => {
+    const ring = shape.polygon ?? (shape.bbox && [[shape.bbox[0], shape.bbox[1]], [shape.bbox[2], shape.bbox[1]], [shape.bbox[2], shape.bbox[3]], [shape.bbox[0], shape.bbox[3]]] as [number, number][]);
+    // The area lies in the country at its middle. Over the sea it keeps the country that was chosen before.
+    const land = ring ? await countryMap().catch(() => null) : null, middle = ring && middleOf([ring]), found = middle && land?.features.find(item => holds(item.geometry.coordinates.map(part => part[0]), middle))?.properties.code;
+    const now = latest.current; if (now) setWanted(inDrawing(now, shape, status?.regions.some(region => region.code === found) ? found! : areaOf(now)));
+  }, [status]);
+  const removeDrawing = useCallback(() => { const now = latest.current; if (now && isDrawn(now)) setWanted(inRegion(now, '')); setSketch(null); }, []);
+  // Other dates open their own year in the calendar, and their month when they lie in one.
+  const dates = selection ? `${selection.start} ${selection.end}` : '', datesBefore = useRef('');
+  useEffect(() => {
+    if (!dates) return;
+    const [start, end] = dates.split(' ');
+    if (datesBefore.current && page !== 'day') setSteps({ year: Number(end.slice(0, 4)), month: start.slice(0, 7) === end.slice(0, 7) ? Number(end.slice(5, 7)) - 1 : null, day: start === end ? end : null });
+    datesBefore.current = dates;
+  }, [dates]);
+
   // The states of the chosen country, and those of the country that is being picked on the Home page.
-  const shapes = useApi<Shapes>(selection?.region ? link('/shapes', `region=${selection.region}`) : null), asked = useApi<Shapes>(answers.country && answers.country !== selection?.region ? link('/shapes', `region=${answers.country}`) : null);
-  const states = useMemo(() => shapes.data?.states.map(state => state.name) ?? [], [shapes.data]), askStates = useMemo(() => (answers.country === selection?.region ? shapes : asked).data?.states.map(state => state.name) ?? [], [answers.country, selection?.region, shapes.data, asked.data]);
-  const drawn = Boolean(selection?.bbox || selection?.polygon);
+  const area = selection ? areaOf(selection) : null;
+  const shapes = useApi<Shapes>(area ? link('/shapes', `region=${area}`) : null), asked = useApi<Shapes>(answers.country && answers.country !== area ? link('/shapes', `region=${answers.country}`) : null);
+  const states = useMemo(() => shapes.data?.states.map(state => state.name) ?? [], [shapes.data]), askStates = useMemo(() => (answers.country === area ? shapes : asked).data?.states.map(state => state.name) ?? [], [answers.country, area, shapes.data, asked.data]);
+  const drawn = Boolean(selection && isDrawn(selection));
   const outline = useMemo(() => (!drawn && selection?.state && shapes.data?.states.find(state => state.name === selection.state)?.rings) || null, [drawn, selection?.state, shapes.data]);
   const frame = useMemo<Bounds | null>(() => {
     if (!selection) return null;
@@ -131,14 +154,14 @@ export default function App() {
   // The new place and dates travel in the address, together with the page.
   const run = () => { if (!status || !extent) return; setRan(answers); window.location.hash = writeAddress({ page: 'overview', selection: toSelection(answers, status.regions, extent) }); };
   const chosen = ran && status && extent && selection ? toSelection(ran, status.regions, extent) : null;
-  const stillChosen = Boolean(chosen && selection && chosen.start === selection.start && chosen.end === selection.end && chosen.region === selection.region && chosen.state === selection.state && !selection.bbox && !selection.polygon);
+  const stillChosen = Boolean(chosen && selection && chosen.start === selection.start && chosen.end === selection.end && samePlace(chosen, selection));
   const changeChoice = () => { open('home'); setTimeout(() => document.querySelector('.home-ask')?.scrollIntoView({ block: 'center' }), 120); };
   const title = page === 'day' ? longDay(openDay!) : PAGES.find(item => item.id === page)!.label;
   const shown = useMemo(() => {
     const country = selection?.region ? status?.regions.find(region => region.code === selection.region)?.name ?? '' : status?.whole_world ? 'The whole world' : 'All imported countries';
     return { place: !selection ? '' : selection.polygon ? 'Drawn area' : selection.bbox ? `Longitude ${selection.bbox[0]} to ${selection.bbox[2]}, latitude ${selection.bbox[1]} to ${selection.bbox[3]}` : selection.state ? `${selection.state}, ${country}` : country, made_up: Boolean(status?.synthetic) };
   }, [selection, status]);
-  const props: PageProps | null = status && selection ? { selection, setSelection: setWanted, status, regions: status.regions, version, open, states, clock, outline, frame } : null;
+  const props: PageProps | null = status && selection ? { selection, setSelection: setWanted, status, regions: status.regions, version, open, states, clock, outline, frame, sketch, draw: shape => void draw(shape), removeDrawing } : null;
   return <div className="shell">
     {busy && <div className="loading-line" role="status"><span className="sr-only">Loading</span></div>}
     <a className="skip" href="#main" onClick={event => { event.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to the content</a>
@@ -160,7 +183,8 @@ export default function App() {
       {props && page === 'home' && extent && <HomePage {...props} extent={extent} answers={answers} onAnswers={setAnswers} states={askStates} onRun={run} onTour={() => setTouring(true)} />}
       {props && page !== 'home' && <>
         <header className="page-head">{page === 'overview' ? <span /> : <h1>{title}</h1>}
-          {page !== 'scale' && page !== 'compare' && page !== 'day' && extent && <Controls states={states} everywhere={status?.whole_world} regions={props.regions} selection={props.selection} extent={extent} withDates={page !== 'calendar'} onChange={setWanted} />}</header>
+          {page !== 'scale' && page !== 'compare' && page !== 'day' && extent && <Controls states={states} everywhere={status?.whole_world} regions={props.regions} selection={props.selection} extent={extent} sketch={sketch}
+            fixedArea={page === 'calendar' || page === 'downloads'} fixedDates={page === 'downloads'} onChange={setWanted} onRemove={removeDrawing} />}</header>
         {page === 'overview' && stillChosen && ran && <div className="chosen" role="status"><b>You chose</b><span>{ran.state ? `${ran.state}, ` : ''}{props.regions.find(region => region.code === selection!.region)?.name}</span><span>{selection!.start === selection!.end ? day(selection!.start) : `${day(selection!.start)} to ${day(selection!.end)}`}</span>{ran.time && <span>{clockName(minutesOf(ran.time))}, {zoneName(ran.zone)} time</span>}
           <button className="link" onClick={changeChoice}>Change</button>{selection!.start === selection!.end && <button className="button small" onClick={() => showDay(selection!.start)}>Open that day</button>}</div>}
         {page === 'overview' && <Overview {...props} />}

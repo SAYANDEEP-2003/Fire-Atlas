@@ -13,7 +13,9 @@ const inkOn = (color: string) => {
 };
 
 /** One year as twelve months. Point at a day, or use the arrow keys, and the line on top says what is there. A click, a tap or Enter opens the day. */
-export default function YearCalendar({ record, view, unit, year, picked, onOpen, onPoint }: {
+export default function YearCalendar({ record, view, unit, year, picked, from, until, onOpen, onPoint }: {
+  /** The chosen dates. A line runs under them. */
+  from: string; until: string;
   record: DayRecord; view: DayView; unit: string; year: number; picked: string | null; onOpen: (iso: string) => void; onPoint: (iso: string) => void;
 }) {
   const [cursor, setCursor] = useState<string | null>(null);
@@ -43,6 +45,8 @@ export default function YearCalendar({ record, view, unit, year, picked, onOpen,
   const said = !shown ? busiest ? <>The busiest day was <b>{day(busiest)}</b>, with {number(record.values[indexOf(busiest)], 0)} {unit}.</> : `No days of ${year} are known here.`
     : at < 0 || record.values[at] == null ? <><b>{day(shown)}</b>: not known</>
       : <><b>{day(shown)}</b>: {number(record.values[at], record.values[at]! < 10 ? 1 : 0)} {unit}. The two weeks around it: {rankName(record.usual[at])}. {SEEN[record.seen[at]]}.</>;
+  // The line says nothing when it runs under the whole year.
+  const marked = until >= `${year}-01-01` && from <= `${year}-12-31` && (from > `${year}-01-01` || until < (record.last < `${year}-12-31` ? record.last : `${year}-12-31`));
   const open = (iso: string) => { setCursor(iso); if (indexOf(iso) >= 0) onOpen(iso); };
   const move = (event: KeyboardEvent) => {
     if (event.key === 'Enter' && shown) { event.preventDefault(); return open(shown); }
@@ -63,7 +67,7 @@ export default function YearCalendar({ record, view, unit, year, picked, onOpen,
           {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((letter, i) => <small key={i} aria-hidden="true">{letter}</small>)}
           {Array.from({ length }, (_, d) => {
             const iso = `${month}-${String(d + 1).padStart(2, '0')}`, color = colorOf(indexOf(iso));
-            return <i key={iso} className={`${color ? '' : 'is-unknown'} ${iso === shown ? 'is-here' : ''} ${iso === mine ? 'is-picked' : ''} ${indexOf(iso) >= 0 ? 'is-open' : ''}`} style={{ ...(color ? { background: color, color: inkOn(color) } : {}), ...(d ? {} : { gridColumnStart: gap + 1 }) }}
+            return <i key={iso} className={`${color ? '' : 'is-unknown'} ${iso === shown ? 'is-here' : ''} ${iso === mine ? 'is-picked' : ''} ${indexOf(iso) >= 0 ? 'is-open' : ''} ${marked && iso >= from && iso <= until ? 'is-dated' : ''}`} style={{ ...(color ? { background: color, color: inkOn(color) } : {}), ...(d ? {} : { gridColumnStart: gap + 1 }) }}
               onMouseEnter={() => setCursor(iso)} onClick={() => open(iso)}>{d + 1}</i>;
           })}</div></section>;
       })}
@@ -71,6 +75,6 @@ export default function YearCalendar({ record, view, unit, year, picked, onOpen,
     <div className="scale-key">{view === 'amount'
       ? <><span>No fire</span><i style={{ background: `linear-gradient(90deg, #141f2c 0 9%, ${RAMPS.ember.stops.join(',')})` }} /><span>Most fire</span></>
       : <><span>Less than usual</span><i className="key-ranks">{RANKS.map(step => <b key={step.color} style={{ background: step.color }} />)}</i><span>More than usual</span></>}
-      <span><i className="key-unknown" />Not known</span></div>
+      <span><i className="key-unknown" />Not known</span>{marked && <span><i className="key-dates" />Your dates</span>}</div>
   </div>;
 }

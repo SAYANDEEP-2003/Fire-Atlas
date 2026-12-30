@@ -1,11 +1,14 @@
 import maplibregl, { type GeoJSONSource, type LayerSpecification, type Map as Engine, type Popup, type StyleSpecification } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
+import { createPortal } from 'react-dom';
 import { link, useApi, type Bounds, type DifferenceCell, type Measure, type Point } from '../api';
 import { number } from '../format';
 import { countryMap, waiting } from '../loading';
+import { holds } from '../middle';
 import { closeOutside } from '../outside';
-import { BASE_BELOW, BASE_BORDERS, BASE_NAMES, BASE_SOURCES, LETTERS, SHARP_FROM, sharpArrived, sharpFailed, showView, withoutMarble } from './basemap';
+import { BASE_BELOW, BASE_BORDERS, BASE_NAMES, BASE_SOURCES, LETTERS, SHARP_FROM, sharpArrived, sharpFailed, showView, sourcesOf, withoutMarble } from './basemap';
+import MapSource from './MapSource';
 import type { MapProps, Shape } from './FireMap';
 import { EMPTY, REACH, around, cellAt, cellsOf, fireColor, honeycomb, pointOf, soft, softRamp, spots, unusual, unusualColor, type Features, type Top } from './fire';
 import { NEAR_FROM, Pieces, SPOTS_FROM, levelsAt, reachOf, type Fire, type Sight } from './pieces';
@@ -32,6 +35,7 @@ const STYLE: StyleSpecification = {
     { id: 'points', type: 'circle', source: 'points', paint: {
       'circle-color': ['get', 'color'], 'circle-opacity': .82, 'circle-stroke-color': '#0b1521', 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 6, 0, 8, 1],
       'circle-radius': ['interpolate', ['linear'], ['zoom'], 2, ['+', 1.2, ['get', 'size']], 9, ['+', 3.5, ['*', 2, ['get', 'size']]], 15, ['+', 7, ['*', 4, ['get', 'size']]]] } },
+    { id: 'area-fill', type: 'fill', source: 'area', paint: { 'fill-color': '#f3efe6', 'fill-opacity': .07 } },
     { id: 'area-line', type: 'line', source: 'area', paint: { 'line-color': '#f3efe6', 'line-width': 1.6 } },
     { id: 'draw-line', type: 'line', source: 'draw', paint: { 'line-color': '#f3efe6', 'line-width': 2 } },
     { id: 'draw-point', type: 'circle', source: 'draw', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 5, 'circle-color': '#e8692a', 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5 } },
@@ -46,35 +50,40 @@ const degrees = (value: number, plus: string, minus: string) => `${number(Math.a
 
 /** The map itself. It asks for the fire piece by piece, and only for the side of the globe that faces the reader. */
 export default function DrawnMap(props: MapProps) {
-  const { mode, measure, ramp, view = 'normal', label, query, inside = null, unusual: month, bright, frame, area, chosen, country, drawing = 'none', steady, resets = 0, small = false, skyKey } = props;
+  const { mode, measure, ramp, view = 'normal', label, query, inside = null, unusual: month, bright, frame, area, chosen, country, drawing = 'none', steady, resets = 0, small = false, skyKey, nothing = false } = props;
   const box = useRef<HTMLDivElement>(null), engine = useRef<Engine | null>(null), popup = useRef<Popup | null>(null), pieces = useRef<Pieces | null>(null);
   const latest = useRef(props); latest.current = props;
   const corners = useRef<[number, number][]>([]);
   const [ready, setReady] = useState(false), [problem, setProblem] = useState(''), [trouble, setTrouble] = useState(''), [open, setOpen] = useState(0), [sharp, setSharp] = useState(false), [closeUp, setCloseUp] = useState(false);
+  // The place of the "i" button, under plus and minus, and what the map is made of at this zoom.
+  const [corner] = useState(() => { const made = document.createElement('div'); made.className = 'maplibregl-ctrl map-source'; return made; }), [height, setHeight] = useState(0);
   const [fire, setFire] = useState<Fire>(NONE);
   const [close, setClose] = useState(false);           // whether the honeycomb is, or soon will be, in view
 
   const top = useApi<Record<Measure, Top>>(mode === 'density' ? link('/map/brightest', bright?.query ?? query) : null);
   const compared = useApi<{ years: number[]; cells: DifferenceCell[] }>(mode === 'difference' && month ? link('/map/difference', month) : null);
   // From far away, single hot spots are an even sample of the whole choice.
-  const sample = useApi<{ points: Point[]; shown_of: number }>(mode === 'points' ? link('/map/hotspots', query) : null);
+  const sample = useApi<{ points: Point[]; shown_of: number; exact?: boolean }>(mode === 'points' && !nothing ? link('/map/hotspots', query) : null);
   const points = useMemo<Point[]>(() => {
+    if (nothing) return [];
     const near = fire.spots.map(pointOf), all = mode === 'points' && !close ? sample.data?.points ?? [] : near;
     return measure === 'harmonized' ? all : all.filter(point => point.sensor.toLowerCase() === measure);
-  }, [fire.spots, sample.data, mode, close, measure]);
+  }, [fire.spots, sample.data, mode, close, measure, nothing]);
   const strange = useMemo(() => mode === 'difference' ? unusual(compared.data?.cells ?? NO_CELLS, close) : null, [mode, compared.data, close]);
   const near = useMemo(() => new Map(strange ? strange.near : mode === 'density' ? cellsOf(fire.near, measure) : []), [strange, mode, fire.near, measure]);
+  const offer = useRef<((ring: [number, number][]) => void) | null>(null), before = useRef<string | null>(null);
   const held = useRef({ fire, points, near }); held.current = { fire, points, near };
   const busy = open > 0 || top.loading || compared.loading || sample.loading;
 
   useEffect(() => {
     let map: Engine;
     try {
-      map = new maplibregl.Map({ container: box.current!, style: STYLE, minZoom: .4, maxZoom: 19, pixelRatio: Math.min(window.devicePixelRatio || 1, 3), canvasContextAttributes: { antialias: true }, attributionControl: { compact: true },
+      map = new maplibregl.Map({ container: box.current!, style: STYLE, minZoom: .4, maxZoom: 19, pixelRatio: Math.min(window.devicePixelRatio || 1, 3), canvasContextAttributes: { antialias: true }, attributionControl: false,
         ...(small && frame ? { bounds: [[frame[0], frame[1]], [frame[2], frame[3]]] as [[number, number], [number, number]], fitBoundsOptions: { padding: 18 }, cooperativeGestures: true }
           : { center: (frame ? [(frame[0] + frame[2]) / 2, Math.max(-40, Math.min(40, (frame[1] + frame[3]) / 2))] : [60, 15]) as [number, number], zoom: box.current!.clientWidth < 600 ? .9 : 1.9 }) });
     } catch { setProblem('This browser cannot draw the map, because WebGL is switched off.'); return; }
     engine.current = map;
+    map.addControl({ onAdd: () => corner, onRemove: () => corner.remove() }, 'bottom-right');
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
     map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-right');
     map.on('load', () => {
@@ -84,7 +93,7 @@ export default function DrawnMap(props: MapProps) {
       setReady(true);
       void countryMap().then(land => { if (engine.current === map) (map.getSource('land') as GeoJSONSource).setData(land as Features); }).catch(() => undefined);
     });
-    map.on('zoom', () => { setCloseUp(map.getZoom() >= SHARP_FROM); latest.current.onZoom?.(map.getZoom()); setClose(map.getZoom() >= (latest.current.mode === 'points' ? SPOTS_FROM : NEAR_FROM)); });
+    map.on('zoom', () => { setCloseUp(map.getZoom() >= SHARP_FROM); setHeight(Math.floor(map.getZoom())); latest.current.onZoom?.(map.getZoom()); setClose(map.getZoom() >= (latest.current.mode === 'points' ? SPOTS_FROM : NEAR_FROM)); });
     map.on('error', event => {
       const source = (event as { sourceId?: string }).sourceId ?? '';
       if (source === 'maptiler' && sharpFailed(map, (event.error as { status?: number } | undefined)?.status)) setSharp(false);
@@ -112,7 +121,7 @@ export default function DrawnMap(props: MapProps) {
       let head = `${degrees(lat, 'N', 'S')}, ${degrees(lng, 'E', 'W')}`;
       if (spot) {
         head = `${spot.sensor} · ${spot.satellite}`;
-        says.push(spot.acq_datetime.replace('T', ' ').replace(/:\d\dZ$/, ' UTC'), `${spot.frp_mw == null ? 'Fire power not given' : `Fire power ${number(spot.frp_mw, 1)} MW`} · confidence ${spot.confidence}`, `Counts as ${number(spot.modis_equivalent, 2)} on the common scale`);
+        says.push(spot.acq_datetime.replace('T', ' ').replace(/:\d\dZ$/, ' UTC'), `${spot.frp_mw == null ? 'Fire power not given' : `Fire power ${number(spot.frp_mw, 1)} MW`} · confidence ${({ l: 'low', n: 'normal', h: 'high' } as Record<string, string>)[spot.confidence] ?? spot.confidence}`, `Counts as ${number(spot.modis_equivalent, 2)} on the common scale`);
       } else if (now.mode !== 'points') {
         const amount = cell != null ? cell : zoom <= 4.7 && now.mode === 'density' ? around(fire.far, now.measure, lng, lat, zoom < 3 ? 2 : 1) : null;
         const where = cell != null ? 'in this honeycomb cell' : 'around here';
@@ -120,7 +129,6 @@ export default function DrawnMap(props: MapProps) {
         else if (now.mode === 'density') { head = `${number(amount)} detections`; says.push(`${where}, ${scale}`); if (zoom < 6.3) says.push('Zoom in to see the single hot spots'); }
         else { head = `${number(Math.abs(amount))} ${amount < 0 ? 'fewer' : 'more'} than usual`; says.push(where); }
       }
-      popup.current?.remove();
       const card = document.createElement('div'); card.className = 'map-card';
       const strong = document.createElement('strong'); strong.textContent = head; card.append(strong, ...says.map(text => { const line = document.createElement('span'); line.textContent = text; return line; }));
       if (now.onStudy) {
@@ -128,9 +136,28 @@ export default function DrawnMap(props: MapProps) {
         button.onclick = () => { const west = Math.floor(lng * 4) / 4, south = Math.floor(lat * 4) / 4; popup.current?.remove(); latest.current.onStudy?.([west, south, west + .25, south + .25]); };
         card.append(button);
       }
-      const shown = new maplibregl.Popup({ maxWidth: '280px', offset: 8, closeOnClick: false }).setLngLat([lng, lat]).setDOMContent(card).addTo(map);
+      const mine = now.area?.polygon ?? (now.area?.bbox && square(...now.area.bbox));
+      if (mine && holds([mine], [lng, lat])) card.append(...choices());
+      openCard([lng, lat], card);
+    };
+    /** What can be done with a drawn area: take it away, or open it in the calendar. */
+    const choices = () => {
+      const row = document.createElement('div'); row.className = 'map-choices';
+      const add = (text: string, act: () => void) => { const button = document.createElement('button'); button.type = 'button'; button.textContent = text; button.onclick = () => { popup.current?.remove(); act(); }; row.append(button); };
+      if (latest.current.onRemove) add('Remove', () => latest.current.onRemove?.());
+      if (latest.current.onStudyArea) add('Study this area', () => latest.current.onStudyArea?.());
+      return row.childElementCount ? [row] : [];
+    };
+    const openCard = (at: [number, number], card: HTMLElement) => {
+      popup.current?.remove();
+      const shown = new maplibregl.Popup({ maxWidth: '290px', offset: 8, closeOnClick: false }).setLngLat(at).setDOMContent(card).addTo(map);
       popup.current = shown;
-      const quit = closeOutside(place => Boolean(shown.getElement()?.contains(place)), () => shown.remove()); shown.on('close', quit);
+      const quit = closeOutside(place => Boolean(shown.getElement()?.contains(place)), () => shown.remove(), place => !map.getContainer().contains(place)); shown.on('close', quit);
+    };
+    offer.current = ring => {
+      const xs = ring.map(point => point[0]), ys = ring.map(point => point[1]), card = document.createElement('div'); card.className = 'map-card';
+      const strong = document.createElement('strong'), says = document.createElement('span'); strong.textContent = 'Your area'; says.textContent = 'Every page now follows it. Click inside it to see these choices again.';
+      card.append(strong, says, ...choices()); openCard([(Math.min(...xs) + Math.max(...xs)) / 2, Math.max(...ys)], card);
     };
     const showDraft = () => (map.getSource('draw') as GeoJSONSource).setData({ type: 'FeatureCollection', features: [
       ...corners.current.map(point => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'Point' as const, coordinates: point } })), ...(corners.current.length > 1 ? lines([corners.current]).features : [])] });
@@ -149,6 +176,7 @@ export default function DrawnMap(props: MapProps) {
     if (!ready) return;
     const map = engine.current!;
     if (mode === 'difference') { setOpen(0); return; }
+    if (nothing) { setOpen(0); setFire(NONE); return; }
     let first = true, timer = 0, told = 0;
     const draw = () => { timer = 0; if (pieces.current !== mine) return; first = false; setFire(mine.fire()); };
     const mine = new Pieces(({ level, row, column }) => link(`/map/piece/${level}/${row}/${column}`, query), (left, wrong) => {
@@ -169,9 +197,9 @@ export default function DrawnMap(props: MapProps) {
     const moved = () => { later ||= window.setTimeout(() => { later = 0; look(); }, 180); };
     map.on('move', moved); look();
     return () => { map.off('move', moved); clearTimeout(later); clearTimeout(timer); mine.stop(); if (pieces.current === mine) pieces.current = null; };
-  }, [ready, query, mode, inside?.join()]);
+  }, [ready, query, mode, nothing, inside?.join()]);
   useEffect(() => { latest.current.onBusy?.(busy); if (busy) { waiting(1); return () => waiting(-1); } }, [busy]);
-  useEffect(() => { latest.current.onSeen?.(mode === 'points' && !close ? { shown: points.length, shownOf: sample.data?.shown_of ?? 0, inView: false } : { shown: points.length, shownOf: fire.shownOf, inView: true }); }, [points, sample.data, fire.shownOf, mode, close]);
+  useEffect(() => { latest.current.onSeen?.(mode === 'points' && !close ? { shown: points.length, shownOf: sample.data?.shown_of ?? 0, inView: false, about: sample.data?.exact === false } : { shown: points.length, shownOf: fire.shownOf, inView: true }); }, [points, sample.data, fire.shownOf, mode, close]);
 
   const brightest = useMemo<Top>(() => { const found = strange?.top ?? top.data?.[measure], part = strange ? 1 : bright?.part ?? 1; return { far: Math.max(1, (found?.far ?? 0) * part), near: Math.max(1, (found?.near ?? 0) * part) }; }, [strange, top.data, measure, bright?.part]);
   useEffect(() => {
@@ -205,7 +233,9 @@ export default function DrawnMap(props: MapProps) {
   useEffect(() => {
     if (!ready) return;
     const ring = area?.polygon ? [...area.polygon, area.polygon[0]] : area?.bbox ? square(...area.bbox) : null;
-    (engine.current!.getSource('area') as GeoJSONSource).setData(ring ? lines([ring]) : EMPTY);
+    (engine.current!.getSource('area') as GeoJSONSource).setData(ring ? { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } }] } : EMPTY);
+    // A new area asks at once what the reader wants to do with it. One that was there before the map opened does not.
+    const now = JSON.stringify(ring); if (before.current !== null && ring && before.current !== now && latest.current.onStudyArea) offer.current?.(ring); before.current = now;
   }, [ready, JSON.stringify([area?.bbox, area?.polygon])]);
   useEffect(() => {
     if (!ready) return;
@@ -225,13 +255,14 @@ export default function DrawnMap(props: MapProps) {
     corners.current = [];
     (engine.current!.getSource('draw') as GeoJSONSource).setData(EMPTY);
     engine.current!.getCanvas().style.cursor = drawing === 'none' ? '' : 'crosshair';
-    popup.current?.remove();
+    if (drawing !== 'none') popup.current?.remove();
   }, [ready, drawing]);
 
   const wrong = trouble || top.error || compared.error || sample.error;
   return <div className="map-box"><div ref={box} className="map" role="application" aria-label={label} />
     {sharp && closeUp && <div className="map-maptiler"><a href="https://www.maptiler.com" target="_blank" rel="noreferrer"><img src="https://api.maptiler.com/resources/logo.svg" alt="MapTiler" height={20} /></a>
       <span><a href="https://www.maptiler.com/copyright/" target="_blank" rel="noreferrer">© MapTiler</a> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a></span></div>}
+    {createPortal(<MapSource sources={sourcesOf(view, height, sharp && closeUp)} credit={height >= 3 && !(sharp && closeUp)} />, corner)}
     {(problem || wrong || busy) && <div className="map-note" role="status">{problem || wrong || 'Loading…'}</div>}
   </div>;
 }

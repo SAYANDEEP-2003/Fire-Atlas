@@ -19,7 +19,9 @@ const isoOf = (year: number, column: number) => {
 };
 
 /** One row per year and one column per day. Arrow keys move through the days, and the line below says what is there. */
-export default function DayGrid({ record, view, unit, picked, onPick }: {
+export default function DayGrid({ record, view, unit, picked, from, until, onPick }: {
+  /** The chosen dates. A line runs under them. */
+  from: string; until: string;
   record: DayRecord; view: DayView; unit: string; picked?: number; onPick: (year: number) => void;
 }) {
   const [cursor, setCursor] = useState<string | null>(null);
@@ -44,6 +46,8 @@ export default function DayGrid({ record, view, unit, picked, onPick }: {
     return [...paths];
   }, [record, view, lastYear]);
 
+  const marked = from > record.first || until < record.last;
+  const under = !marked ? [] : Array.from({ length: rows }, (_, i) => lastYear - i).flatMap(year => { const [start, end] = [from > `${year}-01-01` ? from : `${year}-01-01`, until < `${year}-12-31` ? until : `${year}-12-31`]; return start <= end ? [{ year, x: columnOf(start), width: columnOf(end) - columnOf(start) + 1 }] : []; });
   const at = (event: MouseEvent<SVGSVGElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
     const column = Math.min(365, Math.max(0, Math.floor((event.clientX - box.left) / box.width * 366)));
@@ -77,6 +81,7 @@ export default function DayGrid({ record, view, unit, picked, onPick }: {
         <defs><pattern id="not-known" width="3" height=".5" patternUnits="userSpaceOnUse"><rect width="3" height=".22" fill="#2c3b4e" /></pattern></defs>
         {Array.from({ length: rows }, (_, i) => <rect key={i} x="0" y={i} width="366" height=".86" fill={lastYear - i === picked ? '#1d2b3c' : '#141f2c'} />)}
         {shapes.map(([color, path]) => <path key={color} d={path} fill={color === 'unknown' ? 'url(#not-known)' : color} />)}
+        {under.map(line => <rect key={line.year} x={line.x} y={lastYear - line.year + .86} width={line.width} height=".14" fill="#f3efe6" />)}
         {exists && <rect x={columnOf(cursor!) - .4} y={lastYear - Number(cursor!.slice(0, 4)) - .06} width="1.8" height=".98" fill="none" stroke="#fff" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />}
       </svg>
     </div>
@@ -84,6 +89,6 @@ export default function DayGrid({ record, view, unit, picked, onPick }: {
     <div className="scale-key">{view === 'amount'
       ? <><span>No fire</span><i style={{ background: `linear-gradient(90deg, #141f2c 0 9%, ${RAMPS.ember.stops.join(',')})` }} /><span>Most fire</span></>
       : <><span>Less than usual</span><i className="key-ranks">{RANKS.map(step => <b key={step.color} style={{ background: step.color }} />)}</i><span>More than usual</span></>}
-      <span><i className="key-unknown" />Not known</span></div>
+      <span><i className="key-unknown" />Not known</span>{marked && <span><i className="key-dates" />Your dates</span>}</div>
   </div>;
 }

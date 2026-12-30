@@ -1,5 +1,6 @@
 import type { Clock } from '../zone';
 import type { Bounds, Region, Selection, Status } from '../api';
+import type { Outline, Sketch } from '../place';
 
 type Ring = [number, number][];
 
@@ -13,4 +14,6 @@ export interface PageProps {
   states: string[]; clock: Clock;
   /** The outline of the chosen state, and the box around the chosen place. Both are empty for the whole world. */
   outline: Ring[] | null; frame: Bounds | null;
+  /** The area that was drawn last, whether it is chosen now or not. `draw` chooses a new one, and `removeDrawing` takes it away. */
+  sketch: Sketch | null; draw: (shape: Outline) => void; removeDrawing: () => void;
 }
