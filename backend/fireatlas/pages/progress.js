@@ -1,5 +1,5 @@
 const NAMES = { MODIS: 'MODIS on Terra and Aqua', SNPP: 'VIIRS on Suomi NPP', NOAA20: 'VIIRS on NOAA-20' };
-const DOING = { loading: 'Reading new days from NASA', merging: 'Putting both sensors on one scale', waiting: 'Waiting for NASA\u2019s next data' };
+const DOING = { loading: 'Reading new days from NASA', merging: 'Putting both sensors on one scale', waiting: 'Waiting for NASA\u2019s next data', full: 'The disk of the server is nearly full, so the import has stopped. What is stored stays' };
 const show = (id, text) => { document.getElementById(id).textContent = text; };
 const day = (text) => new Date(`${text}T00:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
@@ -13,9 +13,9 @@ async function look() {
       show('lead', 'It starts as soon as the server has NASA\u2019s key.');
       return;
     }
-    const whole = Math.floor(progress.percent * 10) / 10;
-    show('title', whole >= 100 ? 'The whole record is here' : `${whole}% of the record is here`);
-    show('lead', `${DOING[progress.doing] || ''}${progress.at && progress.doing === 'loading' ? `, now at ${day(progress.at)}` : ''}. The newest years come first.`);
+    const whole = progress.percent;
+    show('title', progress.whole ? 'The whole record is here' : `${whole}% of the record is here`);
+    show('lead', `${DOING[progress.doing] || ''}${progress.at && progress.doing === 'loading' ? `, now at ${day(progress.at)}` : ''}. ${progress.whole ? `New days are added as soon as NASA has them.${progress.lacking ? ` ${progress.lacking} older days are not there yet and are asked for again.` : ''}` : 'The newest years come first.'}`);
     document.getElementById('whole').style.width = `${whole}%`;
     document.querySelector('.bar').setAttribute('aria-valuenow', whole);
     document.getElementById('sources').replaceChildren(...Object.entries(progress.sources).map(([name, source]) => {
