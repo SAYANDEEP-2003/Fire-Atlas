@@ -164,14 +164,14 @@ For each year, the season starts when a tenth of its fire has happened, ends whe
 | Overview | Whether the last month had more fire than usual, a globe with the fire on it, the place on a map, and every year on one scale |
 | Map | The whole Earth. From far away fire is a soft glow, closer it becomes a honeycomb, and close by you see single hot spots between streets and buildings |
 | Calendar | One year at a time. A month opens its days, and a day opens a page of its own |
-| A day | Where it burned and at what hours, how it compares with other years, likely reasons, the weather, the news, and an assistant that explains the page |
+| A day | Where it burned and at what hours, how it compares with other years, likely reasons, the weather, the news, and [a flame that explains the page](#the-flame-on-the-page-of-a-day-optional) |
 | Compare | Two months, years, date ranges or places side by side, or a month against its usual |
 | One scale | How MODIS and VIIRS become one record, how exact that is, and when each satellite was launched and began its fire record |
 | Downloads | The same numbers as CSV files, and a [region report](#the-region-report): an illustrated PDF of about 12 pages |
 
 The pages fit a laptop, a tablet and a phone, upright and sideways. The address of a page holds the place and the dates, so a copied link opens the same view.
 
-The map shows streets from OpenStreetMap and satellite pictures from NASA and Sentinel-2, all free and without a key. With a free key of your own, close views in Satellite use [MapTiler's sharper pictures](#sharper-satellite-pictures-optional).
+The map shows streets from OpenStreetMap and satellite pictures from NASA and Sentinel-2, all free and without a key. Roads, rivers, borders and names are the same in Normal and Satellite; only what lies under them changes. With a free key of your own, close views in Satellite use [MapTiler's sharper pictures](#sharper-satellite-pictures-optional).
 
 On the page of a day, the weather and the news belong to the place that you chose, anywhere on Earth. If you asked for a time, the weather of that hour comes first. A news story is shown only if its headline or the publisher's own short description is about fire in that place. It has its link. What is in another language is translated and marked.
 
@@ -309,9 +309,11 @@ Without a key, Satellite uses free pictures at every zoom. With one, MapTiler's 
 
 Without a key, the news shows stories in English. With a key of [Azure Translator](https://azure.microsoft.com/products/ai-services/ai-translator) in its free tier F0, headlines and summaries in other languages come in English too. Add it to the file `.env`: `TRANSLATOR_KEY=your-key`.
 
-### An assistant on the page of a day, optional
+### The flame on the page of a day, optional
 
-With a key of [Groq](https://console.groq.com/keys), the page of a day gets a box for questions. The assistant explains the figures on that page and takes them from nowhere else. Groq's free tier needs no card and allows a few questions a minute. Without a key the box is not shown.
+With a key of [Groq](https://console.groq.com/keys), a small flame sits at the bottom right of the page of a day, and on no other page. It waves, and after a long quiet time it falls asleep. A click opens a small window with ready questions and a line to type your own. The flame looks up the answer on its laptop and then tells it, in writing.
+
+It explains the figures on that page and takes them from nowhere else, in a few sentences or in detail. A button in the window keeps it still, and it stays still for visitors who switched animations off on their device. Groq's free tier needs no card and allows a few questions a minute. Without a key there is no flame.
 
 1. Make a free account at Groq and a key.
 2. Add it to the file `.env`: `GROQ_API_KEY=your-key`. It stays on the server. The browser never gets it.
@@ -421,6 +423,10 @@ The newest day comes first.
 - **Added:** the same date on Home, wherever it names Suomi NPP, and beside its launch on One scale
 - **Changed:** a figure of One scale that needs years which are not loaded yet says so
 - **Fixed:** on small phones, the words on Home no longer lie over the ring of years
+- **Added:** a flame at the bottom right of the page of a day that answers questions in a small window. It waves, sleeps, works on a laptop while it looks for an answer, and moves its mouth while the words appear
+- **Changed:** the assistant keeps to what the page shows, and goes through it part by part when asked for details
+- **Removed:** the box for questions inside the page of a day. The flame has taken its place
+- **Changed:** Satellite shows the same roads, railways, rivers, borders, buildings and names as Normal, from the same zoom on and in lighter colours. The fire looks as before and stays on top
 
 ### December 29, 2026
 
@@ -484,7 +490,7 @@ The newest day comes first.
 - **Weather:** [NASA POWER](https://power.larc.nasa.gov/), and [Open-Meteo](https://open-meteo.com/) (CC BY 4.0) as the second source.
 - **News:** [the GDELT Project](https://www.gdeltproject.org/). Fire Atlas shows the headline, the publisher's own short description and the link. Headlines in other languages are translated with Azure Translator.
 - **Likely reasons outside India:** van der Werf and others, [Global fire emissions estimates during 1997-2016](https://doi.org/10.5194/essd-9-697-2017). The sources for India and for gas burned at oil fields are named in `frontend/src/reasons.ts`.
-- **Assistant:** open models by OpenAI, run by [Groq](https://groq.com/). Its answers can be wrong.
+- **Answers of the flame:** open models by OpenAI, run by [Groq](https://groq.com/). They can be wrong. The flame itself is our own drawing.
 - **Honeycomb:** [H3](https://h3geo.org/), Apache License 2.0.
 - **Street map:** © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, through [OpenFreeMap](https://openfreemap.org/) and [OpenMapTiles](https://openmaptiles.org/).
 - **Satellite map:** [Sentinel-2 cloudless 2016](https://s2maps.eu) by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016 and 2017), CC BY 4.0, and NASA's Blue Marble from far away. Close by, © [MapTiler](https://www.maptiler.com/copyright/) © OpenStreetMap contributors.
