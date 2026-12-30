@@ -27,7 +27,7 @@ const PAGES: { id: PageName; label: string; short: string }[] = [
   { id: 'scale', label: 'One scale for two sensors', short: 'One scale' }, { id: 'downloads', label: 'Downloads', short: 'Downloads' },
 ];
 
-interface Progress { percent: number; doing: string }
+interface Progress { percent: number; doing: string; whole?: boolean }
 /** The country that the page opens on, when it is stored. */
 const HOME = 'IND';
 const stepsOf = (iso: string | null): Steps => ({ year: iso ? Number(iso.slice(0, 4)) : null, month: iso ? Number(iso.slice(5, 7)) - 1 : null, day: iso });
@@ -49,6 +49,13 @@ export default function App() {
   const busy = useLoading();
   const running = status?.import?.running ?? false;
   const loading = useApi<{ progress: Progress | null }>(status?.whole_world || status?.public ? link('/progress') : null, tick).data?.progress;
+  // The note goes by itself: while the old years arrive, an open page looks again every few minutes.
+  const arriving = Boolean(loading && !(loading.whole ?? loading.percent >= 100) && !status?.synthetic);
+  useEffect(() => {
+    if (!arriving) return;
+    const timer = setInterval(() => { if (!document.hidden) setTick(value => value + 1); }, 4 * 60_000);
+    return () => clearInterval(timer);
+  }, [arriving]);
 
   useEffect(() => { if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual'; }, []);
   useEffect(() => {
@@ -147,7 +154,7 @@ export default function App() {
         <button className="button quiet small" onClick={() => void copy()} title="Copy a link to this view"><Icon name="link" size={15} /><span>{copied ? 'Copied' : 'Copy link'}</span></button></div>}
     </header>
     <Shown.Provider value={shown}><main id="main" tabIndex={-1} className={props ? `is-${page}` : ''}>
-      {loading && loading.percent < 100 && !status?.synthetic && page !== 'home' && <div className="demo-bar" role="status"><b>The record is still loading: {loading.percent}%.</b> The newest years come first, so older dates are not here yet. <a href="/progress">See how far it is</a></div>}
+      {loading && arriving && page !== 'home' && <div className="demo-bar" role="status"><b>The record is still loading: {loading.percent}%.</b> The newest years come first, so older dates are not here yet. <a href="/progress">See how far it is</a></div>}
       {status?.synthetic && page !== 'home' && <div className="demo-bar" role="status"><b>Made-up data.</b> These fires are invented and are not NASA observations.</div>}
       {error && <div className="notice is-error" role="alert">{error}<button className="button small" onClick={() => setTick(value => value + 1)}>Try again</button></div>}
       {!status && !error && <div className="waiting" role="status">Loading…</div>}
