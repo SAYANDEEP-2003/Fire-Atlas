@@ -8,6 +8,7 @@ The app's pages use this API, and you can too. All addresses start with `/api/v1
 |---|---|
 | `GET /status` | The countries, days and satellites that are stored |
 | `GET /progress` | How far the import of the whole world is |
+| `GET /health` | Whether the app answers |
 | `GET /countries`, `/shapes?region=IND` | Country codes and names, and the outlines of a country's states |
 
 ## Counts and comparisons
@@ -20,6 +21,7 @@ The app's pages use this API, and you can too. All addresses start with `/api/v1
 | `GET /sensors`, `/satellites` | Both sensors side by side, and each satellite month by month |
 | `GET /harmonization` | The scale's settings, its test, and the error per size of area |
 | `GET /summary` | The selection in a few sentences |
+| `GET /imagery?day=2020-11-05` | Links to NASA's satellite pictures of a place on that day |
 
 ## The map
 
@@ -45,7 +47,7 @@ Measured on a made-up year with as many hot spots as 2025: one side of the globe
 | `GET /day?day=2020-11-05` | Where it burned, by state or country and by 0.25° cell, at what hours, and the strongest hot spot |
 | `GET /day/2020-11-05/weather?latitude=30.9&longitude=75.8` | Temperature, rain, moisture and wind of any place on Earth, from NASA POWER or Open-Meteo. With `&at=2020-11-05T08`, an hour in UTC, also the figures of that hour |
 | `GET /day/2020-11-05/news?place=Punjab&within=India` | News stories about fire in the place, from GDELT, with the publisher's short description. When there is none, stories about `within`. When there are none at all, `why` says whether the archive has no story, only stories about something else, or gave no answer. While `unfinished` is true, a source is still being asked, and the same question a little later may bring more |
-| `POST /day/2020-11-05/chat` | A question about the day, as JSON: `question`, `facts` (what the page shows, in sentences) and `before` (up to three earlier questions with their answers). It answers in plain sentences, or with `why`: `busy` or `down`. `GET` on the same address says whether there is an assistant |
+| `POST /day/2020-11-05/chat` | A question about the day, about Fire Atlas or about its data, as JSON: `question`, `facts` (what the page shows, in sentences) and `before` (up to three earlier questions with their answers). It answers in plain sentences, or with `why`: `busy` or `down`. `GET` on the same address says whether there is an assistant |
 
 ## Downloads
 
@@ -55,7 +57,7 @@ Measured on a made-up year with as many hot spots as 2025: one side of the globe
 
 ## Only on your own computer
 
-`POST /import`, `/import/stop`, `/demo` and `/explain`, and `GET /key`. The public website does not have these addresses.
+`POST /import`, `/import/stop` and `/demo`, and `GET /key`. The public website does not have these addresses.
 
 ## Choosing a place and dates
 
