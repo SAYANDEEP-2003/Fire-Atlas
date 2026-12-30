@@ -4,11 +4,11 @@ import { idleMood, saidAfter, timeToSay, whyNoAnswer, type Turn } from '../chat'
 import Flame, { type Mood } from './Flame';
 import { Icon } from './ui';
 
-const FIRST = ['Explain this day in simple words', 'Tell me about it in detail', 'Why did it burn here?', 'Why does VIIRS count more than MODIS?'];
+const FIRST = ['Explain this day in simple words', 'Tell me about it in detail', 'Why did it burn here?', 'Why does VIIRS count more than MODIS?', 'What is Fire Atlas?', 'Who are you?'];
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const kept = () => { try { return localStorage.getItem('flame-still') === 'yes'; } catch { return false; } };
 
-/** The flame at the bottom right of a day's page. A click opens a small window for questions about the day.
+/** The flame at the bottom right of a day's page. A click opens a small window for questions about the day, about Fire Atlas and about NASA's fire data.
  *  It shows only where the server has an assistant. */
 export default function AskDay({ day, name, facts }: { day: string; name: string; facts: () => string }) {
   const ready = useApi<{ ready: boolean }>(link(`/day/${day}/chat`));
@@ -84,25 +84,25 @@ export default function AskDay({ day, name, facts }: { day: string; name: string
 
   return <div className={`guide${open ? ' is-open' : ''}${aside ? ' is-aside' : ''}`} onKeyDown={keys}>
     <button ref={flame} type="button" className="guide-flame" aria-expanded={open} aria-controls="guide-window" onClick={() => open ? close() : setOpen(true)}>
-      <Flame mood={mood} still={still} /><span className="sr-only">{open ? 'Close the questions' : 'Ask the flame about this day'}</span>
+      <Flame mood={mood} still={still} /><span className="sr-only">{open ? 'Close the questions' : 'Ask the flame about this day or about Fire Atlas'}</span>
     </button>
     {!open && <span className={`guide-hello${greeting ? ' is-new' : ''}`} aria-hidden="true">Ask me about this day</span>}
-    {open && <section ref={box} id="guide-window" className="guide-window" role="dialog" aria-label="Ask about this day" tabIndex={-1}>
-      <header><div><h2>Ask about this day</h2><p>{name}</p></div>
+    {open && <section ref={box} id="guide-window" className="guide-window" role="dialog" aria-label="Ask the flame" tabIndex={-1}>
+      <header><div><h2>Ask the flame</h2><p>{name}</p></div>
         {!calm() && <button type="button" className="icon-button" aria-pressed={still} title={still ? 'Let the flame move' : 'Keep the flame still'} onClick={calmDown}><Icon name={still ? 'play' : 'pause'} size={16} /><span className="sr-only">Keep the flame still</span></button>}
         <button type="button" className="icon-button" title="Close" onClick={close}><Icon name="close" size={16} /><span className="sr-only">Close</span></button></header>
       <div className="talk" ref={log}>
-        <div className="talk-said"><p>I can explain everything that this page shows. Ask in your own language.</p></div>
+        <div className="talk-said"><p>I am the flame of Fire Atlas. Ask me about this day, about Fire Atlas, or about NASA’s fire data, in your own language.</p></div>
         {!turns.length && !asking && <div className="talk-first">{FIRST.map(question => <button key={question} type="button" className="button quiet small" onClick={() => void ask(question)}>{question}</button>)}</div>}
         {turns.map((turn, i) => { const speaks = said != null && turn === last; return <div key={i}><p className="talk-asked"><span className="sr-only">You asked: </span>{turn.question}</p>
           <div className={`talk-said${speaks ? ' is-speaking' : ''}`} aria-hidden={speaks || undefined} onClick={speaks ? () => setSaid(null) : undefined}>{paragraphs(speaks ? turn.answer.slice(0, said) : turn.answer)}</div></div>; })}
-        {asking && <div><p className="talk-asked"><span className="sr-only">You asked: </span>{asking}</p><p className="talk-said is-thinking">Looking through the figures of this page…</p></div>}
+        {asking && <div><p className="talk-asked"><span className="sr-only">You asked: </span>{asking}</p><p className="talk-said is-thinking">Looking it up…</p></div>}
         {problem && <p className="notice" role="alert">{problem}</p>}
       </div>
-      <p className="sr-only" aria-live="polite">{asking ? 'Looking through the figures of this page' : last?.answer}</p>
+      <p className="sr-only" aria-live="polite">{asking ? 'Looking it up' : last?.answer}</p>
       <form className="talk-box" onSubmit={submit}>
-        <label className="sr-only" htmlFor="ask-day">Your question about this day</label>
-        <input ref={input} id="ask-day" value={text} onChange={event => setText(event.target.value)} maxLength={400} placeholder="Ask about this page" autoComplete="off" enterKeyHint="send" />
+        <label className="sr-only" htmlFor="ask-day">Your question about this day or about Fire Atlas</label>
+        <input ref={input} id="ask-day" value={text} onChange={event => setText(event.target.value)} maxLength={400} placeholder="Ask about this day or Fire Atlas" autoComplete="off" enterKeyHint="send" />
         <button className="button" type="submit" disabled={Boolean(asking) || text.trim().length < 2}><span className="sr-only">Ask</span><Icon name="right" size={18} /></button>
       </form>
       <small>A computer model at Groq answers and can be wrong, so check it against the page. Leave out anything personal.</small>
