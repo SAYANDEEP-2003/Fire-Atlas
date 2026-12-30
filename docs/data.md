@@ -77,3 +77,17 @@ As one row per hot spot, the 549 million hot spots since November 2000 would nee
 ## Redis
 
 Redis is optional. With `REDIS_URL` in `.env`, the finished answers that people are looking at are kept for ten minutes after their last use and shared by all visitors. When new data has been merged, the old answers are not used any more. PostgreSQL always holds the whole record.
+
+## News of a day
+
+The news comes from the [GDELT Project](https://www.gdeltproject.org/), which allows any use of its data if it is named and linked. Fire Atlas asks two sources of it, both free and without a key:
+
+- **Its search**, for stories since 2017 in 65 languages. It takes one question every few seconds and does not answer every time, so the question goes on in the background.
+- **Its daily files**, since April 2013. Each lists the events of one day with their place and the address of a story. Fire Atlas keeps only the stories with a word of fire in their address, and reads the headline from the page.
+
+A search finds words anywhere in a page, also in its menu. So every story is judged by its headline and its publisher's short description, after translation if it is in another language:
+
+1. It has to be about fire. "Ceasefire", "open fire" and a fired manager are not.
+2. It has to name the place, or a state, district or town inside it. Places with the same name are kept apart: a story about Lahore is not about India's Punjab.
+
+What does not pass is left out. When nothing is left, the page says so and shows stories about the country, with its name.
