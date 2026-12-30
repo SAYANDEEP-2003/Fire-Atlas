@@ -7,6 +7,7 @@ import { Icon, Panel, Waiting } from '../components/ui';
 import { MONTHS, addDays, compact, dateName, day as dayName, daysBetween, number, rankName } from '../format';
 import { countryMap, type CountryMap } from '../loading';
 import { holds, middleOf, newsSearch } from '../middle';
+import { askAgain, whyNoNews } from '../news';
 import { reasonsOf } from '../reasons';
 import { ahead, clockName, minutesOf, utcHour, zoneName } from '../zone';
 import type { PageProps } from './types';
@@ -37,7 +38,16 @@ export default function DayPage({ selection, version, regions, status, outline, 
   // The news is about the place that the reader chose. A drawn area and the whole world have no name in the papers, so there it is the place with the most fire.
   const burned = first && first !== 'Elsewhere' ? first : null, under = useMemo(() => drawn && spot ? land?.features.find(item => holds(item.geometry.coordinates.map(part => part[0]), spot))?.properties.name : null, [land, spot]);
   const about = !told ? null : drawn ? burned ?? under ?? null : selection.state ?? country ?? burned;
-  const news = useApi<News>(status.synthetic || !about ? null : link(`/day/${day}/news`, new URLSearchParams({ place: about, ...(selection.state && !drawn && country ? { within: country } : {}) }).toString()), version);
+  const [asked, setAsked] = useState(0);
+  const news = useApi<News>(status.synthetic || !about ? null : link(`/day/${day}/news`, new URLSearchParams({ place: about, ...(selection.state && !drawn && country ? { within: country } : {}) }).toString()), version + asked);
+  // While a news source has not answered yet, the question goes on by itself, so the reader need not open the day again.
+  useEffect(() => { setAsked(0); }, [about, day]);
+  useEffect(() => {
+    const seconds = askAgain(news.data?.unfinished, asked);
+    if (!seconds || news.loading) return;
+    const next = setTimeout(() => setAsked(asked + 1), seconds * 1000);
+    return () => clearTimeout(next);
+  }, [news.data, news.loading, asked]);
   const at = (record: DayRecord | null, iso: string) => !record?.available || iso < record.first || iso > record.last ? null : record.values[daysBetween(record.first, iso) - 1] ?? null;
   const value = at(one.data, day), seen = { modis: at(modis.data, day), viirs: at(viirs.data, day) };
   const rating = useMemo(() => {
@@ -181,11 +191,11 @@ export default function DayPage({ selection, version, regions, status, outline, 
           : <p className="day-note">{value ? 'Fire Atlas knows the usual reasons only for India so far.' : `${value == null ? 'No satellite data is known for this day' : 'No fire was seen'}, so there is nothing to explain.`}</p>}
       </Panel>
     </div>
-    {!status.synthetic && about && <Panel title={`News from ${about}`} note={`Stories that name the place and fires, from ${dayName(addDays(day, -1))} to ${dayName(addDays(day, 5))}`}>
-      {news.data?.available && news.data.place && news.data.place !== about && <p className="day-lead">No story names {about}, so these are about <b>{news.data.place}</b>.</p>}
+    {!status.synthetic && about && <Panel title={`News from ${about}`} note={`Stories about fires there, from ${dayName(addDays(day, -1))} to ${dayName(addDays(day, 5))}`}>
+      {news.data?.available && news.data.place && news.data.place !== about && <p className="day-lead">No story is about a fire in {about}, so these are about fires elsewhere in <b>{news.data.place}</b>.</p>}
       {news.data?.available ? <><div className="day-news">{news.data.items.map(item => <article key={item.url}><small>{item.outlet}, {dayName(item.day)}</small><h3><a href={item.url} target="_blank" rel="noreferrer">{item.title}</a></h3>{item.summary && <p>{item.summary}</p>}{item.translated_from && <em>Translated from {item.translated_from} by a computer</em>}<a className="day-more" href={item.url} target="_blank" rel="noreferrer" aria-label={`Read the story: ${item.title}`}>Read the story</a></article>)}</div>
-        <p className="day-note">Found by <a href={news.data.source_url} target="_blank" rel="noreferrer">{news.data.source}</a>. The words are the papers’ own. Fire Atlas has not checked these stories, and a story may be about another fire.</p></>
-        : <p className="day-note">{news.loading ? 'Looking for news from those days…' : news.data?.why === 'too old' ? 'The free news archive starts in 2017, so it has nothing for this day.' : news.data?.why === 'no story' ? `The free news archive has no story about fires in ${about} on these days.` : news.data?.why === 'not in English' ? `The free news archive only has stories in other languages about fires in ${about} on these days, and they could not be translated.` : 'The free news archive did not answer just now. Open this day again in a few minutes.'}</p>}
+        <p className="day-note">Found by <a href={news.data.source_url} target="_blank" rel="noreferrer">{news.data.source}</a>. The words are the papers’ own. Fire Atlas has not checked these stories, and a story may be about another fire than the one on the map.{askAgain(news.data.unfinished, asked) > 0 && ' Still looking for more.'}</p></>
+        : <p className="day-note" role="status">{!news.data ? news.error ?? 'Looking for news from those days…' : whyNoNews(news.data.why, about, selection.state && !drawn ? country ?? null : null, askAgain(news.data.unfinished, asked) > 0)}</p>}
       <p className="day-note"><a href={newsSearch(about, addDays(day, -2), addDays(day, 6))} target="_blank" rel="noreferrer">Look for these days in Google News</a></p>
     </Panel>}
     <div className="pair">

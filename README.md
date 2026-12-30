@@ -173,7 +173,7 @@ The pages fit a laptop, a tablet and a phone, upright and sideways. The address 
 
 The map shows streets from OpenStreetMap and satellite pictures from NASA and Sentinel-2, all free and without a key. With a free key of your own, close views in Satellite use [MapTiler's sharper pictures](#sharper-satellite-pictures-optional).
 
-On the page of a day, the weather and the news belong to the place that you chose, anywhere on Earth. If you asked for a time, the weather of that hour comes first. A news story shows its headline, the publisher's own short description and the link. What is in another language is translated and marked.
+On the page of a day, the weather and the news belong to the place that you chose, anywhere on Earth. If you asked for a time, the weather of that hour comes first. A news story is shown only if its headline or the publisher's own short description is about fire in that place. It has its link. What is in another language is translated and marked.
 
 ### The region report
 
@@ -213,8 +213,9 @@ fire-atlas/
 │   │   ├── main.py, cli.py       the web app, and the commands for the terminal
 │   │   ├── reading.py, kept.py   connections that only read, and views in Redis
 │   │   ├── security.py, roles.py what protects the public website and its database
-│   │   ├── outside.py            weather and news of a place on a day
-│   │   ├── summaries.py          a publisher's own short description of a story
+│   │   ├── outside.py, asking.py weather of a place on a day, and questions to free services
+│   │   ├── news.py, about.py     news of a place on a day, and whether a story is about fire there
+│   │   ├── summaries.py          a publisher's own headline and short description
 │   │   ├── translate.py          headlines in English
 │   │   ├── ingest/               read FIRMS files, download them, import the whole world
 │   │   ├── harmonization/        the common scale, its tests, and silent satellites
@@ -223,7 +224,7 @@ fire-atlas/
 │   │   ├── routes/               the web API
 │   │   ├── pages/                the page that shows how far the import is
 │   │   ├── web/                  the finished pages, made from frontend/
-│   │   └── reference/            outlines of countries and states
+│   │   └── reference/            outlines of countries and states, and names of towns
 │   ├── tests/                    automatic tests, no internet needed
 │   ├── pyproject.toml            project, test and lint settings
 │   ├── requirements.txt          the Python packages
@@ -244,7 +245,7 @@ fire-atlas/
 │   ├── api.md                    the web API
 │   └── server.md                 the public server and what protects it
 ├── scripts/
-│   └── build_reference.py        makes the outlines from Natural Earth
+│   └── build_reference.py        makes the outlines and the names of towns
 ├── .github/
 │   └── workflows/                automatic checks on every push
 ├── start.bat, start.sh           start everything, on Windows or on macOS and Linux
@@ -398,6 +399,9 @@ The newest day comes first.
 - **Fixed:** a year that is still loading no longer looks like a year without fire
 - **Fixed:** the names of new satellites above the yearly bars show only in the year in which the satellite really started, and never lie over each other
 - **Fixed:** nothing is called usual until five other years are complete
+- **Fixed:** a news story is shown only if its headline or its own description is about fire and names the chosen place or a place inside it. When there is none, the page says so plainly
+- **Added:** a second free source of news, GDELT's daily files, for when its search does not answer. They reach back to April 2013
+- **Added:** the page of a day asks for the news again by itself until the archive has answered
 
 ### December 29, 2026
 
@@ -466,6 +470,7 @@ The newest day comes first.
 - **Charts and maps:** [Apache ECharts](https://echarts.apache.org/), Apache License 2.0, and [MapLibre GL JS](https://maplibre.org/), BSD licence.
 - **Region report:** [ReportLab](https://www.reportlab.com/opensource/), BSD licence.
 - **Letters:** [Archivo](https://github.com/Omnibus-Type/Archivo) and [Caladea](https://github.com/huertatipografica/Caladea), SIL Open Font License 1.1.
+- **Names of towns and districts,** to tell where a news story is about: [GeoNames](https://www.geonames.org/) (CC BY 4.0), and [DataMeet](https://datameet.org/) (CC BY 2.5 India) for the districts of India.
 - **Outlines of countries and states:** [Natural Earth](https://www.naturalearthdata.com/), public domain, India's point of view.
 - **Satellite pictures:** [NASA GIBS](https://nasa-gibs.github.io/gibs-api-docs/) and Worldview.
 - **Ideas from research and from other teams:** the sources are listed in [the method](docs/method.md).

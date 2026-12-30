@@ -13,6 +13,7 @@ h1, h2, h3, p, ul, ol { margin: 0; padding: 0; }
 h1, h2, h3 { color: var(--strong); font-weight: 620; text-wrap: balance; }
 h1 { font-stretch: 112%; font-weight: 680; letter-spacing: -.02em; line-height: 1.06; }
 button, input, select { font: inherit; color: inherit; }
+a { color: var(--glow); text-underline-offset: 3px; }
 button { cursor: pointer; border: 0; background: none; }
 button:disabled { opacity: .45; cursor: not-allowed; }
 small { font-size: 12.500px; color: var(--quiet); }
@@ -545,6 +546,7 @@ table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nu
 .day-news article { display: grid; gap: 5px; align-content: start; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; }
 .day-news small { color: var(--glow); font-weight: 600; }
 .day-news h3 { font-size: 15px; }
+.day-news h3 a { color: var(--strong); }
 .day-news p { font-size: 13.5px; color: var(--quiet); }
 .day-news em { color: var(--quiet); font-size: 12.5px; }
 .day-more { justify-self: start; margin-top: 4px; padding: 6px 0; font-size: 13.5px; font-weight: 600; }

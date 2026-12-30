@@ -70,7 +70,7 @@ def test_the_summary_is_the_publishers_own(web):
     names, pages, opened, connected = web
     names["paper.example"] = ["93.184.216.34"]
     pages["paper.example"] = html(f'<html><head><meta property="og:description" content="{TEXT}"></head><body>Everything else</body></html>')
-    assert summaries.summaries([("http://paper.example/story?id=1&x=ü", TITLE), ("http://nowhere.example/", TITLE)]) == [TEXT, None]
+    assert summaries.stories([("http://paper.example/story?id=1&x=ü", TITLE), ("http://nowhere.example/", TITLE), ("http://nowhere.example/", None)]) == [(TITLE, TEXT), (TITLE, None), (None, None)]
     assert connected == [("93.184.216.34", 80)] and opened[0][1] == "/story?id=1&x=%C3%BC"
     assert not {"Cookie", "Referer", "Authorization", "X-Forwarded-For"} & set(opened[0][2])
 
@@ -81,7 +81,7 @@ def test_a_forwarding_cannot_lead_inside(web):
                   "both.example": ["93.184.216.34", "127.0.0.1"]})
     pages["www.paper.example"] = html(f'<meta name="description" content="{TEXT}">')
     pages["paper.example"] = html("", status=301, Location="http://www.paper.example/story")
-    assert summaries.summary_of("http://paper.example/", TITLE) == TEXT and len(opened) == 2
+    assert summaries.story_of("http://paper.example/", TITLE)[1] == TEXT and len(opened) == 2
     for there in ("http://inside.example/", "http://azure.example/metadata/instance", "http://both.example/", "http://paper.example:5432/", "http://paper.example:22/",
                   "file:///etc/passwd", "ftp://paper.example/", "gopher://paper.example/", "http://me@paper.example/"):
         connected.clear()
@@ -93,7 +93,7 @@ def test_a_forwarding_cannot_lead_inside(web):
             summaries.fetch(there)
         assert len(connected) == 1, there
     pages["paper.example"] = html("", status=302, Location="/again")
-    assert summaries.summary_of("http://paper.example/", TITLE) is None and len(connected) == 1 + summaries.FORWARDINGS + 1
+    assert summaries.story_of("http://paper.example/", TITLE)[1] is None and len(connected) == 1 + summaries.FORWARDINGS + 1
 
 
 def test_large_and_slow_pages_are_left(web, monkeypatch):
@@ -103,7 +103,7 @@ def test_large_and_slow_pages_are_left(web, monkeypatch):
     pages["paper.example"] = html(b"x" * 3_000_000)
     assert len(summaries.fetch("http://paper.example/")[0]) == 100_000
     pages["paper.example"] = html(b"%PDF", kind="application/pdf")
-    assert summaries.summary_of("http://paper.example/", TITLE) is None
+    assert summaries.story_of("http://paper.example/", TITLE)[1] is None
 
     def drip(handler):
         handler.wfile.write(b"HTTP/1.0 200 OK\r\nX: ")
@@ -114,7 +114,7 @@ def test_large_and_slow_pages_are_left(web, monkeypatch):
     monkeypatch.setattr(summaries, "SECONDS", .6)
     pages["paper.example"] = drip
     began = time.monotonic()
-    assert summaries.summary_of("http://paper.example/", TITLE) is None and time.monotonic() - began < 2
+    assert summaries.story_of("http://paper.example/", TITLE)[1] is None and time.monotonic() - began < 2
 
 
 def test_only_plain_text_that_belongs_to_the_story():
@@ -128,3 +128,11 @@ def test_only_plain_text_that_belongs_to_the_story():
     long = of("Farm fires rose. " + "The number of fires grew each day of the week. " * 9)
     assert 80 < len(long) <= summaries.LONGEST and long.endswith("week.")
     assert of("farmfires " * 60, "farmfires").endswith("farmfires…")
+
+
+def test_the_headline_comes_without_the_name_of_the_paper():
+    def headline(head, host="www.dailypaper.example"):
+        return summaries._headline(summaries._head(f"<html><head>{head}</head><body><svg><title>Menu</title></svg></body>".encode(), "utf-8"), host)
+    assert headline("<title>Forest fire near Cuttack | Daily Paper</title>") == "Forest fire near Cuttack"
+    assert headline('<title>x</title><meta property="og:title" content="Fire &amp; smoke - in the hills"><meta property="og:site_name" content="Other">') == "Fire & smoke - in the hills"
+    assert headline("<title>Home</title>") is None and headline("") is None

@@ -1,10 +1,10 @@
 """Weather and news, with pretend services in place of the real ones."""
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 
-from fireatlas import outside
+from fireatlas import asking, outside
 
 DAY = date(2020, 11, 5)
 
@@ -18,15 +18,11 @@ def services(monkeypatch):
         asked.append((address, values))
         found = answers.get(address)
         if found is None:
-            raise outside.NoAnswer("busy")
+            raise asking.NoAnswer("busy")
         return found(values) if callable(found) else found
     monkeypatch.setattr(outside, "ask", ask)
     monkeypatch.setattr(outside, "_weather", outside.Remembered(5, 1))
     monkeypatch.setattr(outside, "_hours", outside.Remembered(5, 1))
-    monkeypatch.setattr(outside, "_news", outside.Remembered(5, 1))
-    monkeypatch.setattr(outside.time, "sleep", lambda _: None)
-    monkeypatch.setattr(outside, "summaries", lambda stories: [None] * len(stories))
-    monkeypatch.setattr(outside, "to_english", lambda texts: {})
     monkeypatch.setenv("PUBLIC_SITE", "")
     with TestClient(outside.create_app()) as client:
         yield answers, asked, client
@@ -96,74 +92,16 @@ def test_the_last_days_come_from_the_forecast_service(services):
     assert [address for address, _ in asked] == [outside.POWER, outside.OPEN_METEO, outside.OPEN_METEO_NOW]
 
 
-def test_news_for_places_all_over_the_world(services):
-    """Each place under the names that papers use, and the country when no story names the state."""
-    answers, asked, client = services
-    story = {"title": "Fire crews at work", "url": "https://paper.example/fire", "seendate": "20201105T101500Z"}
-    names = {"California": '"California"', "São Paulo": '("São Paulo" OR "Sao Paulo")', "Dem. Rep. Korea": '"North Korea"', "Côte d'Ivoire": "(\"Ivory Coast\" OR \"Cote d'Ivoire\")",
-             "New South Wales": '"New South Wales"', "Kenya": '"Kenya"', "Москва": '"Москва"'}
-    for place, name in names.items():
-        client.get("/api/v1/day/2020-11-05/news", params={"place": place})
-        assert asked[-1][1]["query"] == f"{name} {outside.FIRES}"
-    outside._news.kept.clear()
-    answers[outside.GDELT] = lambda values: {"articles": [story]} if '"Brazil"' in values["query"] else {}
-    wider = client.get("/api/v1/day/2020-11-05/news", params={"place": "Acre", "within": "Brazil"}).json()
-    assert wider["available"] and wider["place"] == "Brazil" and len(wider["items"]) == 1
-    none = client.get("/api/v1/day/2020-11-05/news", params={"place": "Acre", "within": "Peru"}).json()
-    assert (none["available"], none["place"], none["why"]) == (False, "Acre", "no story")
-
-
-def test_stories_in_other_languages_are_shown_in_english_and_marked(services, monkeypatch):
-    answers, _, client = services
-    def article(title, language, n):
-        return {"title": title, "url": f"https://paper{n}.example/story", "seendate": "20201105T101500Z", "language": language}
-    answers[outside.GDELT] = {"articles": [article("Incendios en la selva", "Spanish", 1), article("Fire in the forest", "English", 2), article("Unbekanntes Feuer", "German", 3)]}
-    monkeypatch.setattr(outside, "summaries", lambda stories: [f"About {url}" for url, _ in stories])
-    known = {"Incendios en la selva": "Fires in the jungle", "About https://paper1.example/story": "About the first"}
-    monkeypatch.setattr(outside, "to_english", lambda texts: {text: known[text] for text in texts if text in known})
-    items = client.get("/api/v1/day/2020-11-05/news?place=Peru").json()["items"]
-    # The English one first. The German headline could not be translated, and is not shown as if it were English.
-    assert [(item["title"], item["translated_from"], item["summary"], item["url"]) for item in items] == [
-        ("Fire in the forest", None, "About https://paper2.example/story", "https://paper2.example/story"),
-        ("Fires in the jungle", "Spanish", "About the first", "https://paper1.example/story")]
-    del known["About https://paper1.example/story"]
-    outside._news.kept.clear()
-    assert client.get("/api/v1/day/2020-11-05/news?place=Peru").json()["items"][1]["summary"] is None        # no foreign text without its English
-    known.clear()
-    answers[outside.GDELT]["articles"].pop(1)
-    outside._news.kept.clear()
-    none = client.get("/api/v1/day/2020-11-05/news?place=Peru").json()
-    assert (none["available"], none["items"], none["why"]) == (False, [], "not in English")
-
-
 def test_no_service_is_no_error(services):
     answers, _, client = services
-    for broken in (None, {}, {"properties": None}, {"articles": [{"title": 5}]}):
-        answers.update(dict.fromkeys((outside.POWER, outside.OPEN_METEO, outside.GDELT), broken))
+    for broken in (None, {}, {"properties": None}):
+        answers.update(dict.fromkeys((outside.POWER, outside.OPEN_METEO), broken))
         outside._weather.kept.clear()
-        outside._news.kept.clear()
         assert client.get("/api/v1/day/2020-11-05/weather?latitude=30&longitude=75").json() == {"available": False}
-        news = client.get("/api/v1/day/2020-11-05/news?place=Punjab").json()
-        assert news["available"] is False and news["items"] == [] and news["why"] == ("busy" if broken is None else "no story")
-
-
-def test_the_news_holds_real_links_once(services):
-    answers, asked, client = services
-    def article(title, url, seen="20201105T101500Z"):
-        return {"title": title, "url": url, "seendate": seen}
-    answers[outside.GDELT] = {"articles": [article("Farm  fires\nrise in Punjab", "https://www.paper.example/a"), article("Farm fires rise in Punjab!", "https://copy.example/b"),
-                                           article("Bad", "javascript:alert(1)"), article("Worse", "ftp://x.example/"), article("No date", "https://x.example", "soon")]}
-    result = client.get("/api/v1/day/2020-11-05/news", params={"place": 'Punjab" sourcelang:other (a OR b)'}).json()
-    assert result["items"] == [{"kind": "News", "title": "Farm fires rise in Punjab", "outlet": "paper.example", "day": "2020-11-05", "url": "https://www.paper.example/a",
-                                "translated_from": None, "summary": None}]
-    query = asked[0][1]["query"]
-    assert query.count('"') == 12 and query.startswith('"Punjab  sourcelang other  a OR b "') or query.startswith('"Punjab')            # a visitor cannot add search commands
-    assert ":other" not in query and asked[0][1]["startdatetime"] == "20201104000000"
 
 
 def test_days_without_a_source_are_not_asked(services):
     _, asked, client = services
-    assert client.get("/api/v1/day/2016-01-01/news?place=Punjab").json() == {"available": False, "items": [], "why": "too old"}
     assert client.get(f"/api/v1/day/{date.today() + timedelta(days=3)}/weather?latitude=1&longitude=1").json() == {"available": False}
     assert client.get("/api/v1/day/2020-11-05/weather?latitude=100&longitude=1").status_code == 422 and not asked
 
@@ -184,16 +122,35 @@ def test_a_service_cannot_send_us_elsewhere():
             pass
     server = HTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    with pytest.raises(outside.NoAnswer, match="down"):
-        outside.ask(f"http://127.0.0.1:{server.server_port}/start", {})
+    with pytest.raises(asking.NoAnswer, match="down"):
+        asking.ask(f"http://127.0.0.1:{server.server_port}/start", {})
     assert asked == ["/start?"]
     server.shutdown()
+
+
+def test_a_file_that_is_not_there_is_no_trouble(monkeypatch):
+    import io
+    import urllib.error
+    answers = [io.BytesIO(b"PK"), urllib.error.HTTPError("x", 404, "no", {}, None), urllib.error.HTTPError("x", 500, "no", {}, None), io.BytesIO(b"12345")]
+
+    class Opener:
+        def open(self, request, timeout):
+            answer = answers.pop(0)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+    monkeypatch.setattr(asking, "_opener", Opener())
+    monkeypatch.setattr(asking, "LARGEST_FILE", 4)
+    assert asking.get_file("https://files.example/a") == b"PK" and asking.get_file("https://files.example/b") is None
+    for why in ("down", "unclear"):
+        with pytest.raises(asking.NoAnswer, match=why):
+            asking.get_file("https://files.example/c")
 
 
 def test_a_service_that_is_asked_too_often_gets_a_second_question(monkeypatch):
     import io
     import urllib.error
-    waited, answers = [], [429, b'{"articles": []}', 429, 429, 500, TimeoutError(), urllib.error.URLError(TimeoutError()), b"Your query was too short.", b"[]", b"\n"]
+    waited, answers = [], [429, b'{"articles": []}', b"Please limit requests to one every 5 seconds.", 429, 500, TimeoutError(), urllib.error.URLError(TimeoutError()), b"Your query was too short.", b"[]", b"\n"]
 
     class Opener:
         def open(self, request, timeout):
@@ -203,17 +160,10 @@ def test_a_service_that_is_asked_too_often_gets_a_second_question(monkeypatch):
             if isinstance(answer, int):
                 raise urllib.error.HTTPError(request.full_url, answer, "no", {}, None)
             return io.BytesIO(answer)
-    monkeypatch.setattr(outside, "_opener", Opener())
-    monkeypatch.setattr(outside.time, "sleep", waited.append)
-    assert outside.ask(outside.GDELT, {}) == {"articles": []} and waited == [2 * outside.BETWEEN]
+    monkeypatch.setattr(asking, "_opener", Opener())
+    monkeypatch.setattr(asking.time, "sleep", waited.append)
+    assert asking.ask(outside.POWER, {}) == {"articles": []} and waited == [asking.AGAIN]
     for why in ("busy", "down", "slow", "slow", "unclear", "unclear"):                    # each kind of trouble has its own word
-        with pytest.raises(outside.NoAnswer, match=why):
-            outside.ask(outside.GDELT, {})
-    assert outside.ask(outside.GDELT, {}) == {} and not answers                            # nothing found
-
-
-def test_the_news_of_the_last_days_does_not_ask_for_the_future(services):
-    _, asked, client = services
-    assert client.get(f"/api/v1/day/{date.today()}/news?place=Punjab").json()["why"] == "busy"
-    until = datetime.strptime(asked[0][1]["enddatetime"], "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc)
-    assert until <= datetime.now(timezone.utc)
+        with pytest.raises(asking.NoAnswer, match=why):
+            asking.ask(outside.POWER, {})
+    assert asking.ask(outside.POWER, {}) == {} and not answers                            # nothing found

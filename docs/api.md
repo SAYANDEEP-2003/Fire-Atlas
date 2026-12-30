@@ -44,7 +44,7 @@ Measured on a made-up year with as many hot spots as 2025: one side of the globe
 |---|---|
 | `GET /day?day=2020-11-05` | Where it burned, by state or country and by 0.25° cell, at what hours, and the strongest hot spot |
 | `GET /day/2020-11-05/weather?latitude=30.9&longitude=75.8` | Temperature, rain, moisture and wind of any place on Earth, from NASA POWER or Open-Meteo. With `&at=2020-11-05T08`, an hour in UTC, also the figures of that hour |
-| `GET /day/2020-11-05/news?place=Punjab&within=India` | News stories that name the place and fires, from GDELT, with the publisher's short description. When none names the place, stories about `within`. When there are none at all, `why` says whether the archive has no story or gave no answer |
+| `GET /day/2020-11-05/news?place=Punjab&within=India` | News stories about fire in the place, from GDELT, with the publisher's short description. When there is none, stories about `within`. When there are none at all, `why` says whether the archive has no story, only stories about something else, or gave no answer. While `unfinished` is true, a source is still being asked, and the same question a little later may bring more |
 
 ## Downloads
 

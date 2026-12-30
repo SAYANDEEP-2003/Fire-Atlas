@@ -102,7 +102,7 @@ export interface Weather {
   hour?: { available: boolean; utc?: string; temperature_c?: number; humidity_percent?: number | null; rain_mm?: number | null; wind_kmh?: number | null; source?: string; source_url?: string };
 }
 /** `place` is the place that the stories name, and `why` says why there are none. */
-export interface News { available: boolean; place?: string; items: { kind: string; title: string; outlet: string; day: string; url: string; translated_from?: string | null; summary?: string | null }[]; why?: string; source?: string; source_url?: string }
+export interface News { available: boolean; place?: string; items: { kind: string; title: string; outlet: string; day: string; url: string; translated_from?: string | null; summary?: string | null }[]; why?: string; unfinished?: boolean; source?: string; source_url?: string }
 export interface Summary { lines: string[]; imagery: { day: string; browse_url: string } }
 
 const BASE = `${SERVER}/api/v1`;

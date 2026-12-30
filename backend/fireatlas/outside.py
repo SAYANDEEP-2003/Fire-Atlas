@@ -6,125 +6,32 @@ translator, while the website, which reads the database, cannot go out at all.
 
 - Weather of a day: NASA POWER (since 1981, some days behind), or Open-Meteo when POWER has nothing.
 - Weather of an hour: Open-Meteo (since 1940), or NASA POWER (since 2001).
-- News: GDELT, a list of news stories in 65 languages. It searches English translations of them, so
-  stories about any place are found with English words. Title, date, outlet and link are passed on,
-  and the publisher's own short description (see ``summaries``). What is in another language is
-  translated (see ``translate``) and marked. A headline that could not be translated is left out.
+- News: see ``news``.
 
 Nothing here is needed: when a service does not answer, the page says so, and it says
 something else when the service answered and has nothing about that day.
 """
 from __future__ import annotations
 
-import json
-import logging
-import re
 import statistics
-import threading
-import time
-import unicodedata
-import urllib.parse
-import urllib.request
-from collections import OrderedDict
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, FastAPI, HTTPException, Path, Query
+from fastapi import APIRouter, FastAPI, HTTPException, Query
 
+from fireatlas import news
+from fireatlas.asking import NoAnswer, Remembered, ask
 from fireatlas.config import get_settings
 from fireatlas.security import hide_secrets_in_logs, protect
-from fireatlas.summaries import summaries
-from fireatlas.translate import to_english
 
-log = logging.getLogger("fireatlas")
 POWER = "https://power.larc.nasa.gov/api/temporal/daily/point"
 POWER_HOURS = "https://power.larc.nasa.gov/api/temporal/hourly/point"
 OPEN_METEO = "https://archive-api.open-meteo.com/v1/archive"
 OPEN_METEO_NOW = "https://api.open-meteo.com/v1/forecast"          # the last days, which the archive does not have yet
-GDELT = "https://api.gdeltproject.org/api/v2/doc/doc"
-LARGEST = 2_000_000                 # bytes of one answer
-BETWEEN = 6                         # seconds between two questions to GDELT, which asks for at least five
-PATIENCE = 45                       # seconds for one answer of GDELT, which is often slow
 USUAL_YEARS, USUAL_DAYS = 10, 7     # the usual warmth: the same week around the date, in the ten years before
-FIRST_NEWS = date(2017, 1, 1)
-SHOWN = 6                           # stories on the page
-NOTHING = ("no story", "not in English")      # the archive answered, and there is nothing to show
 NEWEST = timedelta(days=10)          # days that the weather archives may still be missing
-FIRES = '(wildfire OR wildfires OR "forest fire" OR "forest fires" OR bushfire OR "crop fire" OR "stubble burning" OR "farm fires")'
-# What the news calls some countries, where the map has a short or an official name for them.
-NEWS_NAMES = {"Dem. Rep. Korea": ["North Korea"], "Republic of Korea": ["South Korea"], "Democratic Republic of the Congo": ["Democratic Republic of Congo", "DR Congo"],
-              "Republic of the Congo": ["Republic of Congo", "Congo-Brazzaville"], "Central African Rep.": ["Central African Republic"], "S. Sudan": ["South Sudan"],
-              "Bosnia and Herz.": ["Bosnia"], "Dominican Rep.": ["Dominican Republic"], "Eq. Guinea": ["Equatorial Guinea"], "Côte d'Ivoire": ["Ivory Coast", "Cote d'Ivoire"],
-              "Cabo Verde": ["Cape Verde"], "Czechia": ["Czech Republic", "Czechia"], "eSwatini": ["Eswatini", "Swaziland"], "Timor-Leste": ["East Timor", "Timor-Leste"],
-              "Turkey": ["Turkey", "Turkiye"], "Solomon Is.": ["Solomon Islands"], "Antigua and Barb.": ["Antigua"], "Fr. Polynesia": ["French Polynesia"]}
 router = APIRouter()
-
-
-class _NoWay(urllib.request.HTTPRedirectHandler):
-    """A service must answer itself, and cannot send us to another address."""
-
-    def redirect_request(self, *_):
-        return None
-
-
-_opener = urllib.request.build_opener(_NoWay)
-
-
-class NoAnswer(Exception):
-    """A service did not give an answer that can be used. ``why`` is one fixed word, never the text of the service."""
-
-    def __init__(self, why: str) -> None:
-        super().__init__(why)
-        self.why = why
-
-
-def ask(address: str, values: dict, seconds: float = 12) -> dict:
-    """The answer of one of the services above. A service that says "too many questions" is asked once more."""
-    request = urllib.request.Request(f"{address}?{urllib.parse.urlencode(values)}", headers={"User-Agent": "fire-atlas/1.0"})
-    for last in (False, True):
-        try:
-            with _opener.open(request, timeout=seconds) as response:
-                body = response.read(LARGEST + 1)
-            answer = json.loads(body.strip() or b"{}") if len(body) <= LARGEST else None      # an empty answer is an answer with nothing in it
-            if not isinstance(answer, dict):
-                raise ValueError("not a set of facts")
-            return answer
-        except (OSError, ValueError) as error:
-            code = getattr(error, "code", None)
-            if code == 429 and not last:
-                time.sleep(2 * BETWEEN)
-                continue
-            log.warning("%s gave no answer: %s %s", urllib.parse.urlsplit(address).hostname, type(error).__name__, code or "")
-            slow = isinstance(error, TimeoutError) or isinstance(getattr(error, "reason", None), TimeoutError)
-            raise NoAnswer("busy" if code == 429 else "slow" if slow else "unclear" if isinstance(error, ValueError) else "down") from error
-    raise NoAnswer("busy")
-
-
-class Remembered:
-    """The last answers, so that a service is not asked twice for the same."""
-
-    def __init__(self, size: int, hours: float) -> None:
-        self.size, self.seconds = size, hours * 3600
-        self.kept: OrderedDict = OrderedDict()
-        self.lock = threading.Lock()
-
-    def get(self, key, find):
-        with self.lock:
-            if key in self.kept and self.kept[key][0] > time.monotonic():
-                self.kept.move_to_end(key)
-                return self.kept[key][1]
-        value = find()
-        with self.lock:
-            # Something that was not there may come soon; what is there will not change.
-            self.kept[key] = (time.monotonic() + (self.seconds if value and value.get("available") else 600 if value.get("why", "no story") in NOTHING else 120), value)
-            while len(self.kept) > self.size:
-                self.kept.popitem(last=False)
-        return value
-
-
-_weather, _hours, _news = Remembered(2000, 24 * 7), Remembered(2000, 24 * 7), Remembered(1000, 24)
-_news_turn = threading.Lock()
-_last_news = [0.0]
+_weather, _hours = Remembered(2000, 24 * 7), Remembered(2000, 24 * 7)
 
 
 def _round(value: float | None) -> float | None:
@@ -256,84 +163,11 @@ def weather(day: date, latitude: Annotated[float, Query(ge=-90, le=90)], longitu
     return {**result, "hour": _hours.get((lat, lon, hour), lambda: find_hour(lat, lon, hour))}
 
 
-def _named(place: str) -> str:
-    """A place as GDELT should look for it: under each of its names, with and without accents."""
-    names = [re.sub(r"[^\w\s.\-']", " ", name).replace("_", " ").strip() for name in NEWS_NAMES.get(place, [place])]
-    plain = [unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode() for name in names]
-    every = [f'"{name}"' for name in dict.fromkeys([*names, *(name for name in plain if len(name) > 2)])]
-    return every[0] if len(every) == 1 else f"({' OR '.join(every)})"
-
-
-def find_news(place: str, day: date) -> dict:
-    nothing = {"available": False, "items": [], "place": place, "source": "GDELT", "source_url": "https://www.gdeltproject.org/"}
-    now = datetime.now(timezone.utc)
-    until = min(datetime(day.year, day.month, day.day, 23, 59, 59, tzinfo=timezone.utc) + timedelta(days=5), now)
-    if not _news_turn.acquire(timeout=PATIENCE):         # GDELT asks for some seconds between two questions, so they go one by one
-        return {**nothing, "why": "busy"}
-    try:
-        time.sleep(max(0.0, min(BETWEEN, _last_news[0] + BETWEEN - time.monotonic())))
-        answer = ask(GDELT, {"query": f"{_named(place)} {FIRES}", "mode": "artlist", "format": "json", "maxrecords": 100,
-                             "startdatetime": f"{day - timedelta(days=1):%Y%m%d}000000", "enddatetime": f"{until:%Y%m%d%H%M%S}"}, PATIENCE)
-    except NoAnswer as error:
-        return {**nothing, "why": error.why}
-    finally:
-        _last_news[0] = time.monotonic()
-        _news_turn.release()
-    items, foreign, seen = [], [], set()
-    for article in answer.get("articles") or []:
-        try:
-            title = re.sub(r"\s+", " ", article["title"]).strip()[:240]
-            address = urllib.parse.urlsplit(article["url"])
-            written = datetime.strptime(article["seendate"], "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
-        except (KeyError, TypeError, ValueError):
-            continue
-        plain = re.sub(r"\W", "", title).casefold()
-        if address.scheme not in {"https", "http"} or not address.hostname or not title or plain in seen or len(article["url"]) > 500:
-            continue
-        seen.add(plain)
-        language = re.sub(r"[^A-Za-z ]", "", str(article.get("language") or "English"))[:30]
-        (items if language == "English" else foreign).append({
-            "kind": "News", "title": title, "outlet": address.hostname.removeprefix("www."), "day": written.date().isoformat(), "url": article["url"],
-            "translated_from": None if language == "English" else language})
-    # Stories in English come first. Others fill the free places, in English words.
-    foreign = foreign[:max(0, SHOWN - len(items))]
-    english = to_english([item["title"] for item in foreign])
-    items = items[:SHOWN] + [item for item in foreign if item["title"] in english]
-    if not items:
-        return {**nothing, "why": "not in English" if foreign else "no story"}
-    texts = summaries([(item["url"], item["title"]) for item in items])
-    english |= to_english([text for item, text in zip(items, texts, strict=True) if text and item["translated_from"]])
-    return {**nothing, "available": True, "items": [
-        {**item, "title": english[item["title"]], "summary": english.get(text)} if item["translated_from"] else {**item, "summary": text}
-        for item, text in zip(items, texts, strict=True)]}
-
-
-@router.get("/day/{day}/news", tags=["One day"])
-def news(day: Annotated[date, Path()], place: Annotated[str, Query(min_length=2, max_length=80)],
-         within: Annotated[str | None, Query(min_length=2, max_length=80)] = None) -> dict:
-    """News stories from anywhere that name the place and fires, from the day before until five days after.
-
-    ``within`` is a larger place around it, such as the country of a state. It is asked
-    when no story names the place itself, and ``place`` in the answer says which one it was.
-
-    ``translated_from`` is the language of a headline that was translated. When there are no
-    stories, ``why`` says what happened: "no story" when the archive answered and has none,
-    "not in English" when no headline could be translated, "too old" before its first year, and "busy", "slow", "unclear" or "down"
-    when it gave no answer that can be used.
-    """
-    if not FIRST_NEWS <= day <= date.today():
-        return {"available": False, "items": [], "why": "too old" if day < FIRST_NEWS else "no story"}
-    result = _news.get((place, day), lambda: find_news(place, day))
-    if within and within != place and result.get("why") in NOTHING:
-        wider = _news.get((within, day), lambda: find_news(within, day))
-        return wider if wider["available"] else result
-    return result
-
-
 def create_app() -> FastAPI:
     """This part alone, for the public server."""
     hide_secrets_in_logs()
     app = FastAPI(title="Fire Atlas, weather and news", docs_url=None, redoc_url=None, openapi_url=None)
     protect(app, get_settings())
     app.include_router(router, prefix="/api/v1")
+    app.include_router(news.router, prefix="/api/v1")
     return app
