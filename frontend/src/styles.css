@@ -579,6 +579,7 @@ table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nu
 .sat-choice > div > span { margin-bottom: 8px; display: flex; align-items: center; gap: 8px; font-weight: 620; color: var(--strong); }
 .sat-choice i { width: 11px; height: 11px; border-radius: 3px; }
 .sat-choice button { display: grid; align-content: start; gap: 1px; padding: 12px 16px; border-radius: 13px; border: 1px solid var(--line); background: var(--panel); text-align: left; }
+.record .is-over, .film-text li em, .film-text .film-over b { color: var(--glow); } .film-text li em { font-style: normal; }
 .sat-choice .is-over { margin-top: 3px; color: var(--glow); }
 .sat-choice button:hover { border-color: var(--chart); }
 .sat-choice button[aria-pressed=true] { background: #223449; border-color: #5a7894; }
