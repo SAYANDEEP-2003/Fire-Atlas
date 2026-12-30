@@ -9,7 +9,7 @@ export type MapMode = 'density' | 'difference' | 'points';
 export type Drawing = 'none' | 'rectangle' | 'polygon';
 export type Shape = { bbox: Bounds } | { polygon: [number, number][] };
 /** What the map says back about the hot spots that it shows. */
-export interface Seen { shown: number; shownOf: number; inView: boolean }
+export interface Seen { shown: number; shownOf: number; inView: boolean; about?: boolean }
 export interface MapProps {
   mode: MapMode; measure: Measure; ramp: RampName; view?: MapView; label: string;
   /** The place and the dates of the fire, as the addresses of the map take them. */
@@ -26,6 +26,10 @@ export interface MapProps {
   /** The code of the chosen country. */
   country?: string | null;
   drawing?: Drawing; onDrawn?: (shape: Shape) => void; onStudy?: (bbox: Bounds) => void;
+  /** What a drawn area offers: to take it away, and to open it in the calendar. */
+  onRemove?: () => void; onStudyArea?: () => void;
+  /** No fire is asked for, because the reader has to draw an area first. */
+  nothing?: boolean;
   onZoom?: (zoom: number) => void; onSeen?: (seen: Seen) => void; onBusy?: (busy: boolean) => void;
   steady?: { west: number; south: number }[]; resets?: number;
   /** Opens on the area and not on the globe. The page then scrolls past the map, and Ctrl and the wheel zoom it. */

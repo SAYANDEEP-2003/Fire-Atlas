@@ -156,3 +156,18 @@ export async function showView(map: Engine, view: MapView, key?: string | null, 
   if (good) show('sky-sharp', true);
   return good;
 }
+
+export interface MapFrom { what: string; name: string; link: string; note: string }
+/** Where the picture on the screen comes from, for the button under plus and minus. It names only what this view shows. */
+export function sourcesOf(view: MapView, zoom: number, sharp: boolean): MapFrom[] {
+  const list: MapFrom[] = [];
+  if (view === 'satellite') {
+    if (zoom < 7) list.push({ what: 'Satellite picture', name: 'NASA Blue Marble', link: 'https://visibleearth.nasa.gov/collection/1484/blue-marble', note: 'from NASA GIBS' });
+    if (zoom >= 6 && !sharp) list.push({ what: 'Satellite picture', name: 'Sentinel-2 cloudless', link: 'https://s2maps.eu', note: 'by EOX IT Services GmbH, contains modified Copernicus Sentinel data 2016 and 2017' });
+    if (sharp) list.push({ what: 'Satellite picture', name: 'MapTiler', link: 'https://www.maptiler.com/copyright/', note: '© MapTiler' });
+  }
+  if (zoom >= 3) list.push({ what: 'Streets, rivers and names', name: 'OpenStreetMap', link: 'https://www.openstreetmap.org/copyright', note: 'the free world map. © OpenStreetMap contributors, © OpenMapTiles, served by OpenFreeMap' });
+  list.push({ what: 'Country outlines', name: 'Natural Earth', link: 'https://www.naturalearthdata.com', note: 'free for everyone' });
+  list.push({ what: 'Fire', name: 'NASA FIRMS', link: 'https://firms.modaps.eosdis.nasa.gov', note: 'hot spots of MODIS and VIIRS' });
+  return list;
+}
