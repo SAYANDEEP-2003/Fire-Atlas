@@ -4,6 +4,7 @@ PUBLIC_SITE holds the name of the website. With it, the app only reads: the addr
 that import, make demo data or ask about the key do not exist,
 and neither does the list of all addresses. Without it, the app is for one computer.
 
+- One address takes a question for the assistant. It is in the part that knows no database, and only our own pages may use it.
 - Each visitor has an allowance that fills up again by itself, and big downloads use more of it.
 - The pages may stand on Vercel and ask from there. Every other website cannot read or frame anything, and the browser loads nothing from places that are not listed here.
 - Keys and passwords are blanked out of every line of the log, whatever wrote it.
@@ -19,7 +20,7 @@ from collections.abc import Callable
 from threading import Lock
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 from fireatlas.config import Settings, get_settings
 
@@ -38,6 +39,7 @@ HEADERS = {
 }
 # Where the pages stand: the project "fire-atlas" on Vercel, or another address that PAGES_ORIGIN names. They may read, and nothing else is possible.
 ON_VERCEL = re.compile(r"https://fire-atlas(-[a-z0-9-]{1,60})?\.vercel\.app")
+LONGEST_QUESTION = 40_000          # bytes, with the facts of the page. Some alphabets need three or four for a letter
 DOCS_HEADERS = {name: value for name, value in HEADERS.items() if name != "Content-Security-Policy"}
 
 
@@ -75,13 +77,15 @@ def visitor_of(request: Request) -> str:
     return str(ipaddress.ip_network(f"{address}/64", strict=False)) if address.version == 6 else str(address)
 
 
-def cost_of(path: str) -> float:
+def cost_of(path: str, method: str = "GET") -> float:
     if not path.startswith("/api/"):
         return 0.2
     if "/reports/" in path:
         return 20
     if path.endswith(("/news", "/weather")):
         return 12
+    if path.endswith("/chat"):          # ``chat`` counts the questions once more
+        return 20 if method == "POST" else 1
     if "/map/piece/" in path:           # a view of the globe is made of many small pieces
         return 0.5
     return 1 if path.endswith(("/health", "/progress")) else 3
@@ -95,7 +99,7 @@ class HideSecrets(logging.Filter):
 
     def clean(self, text: str) -> str:
         settings = get_settings()
-        for secret in (settings.firms_api_key, settings.database_password, settings.translator_key):
+        for secret in (settings.firms_api_key, settings.database_password, settings.translator_key, settings.groq_api_key):
             if secret:
                 text = text.replace(secret, "[hidden]")
         for pattern in self.PATTERNS:
@@ -120,18 +124,47 @@ def hide_secrets_in_logs() -> None:
                 holder.addFilter(hide)
 
 
-def protect(app: FastAPI, settings: Settings) -> None:
-    """Headers for everyone, and for the public website an allowance for each visitor and reading only."""
+def is_ours(origin: str, settings: Settings) -> bool:
+    """Whether a request comes from our own pages, on the server itself or on Vercel."""
+    return bool(ON_VERCEL.fullmatch(origin)) or (bool(origin) and origin in {settings.pages_origin, f"https://{settings.public_site}"})
+
+
+def refuse_question(request: Request, settings: Settings) -> JSONResponse | None:
+    """A question to the assistant must come from our own pages and be short."""
+    if not is_ours(request.headers.get("origin", ""), settings):
+        return JSONResponse({"detail": "Requests from other sites are not accepted."}, 403)
+    if request.method == "POST":
+        length = request.headers.get("content-length", "")
+        if not length.isdecimal():
+            return JSONResponse({"detail": "The length of the question is missing."}, 411)
+        if len(length) > 6 or int(length) > LONGEST_QUESTION:
+            return JSONResponse({"detail": "That question is too long."}, 413)
+        if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
+            return JSONResponse({"detail": "Questions come as JSON."}, 415)
+    return None
+
+
+def protect(app: FastAPI, settings: Settings, questions: re.Pattern | None = None) -> None:
+    """Headers for everyone, and for the public website an allowance for each visitor and reading only.
+
+    ``questions`` names the one address that also takes a question, in the part that knows no database.
+    """
     allowance = Allowance()
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
         refused = None
         if settings.public_site:
-            if request.method not in {"GET", "HEAD"}:
+            asks = questions is not None and request.method in {"POST", "OPTIONS"} and questions.fullmatch(request.url.path) is not None
+            if request.method not in {"GET", "HEAD"} and not asks:
                 refused = JSONResponse({"detail": "This website only answers questions."}, 405, {"Allow": "GET, HEAD"})
-            elif wait := allowance.take(visitor_of(request), cost_of(request.url.path)):
+            elif wait := allowance.take(visitor_of(request), cost_of(request.url.path, request.method)):
                 refused = JSONResponse({"detail": "Too many requests at once. Try again in a moment."}, 429, {"Retry-After": str(int(wait) + 1)})
+            elif asks:
+                refused = refuse_question(request, settings)
+                if refused is None and request.method == "OPTIONS":      # a browser asks first whether it may send the question
+                    refused = Response(status_code=204, headers={"Access-Control-Allow-Methods": "POST", "Access-Control-Allow-Headers": "Content-Type",
+                                                                 "Access-Control-Max-Age": "86400"})
         else:
             origin = request.headers.get("origin")
             if request.method != "GET" and origin and origin.split("://")[-1].split(":")[0] not in {"localhost", "127.0.0.1"}:
@@ -142,7 +175,7 @@ def protect(app: FastAPI, settings: Settings) -> None:
         if settings.public_site:
             response.headers["Vary"] = ", ".join(filter(None, (response.headers.get("Vary"), "Origin")))
             origin = request.headers.get("origin", "")
-            if ON_VERCEL.fullmatch(origin) or (origin and origin == settings.pages_origin):
+            if is_ours(origin, settings):
                 response.headers["Access-Control-Allow-Origin"] = origin
                 response.headers["Access-Control-Expose-Headers"] = "Retry-After, X-Older"
         return response

@@ -45,6 +45,7 @@ class Settings:
     pages_origin: str = ""         # where the pages stand when it is not the project fire-atlas on Vercel, like https://example.org
     maptiler_key: str = ""         # goes to every visitor's browser, so MapTiler must limit it to this website
     translator_key: str = field(default="", repr=False)
+    groq_api_key: str = field(default="", repr=False)
 
     @property
     def downloads(self) -> Path:
@@ -65,4 +66,5 @@ def get_settings() -> Settings:
         pages_origin=values.get("PAGES_ORIGIN", "").strip().rstrip("/").lower(),
         maptiler_key=values.get("MAPTILER_KEY", "").strip(),
         translator_key=values.get("TRANSLATOR_KEY", "").strip(),
+        groq_api_key=values.get("GROQ_API_KEY", "").strip(),
     )

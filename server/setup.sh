@@ -163,11 +163,11 @@ $(box fireatlas_web fireatlas-web "AF_INET AF_UNIX" SupplementaryGroups=redis)
 [Install]
 WantedBy=multi-user.target
 UNIT
-# Weather and news come from the internet. The part that fetches them can reach neither the database nor any key but that of the
-# translator, which is in a file of its own if there is one. A new set-up does not touch that file.
+# Weather and news come from the internet. The part that fetches them can reach neither the database nor any key but those of the
+# translator and of the assistant. Each is in a file of its own, if there is one, and a new set-up does not touch it.
 cat > /etc/systemd/system/fireatlas-outside.service <<UNIT
 [Unit]
-Description=Fire Atlas, weather and news of a day
+Description=Fire Atlas, weather, news and questions of a day
 After=network-online.target
 Wants=network-online.target
 StartLimitIntervalSec=0
@@ -175,6 +175,7 @@ StartLimitIntervalSec=0
 [Service]
 Environment=PUBLIC_SITE=$DOMAIN FIREATLAS_DATA_DIR=/var/lib/fireatlas-outside
 EnvironmentFile=-/etc/fireatlas/translate.env
+EnvironmentFile=-/etc/fireatlas/chat.env
 ExecStart=$APP/venv/bin/python -m uvicorn --factory fireatlas.outside:create_app --host 127.0.0.1 --port 8001 --no-access-log --no-server-header --no-proxy-headers --limit-concurrency 20 --timeout-keep-alive 20 --log-level warning
 RestartSec=5
 MemoryMax=150M
@@ -288,37 +289,7 @@ UNIT
 chmod 755 "$APP/update.sh" "$APP/backup.sh"
 
 # --- https: Caddy gets the certificate and renews it by itself ---
-cat > /etc/caddy/Caddyfile <<CADDY
-{
-	admin off
-	servers {
-		max_header_size 32KB
-		timeouts {
-			read_header 10s
-			read_body 10s
-			write 2m
-			idle 2m
-		}
-	}
-}
-$DOMAIN {
-	${CADDY_TLS:-}
-	request_body {
-		max_size 1KB
-	}
-	header {
-		Strict-Transport-Security "max-age=31536000"
-		-Server
-	}
-	@outside path /api/v1/day/*/weather /api/v1/day/*/news
-	reverse_proxy @outside 127.0.0.1:8001 {
-		header_up X-Forwarded-For {remote_host}
-	}
-	reverse_proxy 127.0.0.1:8000 {
-		header_up X-Forwarded-For {remote_host}
-	}
-}
-CADDY
+. "$APP/app/server/caddy.sh"
 
 # --- The outside: only 80 and 443. The server has no remote login ---
 if [ "${SKIP_FIREWALL:-0}" = 0 ]; then
