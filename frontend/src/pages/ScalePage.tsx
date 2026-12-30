@@ -65,7 +65,7 @@ export default function ScalePage({ selection, version, status }: PageProps) {
       <Stat label={`Hot spots from ${wanted}`} color={SERIES.modis} value={mine ? number(mine.months.reduce((sum, item) => sum + item[1], 0)) : '–'} note={mine ? `On ${number(mine.days)} days since ${monthName(`${mine.months[0][0]}-01`)}` : undefined} />
       <Stat label="Share of all MODIS hot spots" value={both ? `${number(sumOf(wanted, since) / both * 100)}%` : '–'} note="Since both MODIS satellites fly, July 2002" />
       <Stat label="One hot spot counts as" value="1" note="MODIS is the scale itself, so nothing is converted" />
-      {wanted === 'Terra' ? <Stat label="Before Aqua, raised about" value={model.terra_only_scaled && model.terra_single_ratio ? `${number(model.terra_single_ratio, 1)} times` : '–'} note={`Until ${day(model.terra_only_until)} only Terra was flying`} />
+      {wanted === 'Terra' ? <Stat label="Before Aqua, raised about" value={model.terra_only_scaled && model.terra_single_ratio ? `${number(model.terra_single_ratio, 1)} times` : 'Not yet'} note={`Until ${day(model.terra_only_until)} only Terra was flying${model.terra_only_scaled ? '' : '. This figure needs the years 2003 to 2007, which are not loaded yet'}`} />
         : <Stat label="Hot spots per one from Terra" value={single.data ? number(single.data.aqua_per_terra, 1) : '–'} note="Aqua passes in the early afternoon, when more burns" />}
     </div> : <div className="stats">
       <Stat label={`${name} per MODIS detection`} value={facts.viirs_per_modis ? number(facts.viirs_per_modis, 1) : '–'} note="Before counting on one scale" />
@@ -105,7 +105,7 @@ export default function ScalePage({ selection, version, status }: PageProps) {
         <li><b>Compare the sensors where they overlap.</b> VIIRS sees smaller fires, so it reports more. Fire Atlas works out how much more for each VIIRS satellite, 2° zone, month and day or night pass, from days that both sensors saw{model.modis_used_until ? ` up to ${day(model.modis_used_until)}` : ''}.</li>
         <li><b>Steady the small numbers.</b> Where a zone has few detections, its factor leans on the averages for that zone and that month.</li>
         <li><b>Merge.</b> A day seen by several satellites gives one best estimate, so another satellite adds certainty and not fires. A day seen by VIIRS alone is converted, and a day seen by MODIS alone is kept.</li>
-        <li><b>Fix both ends of the record.</b> {model.terra_only_scaled ? `Before ${day(model.terra_only_until)} only Terra was flying, so those days are scaled up.` : 'The years with Terra alone are not scaled yet, because 2003 to 2007 are not stored.'} After 2022 the MODIS satellites drift, so VIIRS leads.</li>
+        <li><b>Fix both ends of the record.</b> {model.terra_only_scaled ? `Before ${day(model.terra_only_until)} only Terra was flying, so those days are scaled up.` : 'The years with Terra alone are not scaled yet, because 2003 to 2007 are not loaded yet.'} After 2022 the MODIS satellites drift, so VIIRS leads.</li>
       </ol>
       <p className="after-table">The common scale is MODIS-equivalent detections: what Terra and Aqua together would have reported. <span style={{ color: INK.quiet }}>A detection is a satellite observation, not a separate fire.</span></p>
     </Panel>
