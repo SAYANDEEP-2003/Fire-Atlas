@@ -41,25 +41,26 @@ class Moment:
 
 class Crowd:
     def __init__(self, at_once: int = AT_ONCE, in_line: int = IN_LINE, patience: float = PATIENCE) -> None:
-        self.free, self.in_line, self.patience, self.waiting = asyncio.Semaphore(at_once), in_line, patience, 0
+        self.free, self.room, self.patience, self.inside = asyncio.Semaphore(at_once), at_once + in_line, patience, 0
         self.going: dict[str, asyncio.Future] = {}
 
     @asynccontextmanager
     async def turn(self):
         """A place at the database, after a moment in the line."""
-        if self.free.locked() and self.waiting >= self.in_line:
+        if self.inside >= self.room:
             raise busy()
-        self.waiting += 1
+        self.inside += 1
         try:
-            await asyncio.wait_for(self.free.acquire(), self.patience)
-        except TimeoutError:
-            raise busy(5) from None
+            try:
+                await asyncio.wait_for(self.free.acquire(), self.patience)
+            except asyncio.TimeoutError:        # before Python 3.11 this is not the TimeoutError of Python itself
+                raise busy(5) from None
+            try:
+                yield
+            finally:
+                self.free.release()
         finally:
-            self.waiting -= 1
-        try:
-            yield
-        finally:
-            self.free.release()
+            self.inside -= 1
 
     async def once(self, question: str, work_out: Callable[[], Awaitable]):
         """The answer to a question. Whoever asks the same meanwhile gets the same answer."""
