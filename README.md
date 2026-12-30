@@ -394,6 +394,10 @@ The newest day comes first.
 - **Changed:** the set-up makes up its own database password
 - **Fixed:** the second weather source is asked only for values that it lists, and the news page says whether there is no story or no answer
 - **Fixed:** the grid of countries is made once, however many visitors ask for it at the same moment
+- **Fixed:** the ring of years on Home keeps its thin rings while only a few years are loaded, and shows since when each satellite has recorded fire
+- **Fixed:** a year that is still loading no longer looks like a year without fire
+- **Fixed:** the names of new satellites above the yearly bars show only in the year in which the satellite really started, and never lie over each other
+- **Fixed:** nothing is called usual until five other years are complete
 
 ### December 29, 2026
 
