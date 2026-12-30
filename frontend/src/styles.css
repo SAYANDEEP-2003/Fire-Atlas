@@ -544,6 +544,46 @@ table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nu
 .talk-said.is-thinking { color: var(--quiet); animation: think 1.6s ease-in-out infinite alternate; } @keyframes think { from { opacity: .55; } }
 .talk-first { display: flex; flex-wrap: wrap; gap: 8px; } .talk + .notice, .talk-first + .notice { margin-top: 14px; }
 .talk-box { margin-top: 16px; display: flex; gap: 10px; } .talk-box input { flex: 1; min-width: 0; height: 46px; padding: 0 16px; } .talk-box .button { height: 46px; display: flex; align-items: center; gap: 8px; }
+/* The flame that will answer questions */
+.flame { display: block; width: 100%; height: auto; overflow: visible; pointer-events: none; }
+.flame-spark { fill: #ff9a3c; } .flame-stone { fill: #1f2a36; stroke: #45362d; stroke-width: 2; }
+.flame-crack { fill: none; stroke: #ff7a2c; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; animation: think 1.8s ease-in-out infinite alternate; }
+.flame-light { transform-origin: 80px 96px; animation: glow 1.9s ease-in-out infinite alternate; }
+.flame-body { transform-origin: 80px 140px; animation: sway 3.4s ease-in-out infinite alternate; }
+.flame-legs path { fill: none; stroke: #d9542a; stroke-width: 6; stroke-linecap: round; } .flame-legs .flame-boot { fill: #3b5a78; stroke: #3b5a78; stroke-width: 2; stroke-linejoin: round; }
+.flame-scarf { fill: #3f8fc4; stroke: #2f77a8; stroke-width: 1; stroke-linejoin: round; }
+.flame-eyes { fill: #2a1a14; transform-origin: 80px 97px; animation: blink 4.6s infinite; } .flame-shine { fill: #fff; }
+.flame-brows path, .flame-lids path, .flame-smile { fill: none; stroke: #4a2414; stroke-width: 3; stroke-linecap: round; } .flame-brows path { stroke-width: 2.4; }
+.flame-mouth, .flame-snore { fill: #5a2016; } .flame-tongue { fill: #ff8f7a; }
+.flame-arm, .flame-thumb { fill: none; stroke: #ef6a2a; stroke-width: 8; stroke-linecap: round; } .flame-thumb { stroke-width: 5; } .flame-hand { fill: #ef6a2a; }
+.flame-wave { transform-origin: 117px 110px; animation: wave 3.6s ease-in-out infinite; }
+.flame.is-hello .flame-wave { animation: hello .6s ease-in-out infinite alternate; } .flame.is-listening .flame-wave { animation-duration: 7s; }
+.flame-mouth.is-open { transform-origin: 80px 111px; animation: speak .62s ease-in-out infinite; } .flame.is-speaking .flame-body { animation: nod .9s ease-in-out infinite alternate; }
+.flame.is-speaking .flame-wave { animation: tell 1.5s ease-in-out infinite alternate; }
+.flame-laptop { fill: #8fa3b6; stroke: #64788c; stroke-width: 1.5; } .flame-laptop-base { fill: #64788c; } .flame-laptop-mark { fill: #ffb15c; }
+.flame-screenlight { animation: think .8s ease-in-out infinite alternate; }
+.flame.is-searching .flame-eyes { animation: search 1.7s ease-in-out infinite; } .flame.is-searching .flame-face { transform: translateY(-3px); }
+.flame-typing .is-left { animation: type .3s ease-in-out infinite alternate; } .flame-typing .is-right { animation: type .3s -.17s ease-in-out infinite alternate; }
+.flame.is-sleeping .flame-body { animation: breathe 3s ease-in-out infinite; } .flame.is-sleeping .flame-face { transform: rotate(5deg) translateY(2px); transform-origin: 80px 104px; } .flame.is-sleeping .flame-light { opacity: .5; animation-duration: 3s; }
+.flame-snore { transform-origin: 80px 111px; animation: snore 3s ease-in-out infinite; }
+.flame-bubble { fill: rgba(214, 238, 255, .5); stroke: #fff; stroke-width: 1; transform-origin: 83px 110px; animation: bubble 3s ease-in-out infinite; }
+.flame-zzz text { font: 700 17px 'Archivo Variable', sans-serif; fill: #cfe3f5; opacity: 0; animation: zzz 3s ease-in-out infinite; } .flame-zzz text:nth-child(2) { font-size: 21px; animation-delay: .5s; } .flame-zzz text:nth-child(3) { font-size: 26px; animation-delay: 1s; }
+@keyframes glow { from { opacity: .62; transform: scale(.94); } to { opacity: 1; transform: scale(1.04); } }
+@keyframes sway { from { transform: rotate(-1.6deg); } to { transform: rotate(1.6deg); } }
+@keyframes nod { from { transform: rotate(-2deg); } to { transform: rotate(2deg) scale(1.02, .985); } }
+@keyframes breathe { 0%, 100% { transform: rotate(4deg) scale(1.02, .97); } 50% { transform: rotate(4deg) scale(.99, 1.025); } }
+@keyframes blink { 0%, 94%, 100% { transform: none; } 97% { transform: scaleY(.08); } }
+@keyframes wave { 0%, 56%, 100% { transform: rotate(8deg); } 8%, 24%, 40% { transform: rotate(-22deg); } 16%, 32%, 48% { transform: rotate(14deg); } }
+@keyframes hello { from { transform: rotate(16deg); } to { transform: rotate(-24deg); } }
+@keyframes tell { from { transform: rotate(20deg); } to { transform: rotate(-4deg); } }
+@keyframes speak { 0%, 100% { transform: scale(.8, .35); } 22% { transform: scale(1, 1.1); } 44% { transform: scale(.9, .5); } 68% { transform: scale(1.12, .85); } 84% { transform: scale(.7, 1); } }
+@keyframes search { 0%, 100% { transform: translate(-3px, 3px); } 50% { transform: translate(3px, 3px); } }
+@keyframes type { to { transform: translateY(-4px); } }
+@keyframes snore { 0%, 100% { transform: scale(.7); } 50% { transform: scale(1.5); } }
+@keyframes bubble { 0%, 96%, 100% { transform: scale(.1); } 60% { transform: scale(1.1); } 90% { transform: scale(.75); } }
+@keyframes zzz { 0% { opacity: 0; transform: translate(-6px, 9px); } 35%, 60% { opacity: 1; } 100% { opacity: 0; transform: translate(6px, -9px); } }
+.flame.is-still * { animation: none !important; } .flame.is-still .flame-zzz text { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .flame * { animation: none !important; } }
 .day-news { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .day-news article { display: grid; gap: 5px; align-content: start; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; }
 .day-news small { color: var(--glow); font-weight: 600; }
