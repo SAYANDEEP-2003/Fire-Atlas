@@ -82,8 +82,6 @@ export default function App() {
   }, [running]);
   const open = useCallback((next: PageName) => { window.location.hash = next; }, []);
   const showDay = useCallback((iso: string) => { window.location.hash = `day?day=${iso}`; }, []);
-  // From one day to the next inside its own tab. The browser's Back button still leads to the calendar.
-  const turnTo = useCallback((iso: string) => { setOpenDay(iso); setSteps(stepsOf(iso)); }, []);
   const leaveTour = useCallback(() => setTouring(false), []);
 
   const extent = useMemo<Extent | null>(() => {
@@ -162,13 +160,13 @@ export default function App() {
       {props && page === 'home' && extent && <HomePage {...props} extent={extent} answers={answers} onAnswers={setAnswers} states={askStates} onRun={run} onTour={() => setTouring(true)} />}
       {props && page !== 'home' && <>
         <header className="page-head">{page === 'overview' ? <span /> : <h1>{title}</h1>}
-          {page !== 'scale' && page !== 'compare' && extent && <Controls states={states} everywhere={status?.whole_world} regions={props.regions} selection={props.selection} extent={extent} withDates={page !== 'calendar' && page !== 'day'} onChange={setWanted} />}</header>
+          {page !== 'scale' && page !== 'compare' && page !== 'day' && extent && <Controls states={states} everywhere={status?.whole_world} regions={props.regions} selection={props.selection} extent={extent} withDates={page !== 'calendar'} onChange={setWanted} />}</header>
         {page === 'overview' && stillChosen && ran && <div className="chosen" role="status"><b>You chose</b><span>{ran.state ? `${ran.state}, ` : ''}{props.regions.find(region => region.code === selection!.region)?.name}</span><span>{selection!.start === selection!.end ? day(selection!.start) : `${day(selection!.start)} to ${day(selection!.end)}`}</span>{ran.time && <span>{clockName(minutesOf(ran.time))}, {zoneName(ran.zone)} time</span>}
           <button className="link" onClick={changeChoice}>Change</button>{selection!.start === selection!.end && <button className="button small" onClick={() => showDay(selection!.start)}>Open that day</button>}</div>}
         {page === 'overview' && <Overview {...props} />}
         {page === 'map' && <MapPage {...props} />}
         {page === 'calendar' && <CalendarPage {...props} steps={steps} onSteps={setSteps} onDay={showDay} cameBack={cameBack} />}
-        {page === 'day' && openDay && <DayPage {...props} day={openDay} onDay={turnTo} />}
+        {page === 'day' && openDay && <DayPage {...props} day={openDay} />}
         {page === 'compare' && <ComparePage {...props} />}
         {page === 'scale' && <ScalePage {...props} />}
         {page === 'downloads' && <DownloadsPage {...props} />}

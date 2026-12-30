@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { areaQuery, askAhead, link, useApi, type DayDetail, type DayRecord, type Model, type News, type Seasons, type Weather } from '../api';
+import { areaQuery, link, useApi, type DayDetail, type DayRecord, type Model, type News, type Seasons, type Weather } from '../api';
 import { INK, RAMPS, SERIES, rampColor } from '../colors';
 import { factsOf } from '../chat';
 import AskDay from '../components/AskDay';
@@ -20,7 +20,7 @@ const RATINGS = [{ upTo: 20, name: 'Very low' }, { upTo: 50, name: 'Low' }, { up
 const colorOf = (step: number) => rampColor(RAMPS.ember.stops, [.12, .32, .52, .74, 1][step]);
 const amount = (value: number) => number(value, value < 10 ? 1 : 0);
 
-export default function DayPage({ selection, version, regions, status, outline, frame, day, onDay, open, clock }: PageProps & { day: string; onDay: (iso: string) => void }) {
+export default function DayPage({ selection, version, regions, status, outline, frame, day, open, clock }: PageProps & { day: string }) {
   const place = areaQuery(selection, false);
   const needs = dayNeeds(selection, day);
   const one = useApi<DayRecord>(needs.one, version);
@@ -52,8 +52,6 @@ export default function DayPage({ selection, version, regions, status, outline, 
     const next = setTimeout(() => setAsked(asked + 1), seconds * 1000);
     return () => clearTimeout(next);
   }, [news.data, news.loading, asked]);
-  // The days beside this one are asked for once this one is here, so the arrows turn at once.
-  useEffect(() => { if (mine && one.data?.available) askAhead([addDays(day, -1), addDays(day, 1)].filter(iso => iso >= one.data!.first && iso <= one.data!.last).map(iso => dayNeeds(selection, iso).detail), version); }, [mine, one.data, day, version]);
   const at = (record: DayRecord | null, iso: string) => !record?.available || iso < record.first || iso > record.last ? null : record.values[daysBetween(record.first, iso) - 1] ?? null;
   const value = at(one.data, day), seen = { modis: at(modis.data, day), viirs: at(viirs.data, day) };
   const rating = useMemo(() => {
@@ -103,8 +101,6 @@ export default function DayPage({ selection, version, regions, status, outline, 
   ];
   const turn = <div className="day-turn">
     <button className="button quiet small" onClick={() => open('calendar')}><Icon name="calendar" size={15} />Back to the calendar</button>
-    <button className="icon-button" disabled={day <= one.data.first} onClick={() => onDay(addDays(day, -1))}><Icon name="left" size={18} /><span className="sr-only">The day before</span></button>
-    <button className="icon-button" disabled={day >= one.data.last} onClick={() => onDay(addDays(day, 1))}><Icon name="right" size={18} /><span className="sr-only">The day after</span></button>
   </div>;
 
   const year = Number(day.slice(0, 4)), month = Number(day.slice(5, 7)) - 1;
@@ -203,19 +199,18 @@ export default function DayPage({ selection, version, regions, status, outline, 
           : <p className="day-note">{detail.error ? 'This part could not load. Open the day again in a moment.' : !told ? 'Looking at where it burned…' : value && mine ? 'No usual reason is known for this place.' : `${value == null ? 'No satellite data is known for this day' : 'No fire was seen'}, so there is nothing to explain.`}</p>}
       </Panel>
     </div>
-    {!status.synthetic && about && <Panel title={`News from ${about}`} note={`Stories about fires there, from ${dayName(addDays(day, -1))} to ${dayName(addDays(day, 5))}`}>
-      {news.data?.available && news.data.place && news.data.place !== about && <p className="day-lead">No story is about a fire in {about}, so these are about fires elsewhere in <b>{news.data.place}</b>.</p>}
-      {news.data?.available ? <><div className="day-news">{news.data.items.map(item => <article key={item.url}><small>{item.outlet}, {dayName(item.day)}</small><h3><a href={item.url} target="_blank" rel="noreferrer">{item.title}</a></h3>{item.summary && <p>{item.summary}</p>}{item.translated_from && <em>Translated from {item.translated_from} by a computer</em>}<a className="day-more" href={item.url} target="_blank" rel="noreferrer" aria-label={`Read the story: ${item.title}`}>Read the story</a></article>)}</div>
+    {!status.synthetic && about && <Panel title={`News from ${about}`} note={`Fires there, and the heat, drought or smoke that go with them, from ${dayName(addDays(day, -1))} to ${dayName(addDays(day, 5))}`}>
+      {news.data?.available ? <><div className="day-news">{news.data.items.map(item => <article key={item.url}><small>{item.outlet}, {dayName(item.day)}</small><h3><a href={item.url} target="_blank" rel="noreferrer">{item.title}</a></h3>{item.summary && <p>{item.summary}</p>}{item.translated_from && <em>Translated from {item.translated_from} by a computer</em>}{item.from_address && <em>The paper’s page could not be read here, so these are the words of its address</em>}<a className="day-more" href={item.url} target="_blank" rel="noreferrer" aria-label={`Read the story: ${item.title}`}>Read the story</a></article>)}</div>
         <p className="day-note">Found by <a href={news.data.source_url} target="_blank" rel="noreferrer">{news.data.source}</a>. The words are the papers’ own. Fire Atlas has not checked these stories, and a story may be about another fire than the one on the map.{askAgain(news.data.unfinished, asked) > 0 && ' Still looking for more.'}</p></>
-        : <p className="day-note" role="status">{!news.data ? news.error ?? 'Looking for news from those days…' : whyNoNews(news.data.why, about, selection.state && !drawn ? country ?? null : null, askAgain(news.data.unfinished, asked) > 0)}</p>}
+        : <p className="day-note" role="status">{!news.data ? news.error ?? 'Looking for news from those days…' : whyNoNews(news.data.why, about, dayName(day), askAgain(news.data.unfinished, asked) > 0)}</p>}
       <p className="day-note"><a href={newsSearch(about, addDays(day, -2), addDays(day, 6))} target="_blank" rel="noreferrer">Look for these days in Google News</a></p>
     </Panel>}
     <div className="pair">
-      <Panel picture title="The week before and after" note="On one scale. Click a day to open it.">
-        <Chart option={aroundOption} height={220} label={`Fire from ${dayName(around[0].iso)} to ${dayName(around[14].iso)}`} count={15} say={i => `${dayName(around[i].iso)}: ${around[i].value == null ? 'not known' : amount(around[i].value!)}`} onPick={i => { if (at(one.data, around[i].iso) != null) onDay(around[i].iso); }} />
+      <Panel picture title="The week before and after" note="On one scale. Point at a day to read it.">
+        <Chart option={aroundOption} height={220} label={`Fire from ${dayName(around[0].iso)} to ${dayName(around[14].iso)}: ${around.map(item => `${dayName(item.iso)} ${item.value == null ? 'not known' : amount(item.value)}`).join(', ')}`} />
       </Panel>
-      <Panel picture title={`${dateName(day.slice(5))} in every year`} note="On one scale. Click a year to open the same date.">
-        <Chart option={yearsOption} height={220} label={`Fire on ${dateName(day.slice(5))} of every year`} count={years.length} say={i => `${years[i].iso.slice(0, 4)}: ${years[i].value == null ? 'not known' : amount(years[i].value!)}`} onPick={i => { if (years[i].value != null) onDay(years[i].iso); }} />
+      <Panel picture title={`${dateName(day.slice(5))} in every year`} note="On one scale. Point at a year to read it.">
+        <Chart option={yearsOption} height={220} label={`Fire on ${dateName(day.slice(5))} of every year: ${years.map(item => `${item.iso.slice(0, 4)} ${item.value == null ? 'not known' : amount(item.value)}`).join(', ')}`} />
       </Panel>
     </div>
     <AskDay key={`${place}${day}`} day={day} name={`${whereName[0].toUpperCase()}${whereName.slice(1)}, ${dayName(day)}`} facts={tellAll} />
