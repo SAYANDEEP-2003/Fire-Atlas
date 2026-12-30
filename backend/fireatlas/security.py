@@ -144,5 +144,5 @@ def protect(app: FastAPI, settings: Settings) -> None:
             origin = request.headers.get("origin", "")
             if ON_VERCEL.fullmatch(origin) or (origin and origin == settings.pages_origin):
                 response.headers["Access-Control-Allow-Origin"] = origin
-                response.headers["Access-Control-Expose-Headers"] = "Retry-After"
+                response.headers["Access-Control-Expose-Headers"] = "Retry-After, X-Older"
         return response
