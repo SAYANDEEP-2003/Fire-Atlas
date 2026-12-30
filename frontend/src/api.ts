@@ -1,6 +1,7 @@
 import { SERVER } from './server';
 import { useEffect, useState } from 'react';
 import { waiting } from './loading';
+import { makeMemory } from './memory';
 
 export type Bounds = [west: number, south: number, east: number, north: number];
 export type Measure = 'harmonized' | 'modis' | 'viirs';
@@ -145,23 +146,29 @@ async function patient(address: string, signal: AbortSignal): Promise<Response> 
 
 export interface Resource<T> { data: T | null; error: string | null; loading: boolean }
 
+const memory = makeMemory(async (address, signal) => {
+  const response = await patient(address, signal);
+  return { data: await read<unknown>(response), older: response.headers.get('X-Older') === '1' };
+});
+/** Loads answers that will probably be needed next, so that they are here when the page opens. The server keeps them for the next visitor too. */
+export const askAhead = (addresses: string[], refresh = 0) => memory.ahead(addresses, refresh);
+
 /** Loads an address and keeps the last answer on screen while the next one is on its way. */
 export function useApi<T>(address: string | null, refresh = 0): Resource<T> {
-  const [state, setState] = useState<Resource<T>>({ data: null, error: null, loading: Boolean(address) });
+  const [state, setState] = useState<Resource<T>>(() => { const known = memory.known(address, refresh) as T | undefined; return { data: known ?? null, error: null, loading: Boolean(address) && known === undefined }; });
   useEffect(() => {
     if (!address) { setState({ data: null, error: null, loading: false }); return; }
-    const controller = new AbortController();
+    const show = (data: unknown) => setState(now => now.data === data && !now.loading && !now.error ? now : { data: data as T, error: null, loading: false });
+    const asked = memory.ask(address, refresh, show);
+    if (!asked.going) { show(asked.data); return asked.leave; }
     let open = true;
     const done = () => { if (open) { open = false; waiting(-1); } };
     waiting(1);
     setState(previous => ({ ...previous, loading: true, error: null }));
-    patient(address, controller.signal).then(response => read<T>(response))
-      .then(data => setState({ data, error: null, loading: false }))
-      .catch((error: Error) => {
-        if (error.name === 'AbortError') return;
-        setState({ data: null, error: error instanceof TypeError ? NO_ANSWER : error.message, loading: false });
-      }).finally(done);
-    return () => { controller.abort(); done(); };
+    asked.going.then(data => { if (open) show(data); }).catch((error: Error) => {
+      if (open && error.name !== 'AbortError') setState({ data: null, error: error instanceof TypeError ? NO_ANSWER : error.message, loading: false });
+    }).finally(done);
+    return () => { done(); asked.leave(); };
   }, [address, refresh]);
   return state;
 }

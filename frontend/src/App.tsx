@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { readAddress, writeAddress } from './address';
-import { link, useApi, type Bounds, type Selection, type Shapes, type Status } from './api';
+import { askAhead, link, useApi, type Bounds, type Selection, type Shapes, type Status } from './api';
 import Controls, { dateChoices, type Extent } from './components/Controls';
 import DayTab from './components/DayTab';
 import Empty from './components/Empty';
 import Tour from './components/Tour';
 import HomePage from './home/HomePage';
-import { noAnswers, toClock, toSelection, type Answers } from './home/StartForm';
+import { missing, noAnswers, toClock, toSelection, type Answers } from './home/StartForm';
 import { Icon } from './components/ui';
 import { day, longDay } from './format';
+import { allOf, dayNeeds, overviewNeeds } from './needs';
 import CalendarPage from './pages/CalendarPage';
 import ComparePage from './pages/ComparePage';
 import DayPage from './pages/DayPage';
@@ -112,6 +113,16 @@ export default function App() {
     return selection.bbox ?? status?.regions.find(region => region.code === selection.region)?.bbox ?? null;
   }, [selection?.polygon, selection?.bbox, selection?.region, outline, status]);
   const clock = useMemo(() => toClock(ran ?? answers), [ran, answers]);
+  // As soon as the place and the dates are named, their figures are on the way, before Run is pressed.
+  useEffect(() => {
+    if (page !== 'home' || !status || !extent || !answers.country) return;
+    const timer = setTimeout(() => {
+      const next = toSelection(answers, status.regions, extent), last = status.regions.flatMap(region => Object.values(region.sensors).map(item => item!.last)).sort().reverse()[0];
+      const { history, seasons } = overviewNeeds(next, last), { one } = dayNeeds(next, next.end);
+      askAhead(missing(answers).length ? [history, seasons, one] : allOf(overviewNeeds(next, last), next.start === next.end ? dayNeeds(next, next.start) : {}), version);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [page, answers, status, extent, version]);
   // The new place and dates travel in the address, together with the page.
   const run = () => { if (!status || !extent) return; setRan(answers); window.location.hash = writeAddress({ page: 'overview', selection: toSelection(answers, status.regions, extent) }); };
   const chosen = ran && status && extent && selection ? toSelection(ran, status.regions, extent) : null;

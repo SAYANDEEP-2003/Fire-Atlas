@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { areaQuery, link, useApi, type DayRecord, type Measure, type Seasons, type Series } from '../api';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { areaQuery, askAhead, link, useApi, type DayRecord, type Measure, type Seasons, type Series } from '../api';
 import { INK, SERIES } from '../colors';
 import Chart, { axis, tip, tipHead, tooltip } from '../components/Chart';
 import DayGrid, { type DayView } from '../components/DayGrid';
@@ -9,6 +9,7 @@ import YearCalendar from '../components/YearCalendar';
 import YearSeason from '../components/YearSeason';
 import { Choice, Icon, Panel, Waiting } from '../components/ui';
 import { MONTHS, SHORT_MONTHS, compact, number } from '../format';
+import { allOf, dayNeeds } from '../needs';
 import type { PageProps, Steps } from './types';
 
 const UNIT: Record<Measure, string> = { harmonized: 'on one scale', modis: 'MODIS detections', viirs: 'VIIRS detections' };
@@ -28,6 +29,9 @@ export default function CalendarPage({ selection, status, frame, outline, versio
   const days = useApi<DayRecord>(link('/days', `${place}&measure=${measure}`), version);
   const scaled = useApi<DayRecord>(link('/days', `${place}&measure=harmonized`), version);
   const seasons = useApi<Seasons>(link('/seasons', place), version);
+  // A day opens from here, so what its page needs beside the day itself is asked for once this page has its own answers.
+  const point = useCallback((iso: string) => askAhead(allOf(dayNeeds(selection, iso)), version), [selection, version]);
+  useEffect(() => { if (days.data?.available) point(days.data.last); }, [days.data, point]);
   const rows = monthly.data?.series ?? [];
   const byMonth = useMemo(() => new Map(rows.map(row => [row.period_start.slice(0, 7), row])), [rows]);
   const years = useMemo(() => [...new Set(rows.map(row => Number(row.period_start.slice(0, 4))))].sort((a, b) => b - a), [rows]);
@@ -93,7 +97,7 @@ export default function CalendarPage({ selection, status, frame, outline, versio
           <MonthDays record={days.data} measure={measure} name={NAME[measure]} unit={UNIT[measure]} year={year} month={steps.month} rows={rows} onDay={openInYear} onYear={setYear} selection={selection} frame={frame} outline={outline} skyKey={status.maptiler_key} />
         </Panel></Step>}
       <Step at={boxes} label={`${year}, day by day`}><Panel title={`${year}, day by day`} note={view === 'amount' ? `Fire activity ${LABEL[measure]}. Click a date to open that day in its own tab.` : 'The two weeks around each day, against the same two weeks of every other year. Click a date to open that day in its own tab.'} action={<div className="row-controls">{colours}{count}</div>}>
-        <YearCalendar key={year} record={days.data} view={view} unit={UNIT[measure]} year={year} picked={steps.day} onOpen={onDay} />
+        <YearCalendar key={year} record={days.data} view={view} unit={UNIT[measure]} year={year} picked={steps.day} onOpen={onDay} onPoint={point} />
       </Panel></Step>
     </section>}
   </>;
