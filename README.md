@@ -418,6 +418,9 @@ The newest day comes first.
 - **Added:** an assistant on the page of a day that explains its figures in the language of the question, for a server that has a Groq key
 - **Removed:** the question box on Downloads. Questions have their place on the page of a day now
 - **Added:** a note under Suomi NPP on One scale, that it stopped sending data after November 1, 2026
+- **Added:** the same date on Home, wherever it names Suomi NPP, and beside its launch on One scale
+- **Changed:** a figure of One scale that needs years which are not loaded yet says so
+- **Fixed:** on small phones, the words on Home no longer lie over the ring of years
 
 ### December 29, 2026
 
