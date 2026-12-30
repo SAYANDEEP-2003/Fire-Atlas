@@ -1,7 +1,10 @@
+import { useMemo } from 'react';
 import type { Region, Selection } from '../api';
 import type { Extent } from '../components/Controls';
-import { MONTHS, day as dayName } from '../format';
-import { zoneName, zones, type Clock } from '../zone';
+import { day as dayName } from '../format';
+import Pick, { monthOptions, yearOptions } from '../components/Pick';
+import { readTime, type Option } from '../pick';
+import { clockName, minutesOf, zoneName, zones, type Clock } from '../zone';
 
 /** What has to be answered before Fire Atlas runs. Set one to false, and it becomes optional. */
 export const NEEDED = { country: true, month: true };
@@ -10,6 +13,13 @@ interface Moment { year: string; month: string; day: string }
 export interface Answers { country: string; state: string; from: Moment; until: Moment | null; time: string; zone: string }
 export const noAnswers = (zone: string): Answers => ({ country: '', state: '', from: { year: '', month: '', day: '' }, until: null, time: '', zone });
 
+const WHOLE = 'whole', ANY = 'any';
+const timeOption = (time: string): Option => ({ value: time, label: clockName(minutesOf(time)), also: time });
+/** Every half hour, and any other time that is typed. */
+const HOURS: Option[] = [{ value: ANY, label: 'Any time' }, ...Array.from({ length: 48 }, (_, i) => timeOption(`${String(i >> 1).padStart(2, '0')}:${i % 2 ? '30' : '00'}`))];
+const typedTime = (text: string) => { const time = readTime(text); return time ? timeOption(time) : null; };
+let zoneOptions: Option[] | null = null;
+const ZONES = () => zoneOptions ??= zones().map(zone => ({ value: zone, label: zoneName(zone), also: zone }));
 const two = (value: string | number) => String(value).padStart(2, '0');
 const daysIn = (moment: Moment) => moment.year && moment.month ? new Date(Date.UTC(Number(moment.year), Number(moment.month), 0)).getUTCDate() : 31;
 const firstOf = (moment: Moment) => `${moment.year}-${two(moment.month)}-${two(moment.day || 1)}`;
@@ -35,9 +45,9 @@ function When({ legend, value, extent, needed, alarm, onChange }: { legend: stri
   const outside = (year: string, month: number) => Boolean(year) && (`${year}-${two(month)}` < extent.first.slice(0, 7) || `${year}-${two(month)}` > extent.last.slice(0, 7));
   const change = (next: Partial<Moment>) => { const made = { ...value, ...next }; if (made.month && outside(made.year, Number(made.month))) made.month = ''; if (Number(made.day) > daysIn(made)) made.day = ''; onChange(made); };
   return <fieldset className="ask-when"><legend>{legend}{needed && <em>needed</em>}</legend>
-    <label><span>Month</span><select value={value.month} aria-invalid={alarm && !value.month} onChange={event => change({ month: event.target.value })}><option value="">Month</option>{MONTHS.map((name, i) => <option key={name} value={i + 1} disabled={outside(value.year, i + 1)}>{name}</option>)}</select></label>
-    <label><span>Year</span><select value={value.year} aria-invalid={alarm && !value.year} onChange={event => change({ year: event.target.value })}><option value="">Year</option>{Array.from({ length: lastYear - firstYear + 1 }, (_, i) => lastYear - i).map(year => <option key={year}>{year}</option>)}</select></label>
-    <label><span>Day</span><select value={value.day} onChange={event => change({ day: event.target.value })}><option value="">Whole month</option>{Array.from({ length: daysIn(value) }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}</select></label>
+    <Pick label="Month" placeholder="Month" value={value.month} invalid={alarm && !value.month} options={monthOptions(month => outside(value.year, month))} onChange={month => change({ month })} />
+    <Pick label="Year" placeholder="Year" value={value.year} invalid={alarm && !value.year} options={yearOptions(Array.from({ length: lastYear - firstYear + 1 }, (_, i) => lastYear - i))} onChange={year => change({ year })} />
+    <Pick label="Day" value={value.day || WHOLE} options={[{ value: WHOLE, label: 'Whole month' }, ...Array.from({ length: daysIn(value) }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }))]} onChange={day => change({ day: day === WHOLE ? '' : day })} />
   </fieldset>;
 }
 
@@ -47,16 +57,15 @@ export default function StartForm({ answers, onChange, regions, countries, state
 }) {
   const gaps = missing(answers), stored = new Set(regions.map(region => region.code)), country = regions.find(region => region.code === answers.country);
   const set = (next: Partial<Answers>) => onChange({ ...answers, ...next });
+  const lands = useMemo<Option[]>(() => [...regions.map(region => ({ value: region.code, label: region.name, also: region.code })), ...countries.filter(item => !stored.has(item.code)).map(item => ({ value: item.code, label: `${item.name} (no fire recorded)`, disabled: true }))], [regions, countries]);
   return <form className={`ask-start ${alarm && gaps.length ? 'is-alarmed' : ''}`} onSubmit={event => { event.preventDefault(); onRun(); }}>
     <div className="ask-grid"><div className="ask-side"><fieldset className="ask-where"><legend>Where?{NEEDED.country && <em>needed</em>}</legend>
-      <label><span>Country</span><select value={answers.country} aria-invalid={alarm && !answers.country} onChange={event => set({ country: event.target.value, state: '' })}>
-        <option value="">Choose a country</option>{regions.map(region => <option key={region.code} value={region.code}>{region.name}</option>)}
-        {countries.some(item => !stored.has(item.code)) && <optgroup label="Not stored yet">{countries.filter(item => !stored.has(item.code)).map(item => <option key={item.code} disabled>{item.name}</option>)}</optgroup>}</select></label>
-      <label><span>Region inside it</span><select value={answers.state} disabled={!country} onChange={event => set({ state: event.target.value })}><option value="">{country ? `All of ${country.name}` : 'Choose the country first'}</option>{country && states.map(state => <option key={state}>{state}</option>)}</select></label>
+      <Pick label="Country" placeholder="Type or choose a country" value={answers.country} invalid={alarm && !answers.country} options={lands} onChange={code => set({ country: code, state: '' })} />
+      <Pick label="Region inside it" value={country ? answers.state || WHOLE : ''} placeholder="Choose the country first" disabled={!country} options={[{ value: WHOLE, label: `All of ${country?.name ?? 'it'}` }, ...states.map(state => ({ value: state, label: state }))]} onChange={state => set({ state: state === WHOLE ? '' : state })} />
     </fieldset>
     <fieldset className="ask-clock"><legend>What time? <small>If you want</small></legend>
-      <label><span>Time</span><input type="time" value={answers.time} onChange={event => set({ time: event.target.value })} /></label>
-      <label><span>Time zone</span><select value={answers.zone} onChange={event => set({ zone: event.target.value })}>{zones().map(zone => <option key={zone} value={zone}>{zoneName(zone)}</option>)}</select></label>
+      <Pick label="Time" placeholder="Like 2:30 PM" value={answers.time || ANY} options={HOURS} read={typedTime} onChange={time => set({ time: time === ANY ? '' : time })} />
+      <Pick label="Time zone" value={answers.zone} options={ZONES()} onChange={zone => set({ zone })} />
     </fieldset></div>
     <div className="ask-side"><When legend={answers.until ? 'From when?' : 'When?'} value={answers.from} extent={extent} needed={NEEDED.month} alarm={alarm} onChange={from => set({ from })} />
     {answers.until ? <div className="ask-until"><When legend="Until when?" value={answers.until} extent={extent} needed={false} alarm={alarm} onChange={until => set({ until })} /><button type="button" className="link" onClick={() => set({ until: null })}>Remove the end</button></div>
