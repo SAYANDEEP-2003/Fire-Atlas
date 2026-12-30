@@ -9,6 +9,7 @@ Nothing that FIRMS reports in these columns is lost.
 from __future__ import annotations
 
 import zlib
+from bisect import bisect_left
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 
@@ -172,8 +173,28 @@ def read(db: Store, first: int, last: int, regions: Sequence[int] | None = None,
             cursor.execute(f"SELECT month, tile, region_id, {satellite} AS satellite, n, spots FROM {sensor.lower()}_spots "
                            f"WHERE {where}", values)
             while rows := cursor.fetchmany(size):
+                if first == last and not (rows := _of_day(rows, first - month_start(month_of(first)))):
+                    continue
                 part = _columns(rows)
                 yield part if whole else part.take((part.day >= first) & (part.day <= last))
+
+
+def _of_day(rows: list, dom: int) -> list:
+    """The same pieces with nothing but one day of the month. The days are the first column and in order, so most pieces need not be opened further."""
+    found = []
+    for month, tile, region, satellite, n, packed in rows:
+        if packed[0]:
+            opened = zlib.decompressobj()
+            days = opened.decompress(packed[1:], n)
+        else:
+            days = bytes(packed[1:n + 1])
+        begin = bisect_left(days, dom)
+        end = bisect_left(days, dom + 1, begin)
+        if begin == end:
+            continue
+        raw = days + opened.decompress(opened.unconsumed_tail) if packed[0] else bytes(packed[1:])
+        found.append((month, tile, region, satellite, end - begin, b"\x00" + b"".join(raw[n * byte + begin:n * byte + end] for byte in range(SIZE))))
+    return found
 
 
 def _columns(rows: list) -> Spots:

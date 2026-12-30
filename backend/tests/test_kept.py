@@ -1,4 +1,6 @@
-"""Views in Redis: shared, dropped when the data changes, and never needed."""
+"""Views in Redis: shared, renewed when the data changes, and never needed."""
+import asyncio
+import contextlib
 import shutil
 import socket
 import subprocess
@@ -61,17 +63,63 @@ def test_a_view_is_worked_out_once_and_shared(client, redis_server, worked_out, 
     assert first == second == plain and first["rows"] and len(worked_out) == 1
     client.get(PIECE + "?start=2020-01-01&end=2020-12-30&region=IND")
     assert len(worked_out) == 2                                                                  # other dates are another view
-    name = next(kept._client(redis_server).scan_iter("fireatlas:*:*"))
-    assert 0 < kept._client(redis_server).ttl(name) <= 600
+    name = next(kept._client(redis_server).scan_iter(f"fireatlas:{kept._code()}:*"))
+    assert 23 * 3600 < kept._client(redis_server).ttl(name) <= 24 * 3600
 
 
-def test_new_data_ends_what_was_kept(client, redis_server, worked_out, monkeypatch):
+def test_new_data_makes_nobody_wait(client, redis_server, worked_out, monkeypatch):
     monkeypatch.setenv("REDIS_URL", redis_server)
     kept.forget()
-    client.get(PIECE)
+    kept._client(redis_server).delete(kept.name_of(PIECE + "?"))
+    first = client.get(PIECE)
+    assert "x-older" not in first.headers and len(worked_out) == 1
     kept.forget()
+    older = client.get(PIECE)                                                                    # the older view comes at once, and is then worked out again
+    assert older.headers["x-older"] == "1" and older.json() == first.json() and len(worked_out) == 2
+    fresh = client.get(PIECE)
+    assert "x-older" not in fresh.headers and fresh.json() == first.json() and len(worked_out) == 2
+
+
+def test_an_older_view_is_worked_out_again_by_one_request(client, redis_server, worked_out, monkeypatch):
+    monkeypatch.setenv("REDIS_URL", redis_server)
     client.get(PIECE)
-    assert len(worked_out) == 2
+    done = len(worked_out)
+    kept._client(redis_server).set(kept.name_of(PIECE + "?") + ":again", 1, ex=60)               # somebody else is at it already
+    kept.forget()
+    assert client.get(PIECE).headers["x-older"] == "1" and len(worked_out) == done
+
+
+def test_another_version_of_the_app_starts_with_none(client, redis_server, worked_out, monkeypatch):
+    monkeypatch.setenv("REDIS_URL", redis_server)
+    client.get(PIECE)
+    done = len(worked_out)
+    monkeypatch.setattr(kept, "_code", lambda: "another")
+    assert "x-older" not in client.get(PIECE).headers and len(worked_out) == done + 1
+
+
+def test_the_last_views_are_fresh_before_anybody_asks(client, redis_server, monkeypatch):
+    monkeypatch.setenv("REDIS_URL", redis_server)
+    view = "/api/v1/days?measure=modis&region=IND"
+    store = kept._client(redis_server)
+    store.flushdb()
+    assert client.get("/api/v1/days?region=IND&measure=modis").status_code == 200
+    assert client.get("/api/v1/map/piece/far/3/8").status_code == 200
+    assert [name.decode() for name in store.zrange(kept.ASKED, 0, -1)] == [view]                 # not the pieces of a map
+    kept.forget()
+
+    async def once():
+        turns = []
+
+        async def sleep(seconds):
+            turns.append(seconds)
+            if seconds == kept.LOOK:
+                raise asyncio.CancelledError
+        monkeypatch.setattr(kept.asyncio, "sleep", sleep)
+        with contextlib.suppress(asyncio.CancelledError):
+            await kept.keep_fresh(app)
+    client.portal.call(once)
+    monkeypatch.undo()
+    assert store.get(kept.name_of(view)).split(b"\n", 1)[0] == store.get(kept.VERSION)
 
 
 def test_mistakes_are_not_kept(client, redis_server, monkeypatch):

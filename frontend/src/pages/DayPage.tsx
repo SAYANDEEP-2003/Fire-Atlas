@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { areaQuery, link, useApi, type DayDetail, type DayRecord, type Model, type News, type Seasons, type Weather } from '../api';
+import { areaQuery, askAhead, link, useApi, type DayDetail, type DayRecord, type Model, type News, type Seasons, type Weather } from '../api';
 import { INK, RAMPS, SERIES, rampColor } from '../colors';
 import Chart, { axis, tip, tipHead, tooltip } from '../components/Chart';
 import PlaceMap from '../map/PlaceMap';
@@ -9,6 +9,7 @@ import { countryMap, type CountryMap } from '../loading';
 import { holds, middleOf, newsSearch } from '../middle';
 import { askAgain, whyNoNews } from '../news';
 import { reasonsOf } from '../reasons';
+import { dayNeeds } from '../needs';
 import { ahead, clockName, minutesOf, utcHour, zoneName } from '../zone';
 import type { PageProps } from './types';
 
@@ -19,12 +20,13 @@ const amount = (value: number) => number(value, value < 10 ? 1 : 0);
 
 export default function DayPage({ selection, version, regions, status, outline, frame, day, onDay, open, clock }: PageProps & { day: string; onDay: (iso: string) => void }) {
   const place = areaQuery(selection, false);
-  const one = useApi<DayRecord>(link('/days', `${place}&measure=harmonized`), version);
-  const modis = useApi<DayRecord>(link('/days', `${place}&measure=modis`), version);
-  const viirs = useApi<DayRecord>(link('/days', `${place}&measure=viirs`), version);
-  const seasons = useApi<Seasons>(link('/seasons', place), version);
-  const model = useApi<{ model: Model | null }>(link('/harmonization'), version);
-  const detail = useApi<DayDetail>(link('/day', `${place}&day=${day}`), version);
+  const needs = dayNeeds(selection, day);
+  const one = useApi<DayRecord>(needs.one, version);
+  const modis = useApi<DayRecord>(needs.modis, version);
+  const viirs = useApi<DayRecord>(needs.viirs, version);
+  const seasons = useApi<Seasons>(needs.seasons, version);
+  const model = useApi<{ model: Model | null }>(needs.model, version);
+  const detail = useApi<DayDetail>(needs.detail, version);
   const mine = detail.data?.available && detail.data.day === day ? detail.data : null, country = regions.find(item => item.code === selection.region)?.name, first = mine?.places[0]?.name;
   // The weather belongs to the chosen place. Inside it, it is taken where most of the fire was, and near the middle on a day without fire.
   const hottest = useMemo(() => mine?.cells.reduce<DayDetail['cells'][number] | null>((most, cell) => cell.place === 0 && cell.amount > (most?.amount ?? 0) ? cell : most, null) ?? null, [mine]);
@@ -48,6 +50,8 @@ export default function DayPage({ selection, version, regions, status, outline, 
     const next = setTimeout(() => setAsked(asked + 1), seconds * 1000);
     return () => clearTimeout(next);
   }, [news.data, news.loading, asked]);
+  // The days beside this one are asked for once this one is here, so the arrows turn at once.
+  useEffect(() => { if (mine && one.data?.available) askAhead([addDays(day, -1), addDays(day, 1)].filter(iso => iso >= one.data!.first && iso <= one.data!.last).map(iso => dayNeeds(selection, iso).detail), version); }, [mine, one.data, day, version]);
   const at = (record: DayRecord | null, iso: string) => !record?.available || iso < record.first || iso > record.last ? null : record.values[daysBetween(record.first, iso) - 1] ?? null;
   const value = at(one.data, day), seen = { modis: at(modis.data, day), viirs: at(viirs.data, day) };
   const rating = useMemo(() => {

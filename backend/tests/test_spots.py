@@ -43,6 +43,21 @@ def test_everything_that_nasa_reports_comes_back(db):
                      for f in [*fires, *viirs]}
 
 
+def test_one_day_is_found_without_opening_everything(db):
+    rng = random.Random(5)
+    fires = [at(round(77 + rng.random() * 0.4, 5), round(28 + rng.random() * 0.4, 5), rng.choice("TA"), minute=rng.randrange(1440), day=to_day(MAY[0]) + rng.choice([0, 3, 3, 3, 30]),
+                frp=round(rng.random() * 90, 2)) for _ in range(400)]
+    put(db, [*fires, at(80.5, 20.5, day=DAY), at(81.5, 20.5, day=DAY + 1)])                        # a full piece that is compressed, and two short ones
+    whole = spots.together(list(spots.read(db, to_day(MAY[0]), to_day(MAY[1]))))
+    for dom in range(31):
+        day = to_day(MAY[0]) + dom
+        parts, wanted = list(spots.read(db, day, day)), whole.take(whole.day == day)
+        assert sum(map(len, parts)) == len(wanted)
+        if parts:
+            one = spots.together(parts)
+            assert all((getattr(one, name) == getattr(wanted, name)).all() for name in one.__dataclass_fields__)
+
+
 def test_the_corners_of_the_world_can_be_stored(db):
     corners = [at(lon, lat) for lon in (-180.0, -179.99999, 0.0, 179.99999, 180.0) for lat in (-90.0, 0.0, 89.99999, 90.0)]
     put(db, corners)

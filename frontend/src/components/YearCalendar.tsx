@@ -1,4 +1,4 @@
-import { useMemo, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import type { DayRecord } from '../api';
 import { DIVERGING, RAMPS, rampColor, share } from '../colors';
 import { MONTHS, addDays, day, daysBetween, number, rankName } from '../format';
@@ -13,8 +13,8 @@ const inkOn = (color: string) => {
 };
 
 /** One year as twelve months. Point at a day, or use the arrow keys, and the line on top says what is there. A click, a tap or Enter opens the day. */
-export default function YearCalendar({ record, view, unit, year, picked, onOpen }: {
-  record: DayRecord; view: DayView; unit: string; year: number; picked: string | null; onOpen: (iso: string) => void;
+export default function YearCalendar({ record, view, unit, year, picked, onOpen, onPoint }: {
+  record: DayRecord; view: DayView; unit: string; year: number; picked: string | null; onOpen: (iso: string) => void; onPoint: (iso: string) => void;
 }) {
   const [cursor, setCursor] = useState<string | null>(null);
   // One colour scale for the whole record, so that a bright day in one year equals a bright day in another.
@@ -37,6 +37,9 @@ export default function YearCalendar({ record, view, unit, year, picked, onOpen 
   const mine = picked?.startsWith(String(year)) ? picked : null;
   const shown = cursor?.startsWith(String(year)) ? cursor : mine;
   const at = shown ? indexOf(shown) : -1;
+  // Whoever rests on a day for a moment will probably open it, so its details are asked for now.
+  const rested = cursor && at >= 0 ? cursor : null;
+  useEffect(() => { if (!rested) return; const timer = setTimeout(() => onPoint(rested), 160); return () => clearTimeout(timer); }, [rested, onPoint]);
   const said = !shown ? busiest ? <>The busiest day was <b>{day(busiest)}</b>, with {number(record.values[indexOf(busiest)], 0)} {unit}.</> : `No days of ${year} are known here.`
     : at < 0 || record.values[at] == null ? <><b>{day(shown)}</b>: not known</>
       : <><b>{day(shown)}</b>: {number(record.values[at], record.values[at]! < 10 ? 1 : 0)} {unit}. The two weeks around it: {rankName(record.usual[at])}. {SEEN[record.seen[at]]}.</>;

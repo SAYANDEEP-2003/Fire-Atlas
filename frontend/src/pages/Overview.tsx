@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { areaQuery, link, useApi, type Bucket, type Comparison, type Model, type Seasons, type Series } from '../api';
+import { areaQuery, useApi, type Bucket, type Comparison, type Model, type Seasons, type Series } from '../api';
 import { arrivals } from '../arrivals';
 import { INK, SERIES } from '../colors';
 import Chart, { axis, tip, tipHead, tooltip } from '../components/Chart';
@@ -8,7 +8,8 @@ import { seasonSentence } from '../components/SeasonChart';
 import { VerdictText, YearStrip, headline } from '../components/Verdict';
 import { Choice, Icon, Legend, Panel, Stat, Waiting } from '../components/ui';
 import PlaceMap from '../map/PlaceMap';
-import { compact, day, daysBetween, monthName, number } from '../format';
+import { compact, day, monthName, number } from '../format';
+import { overviewNeeds } from '../needs';
 import type { PageProps } from './types';
 
 const sum = (rows: Bucket[], pick: (row: Bucket) => number | null) => rows.reduce((total, row) => total + (pick(row) ?? 0), 0);
@@ -16,15 +17,13 @@ const sum = (rows: Bucket[], pick: (row: Bucket) => number | null) => rows.reduc
 export default function Overview({ selection, regions, status, version, open, outline, frame }: PageProps) {
   const [view, setView] = useState<'one' | 'raw'>('one');
   const query = areaQuery(selection);
-  const place = areaQuery(selection, false);
-  const short = daysBetween(selection.start, selection.end) <= 62, last = status.regions.flatMap(region => Object.values(region.sensors).map(item => item!.last)).sort().reverse()[0];
-  // The comparison is about the month in which the chosen period ends.
-  const month = selection.end.slice(0, 7) === last.slice(0, 7) ? '' : `&year=${selection.end.slice(0, 4)}&month=${Number(selection.end.slice(5, 7))}`;
-  const monthly = useApi<Series>(link('/series', `${query}&period=${short ? 'day' : 'month'}`), version);
-  const history = useApi<Series>(link('/series', `${place}&period=year`), version);
-  const comparison = useApi<Comparison>(link('/compare', place + month), version);
-  const seasons = useApi<Seasons>(link('/seasons', place), version);
-  const model = useApi<{ model: Model | null }>(link('/harmonization'), version);
+  const last = status.regions.flatMap(region => Object.values(region.sensors).map(item => item!.last)).sort().reverse()[0];
+  const needs = overviewNeeds(selection, last), short = needs.short;
+  const monthly = useApi<Series>(needs.monthly, version);
+  const history = useApi<Series>(needs.history, version);
+  const comparison = useApi<Comparison>(needs.comparison, version);
+  const seasons = useApi<Seasons>(needs.seasons, version);
+  const model = useApi<{ model: Model | null }>(needs.model, version);
   const rows = monthly.data?.series ?? [];
   const years = useMemo(() => (history.data?.series ?? []).filter(row => row.complete), [history.data]);
   const frp = sum(rows, row => row.frp_sum_mw) / Math.max(1, sum(rows, row => row.frp_observation_count));
@@ -71,7 +70,7 @@ export default function Overview({ selection, regions, status, version, open, ou
       <div className="scene-text">
         {now?.available ? <>{selection.state && <span className="scene-place">{selection.state}</span>}<h1>{headline(now)}</h1>
           <VerdictText comparison={now} />
-          {season && <p className="scene-season">{seasonSentence(season, true)}{season.open_now && !month ? ' Its dates are open now.' : ''}</p>}
+          {season && <p className="scene-season">{seasonSentence(season, true)}{season.open_now && !needs.earlier ? ' Its dates are open now.' : ''}</p>}
           <div className="scene-actions"><button className="button" onClick={() => open('map')}>Open the map<Icon name="right" size={15} /></button>
             <button className="button quiet" onClick={() => open('calendar')}>See every day since {years[0]?.period_start.slice(0, 4) ?? 'the start'}</button></div></>
           : <><h1>One fire record from two generations of satellites</h1><Waiting resource={comparison} /></>}

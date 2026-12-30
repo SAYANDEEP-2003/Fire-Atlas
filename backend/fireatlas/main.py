@@ -1,6 +1,7 @@
 """The Fire Atlas web app: the API and the pages on one address, for one computer or as a public website."""
 from __future__ import annotations
 
+import asyncio
 import gzip
 import logging
 from contextlib import asynccontextmanager
@@ -21,6 +22,7 @@ from fireatlas import __version__
 from fireatlas.areas import COUNTRY_FILE, AreaError
 from fireatlas.config import get_settings
 from fireatlas.database import StoreMissing, prepare, session
+from fireatlas.kept import keep_fresh
 from fireatlas.places import get_ready
 from fireatlas.reading import close_readers
 from fireatlas.routes import routes_for
@@ -45,7 +47,9 @@ async def lifespan(app: FastAPI):
         with session() as db:
             prepare(db)
     Thread(target=get_ready, name="country grid", daemon=True).start()
+    fresh = asyncio.create_task(keep_fresh(app))
     yield
+    fresh.cancel()
     close_readers()
 
 
