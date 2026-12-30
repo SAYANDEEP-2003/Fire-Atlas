@@ -1,0 +1,50 @@
+import type { DayDetail, News, Weather } from './api.ts';
+import type { DayReason } from './reasons.ts';
+
+export interface Turn { question: string; answer: string }
+/** What the page of a day shows, ready to be told in sentences. */
+export interface DayTold {
+  where: string; within?: string | null; since: string; made_up?: boolean;
+  rating: { name: string; share: number } | null; twoWeeks?: string | null;
+  counts: { name: string; value: number | null; says: string; none: string }[];
+  detail: DayDetail | null; stands: string[]; facts: [string, string][];
+  hours: string[]; zone: string; weather: Weather | null; sky?: string | null; reasons: DayReason[]; news: News | null;
+  around: [string, string][]; years: [string, string][];
+}
+const MOST = 5800;                  // letters that the server takes, with some room
+
+/** The facts of the page in plain sentences. The assistant gets these and nothing else, so it can only tell what the reader sees. */
+export function factsOf(day: DayTold): string {
+  const said: string[] = [], add = (text: string | null | undefined) => { if (text) said.push(text.replace(/\s+/g, ' ').trim()); };
+  add(`The chosen place is ${day.where}${day.within && day.within !== day.where ? `, in ${day.within}` : ''}. The record that this day is compared with starts in ${day.since}.`);
+  if (day.made_up) add('ALL FIGURES HERE ARE MADE UP to try the app. Say so in every answer.');
+  add(day.rating ? `Fire rating: ${day.rating.name}. There was more fire than on ${Math.min(99, Math.floor(day.rating.share))} of every 100 days of the record.` : 'Fire rating: none, because no fire was seen or no data is known.');
+  add(day.twoWeeks);
+  for (const count of day.counts) add(count.value == null ? `${count.name}: ${count.none}.` : `${count.name}: ${Math.round(count.value * 10) / 10} hot spots (${count.says}).`);
+  if (day.stands.length) add(`What stands out: ${day.stands.join(' ')}`);
+  for (const [name, text] of day.facts) add(`${name}: ${text}.`);
+  const detail = day.detail;
+  if (detail?.places.length) add(`Where it burned, as a share of the day's fire: ${detail.places.slice(0, 6).map(place => `${place.name} ${place.share < 1 ? 'under 1' : Math.round(place.share)}%`).join(', ')}.`);
+  if (detail?.strongest) add(`Strongest hot spot: in ${detail.strongest.place}, ${Math.round(detail.strongest.frp_mw)} megawatts, seen ${detail.strongest.daynight === 'N' ? 'at night' : 'by day'} by ${detail.strongest.satellite}.`);
+  if (detail?.night_percent != null) add(`${detail.night_percent}% of the hot spots were seen at night.`);
+  if (day.hours.length) add(`Hot spots by hour, in ${day.zone} time: ${day.hours.join(', ')}. Other hours had none, because satellites pass only a few times a day.`);
+  const air = day.weather;
+  if (air?.available) {
+    const parts = ([['warmest', air.warmest_c, '°C'], ['coolest', air.coolest_c, '°C'], ['usual warmest for this week of the year', air.usual_warmest_c, '°C'], ['rain that day', air.rain_mm, 'mm'], ['rain in the week before', air.rain_week_mm, 'mm'],
+      ['moisture in the air', air.humidity_percent, '%'], ['wind', air.wind_kmh, 'km/h']] as [string, number | null, string][]).filter(part => part[1] != null).map(([name, value, unit]) => `${name} ${value} ${unit}`);
+    add(`Weather where it burned most, from ${air.source}: ${parts.join(', ')}. ${day.sky ?? ''}`);
+  } else add('Weather: not known on this page.');
+  if (day.reasons.length) for (const reason of day.reasons.slice(0, 3)) add(`Likely reason for ${reason.share < 1 ? 'under 1' : Math.round(reason.share)}% of the fire: ${reason.name}, in ${reason.states.slice(0, 4).join(', ')}. ${reason.text}`);
+  else add('Likely reason: none is given on this page.');
+  add(`The days around it, on one scale: ${day.around.map(([name, value]) => `${name} ${value}`).join(', ')}.`);
+  add(`The same date in every year, on one scale: ${day.years.map(([name, value]) => `${name} ${value}`).join(', ')}.`);
+  if (day.news?.available) for (const story of day.news.items.slice(0, 4)) add(`News story, not checked by Fire Atlas: "${story.title}" (${story.outlet}, ${story.day})${story.summary ? `. ${story.summary.slice(0, 220)}` : ''}`);
+  else add('News: no story is shown on this page.');
+  let text = '';
+  for (const line of said) { if (text.length + line.length + 1 > MOST) break; text += `${line}\n`; }
+  return text;
+}
+
+export function whyNoAnswer(why: string | undefined): string {
+  return why === 'busy' ? 'Many people are asking right now. Try again in a minute.' : 'The assistant did not answer. Try again later. The page itself holds all the facts.';
+}

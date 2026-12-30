@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { areaQuery, askAhead, link, useApi, type DayDetail, type DayRecord, type Model, type News, type Seasons, type Weather } from '../api';
 import { INK, RAMPS, SERIES, rampColor } from '../colors';
+import { factsOf } from '../chat';
+import AskDay from '../components/AskDay';
 import Chart, { axis, tip, tipHead, tooltip } from '../components/Chart';
 import PlaceMap from '../map/PlaceMap';
 import { Icon, Panel, Waiting } from '../components/ui';
@@ -142,8 +144,14 @@ export default function DayPage({ selection, version, regions, status, outline, 
   const measured = spot && `${number(Math.abs(spot[1]), 1)}° ${spot[1] < 0 ? 'S' : 'N'}, ${number(Math.abs(spot[0]), 1)}° ${spot[0] < 0 ? 'W' : 'E'}`;
   const pairs = (list: [string, number | null | undefined, number, string][]) => <dl className="day-pairs">{list.filter(item => item[1] != null).map(([name, value, digits, unit]) => <div key={name}><dt>{name}</dt><dd>{number(value!, digits)} {unit}</dd></div>)}</dl>;
   const usualWarmth = air?.usual_warmest_c, rain = air?.rain_week_mm;
-  const sky = air && usualWarmth != null && rain != null && <>{air.warmest_c >= usualWarmth + 2 ? 'It was hotter than usual' : air.warmest_c <= usualWarmth - 2 ? 'It was cooler than usual' : 'It was about as warm as usual'}{rain < 2 ? ', and nearly no rain fell in the week before. Dry plants burn easily.' : rain > 25 ? ', and much rain fell in the week before. Wet plants burn poorly.' : ', with a little rain in the week before.'}</>;
+  const sky = air && usualWarmth != null && rain != null ? `${air.warmest_c >= usualWarmth + 2 ? 'It was hotter than usual' : air.warmest_c <= usualWarmth - 2 ? 'It was cooler than usual' : 'It was about as warm as usual'}${rain < 2 ? ', and nearly no rain fell in the week before. Dry plants burn easily.' : rain > 25 ? ', and much rain fell in the week before. Wet plants burn poorly.' : ', with a little rain in the week before.'}` : null;
   const invented = 'The fires on this page are made up, so there is no real weather or news to show for them.';
+
+  const twoWeeks = rank == null ? 'The two weeks around it cannot be compared with other years yet.' : `The two weeks around it had ${rankName(rank) === 'about usual' ? 'about as much fire as usual' : rankName(rank).replace(/^more/, 'more fire').replace(/^less/, 'less fire')}.`;
+  const amounts = (items: { iso: string; value: number | null }[], text: (iso: string) => string) => items.map(item => [text(item.iso), item.value == null ? 'not known' : amount(item.value)] as [string, string]);
+  const tellAll = () => factsOf({ where: whereName, within: selection.state && !drawn ? country : null, since: record.first.slice(0, 4), made_up: status.synthetic, rating: value && rating ? { name: RATINGS[rating.step].name, share: rating.share } : null, twoWeeks, counts: rows,
+    detail: mine, stands, facts, hours: looks.filter(look => look.count).map(look => `${clockName(look.start)} ${number(look.count)}`), zone: zoneName(clock.zone), weather: weather.data, sky, reasons, news: news.data?.available ? news.data : null,
+    around: amounts(around, iso => dateName(iso.slice(5))), years: amounts(years, iso => iso.slice(0, 4)) });
 
   return <>
     {turn}
@@ -153,12 +161,13 @@ export default function DayPage({ selection, version, regions, status, outline, 
         <span>Fire rating in {where}</span>
         <strong>{value == null ? 'Not known' : value === 0 ? 'No fire seen' : RATINGS[rating!.step].name}</strong>
         <p>{value == null ? 'No satellite data is known for this day, so it has no rating.'
-          : <>{value > 0 && <>More fire than on <b>{Math.min(99, Math.floor(rating!.share))} of every 100 days</b> since {one.data.first.slice(0, 4)}. </>}{rank == null ? 'The two weeks around it cannot be compared with other years yet.' : <>The two weeks around it had {rankName(rank) === 'about usual' ? 'about as much fire as usual' : rankName(rank).replace(/^more/, 'more fire').replace(/^less/, 'less fire')}.</>}</>}</p>
+          : <>{value > 0 && <>More fire than on <b>{Math.min(99, Math.floor(rating!.share))} of every 100 days</b> since {one.data.first.slice(0, 4)}. </>}{twoWeeks}</>}</p>
       </div>
       {rating && value! > 0 && <div><div className="day-scale" role="img" aria-label={`${RATINGS[rating.step].name}, on a scale from very low to very high`}>
         {RATINGS.map((item, i) => <div key={item.name} className={i === rating.step ? 'is-here' : ''}><i style={{ background: colorOf(i) }} /><b>{item.name}</b><small>{i ? `${RATINGS[i - 1].upTo} to ${item.upTo}` : `0 to ${item.upTo}`}</small></div>)}
       </div><p className="day-scale-note">The numbers say how many of every 100 days had less fire, counted on one scale.</p></div>}
     </section>
+    <AskDay key={`${place}${day}`} day={day} name={dayName(day)} facts={tellAll} />
     {mine && mine.places.length > 0 && <Panel title="Where it burned" note="The brighter a cell, the more fire. Zoom in for rivers, towns, streets and buildings.">
       <div className="day-where">
         <PlaceMap key={selection.state ?? ''} query={`${place}&start=${day}&end=${day}`} frame={frame} outline={outline} country={selection.region} skyKey={status.maptiler_key} tall={500} label={`Map of the fire on ${dayName(day)}`} />
