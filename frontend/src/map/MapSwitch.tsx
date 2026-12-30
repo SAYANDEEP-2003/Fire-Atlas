@@ -3,7 +3,7 @@ import { SERIES } from '../colors';
 import type { MapView } from './basemap';
 
 const FIRE: { value: Measure; label: string }[] = [{ value: 'harmonized', label: 'One scale' }, { value: 'modis', label: 'MODIS' }, { value: 'viirs', label: 'VIIRS' }];
-const VIEWS: { value: MapView; label: string; about: string }[] = [{ value: 'normal', label: 'Normal', about: 'Regions, rivers and roads' }, { value: 'satellite', label: 'Satellite', about: 'A picture from space' }];
+const VIEWS: { value: MapView; label: string; about: string }[] = [{ value: 'normal', label: 'Normal', about: 'Regions, rivers and roads' }, { value: 'satellite', label: 'Satellite', about: 'From space, with the same roads and names' }];
 
 /** Which camera's fire the map shows. */
 export default function MapSwitch({ measure, onMeasure, points = false }: { measure: Measure; onMeasure: (measure: Measure) => void; points?: boolean }) {

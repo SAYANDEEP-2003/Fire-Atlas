@@ -3,7 +3,8 @@
  *
  * Normal: a street map with rivers, towns, roads and, close by, single buildings. It is drawn here from the open tiles of
  * OpenFreeMap, which hold what OpenStreetMap knows. Satellite: NASA's Blue Marble from far away and pictures of Sentinel-2
- * nearer, both free. Close by, MapTiler's sharper pictures lie over them when the server has a key for them.
+ * nearer, both free. Close by, MapTiler's sharper pictures lie over them when the server has a key for them. The same roads,
+ * rivers, borders and names as in Normal lie over the pictures, from the same zoom on, in colours that can be read there.
  *
  * The outlines of the countries always come from Fire Atlas itself, so the map stands even when no other site answers.
  */
@@ -56,6 +57,10 @@ export const BASE_BELOW: LayerSpecification[] = [
   ...ROADS.map(item => road(item)[0]), ...ROADS.map(item => road(item)[1]),
   { id: 'base-rails', type: 'line', source: 'streets', 'source-layer': 'transportation', minzoom: 9, filter: only('rail', 'transit'), paint: { 'line-color': '#7d8a99', 'line-width': at([9, .6], [16, 2]), 'line-dasharray': [4, 2.5], 'line-opacity': .7 } },
   { id: 'base-runway', type: 'line', source: 'streets', 'source-layer': 'aeroway', minzoom: 11, filter: only('runway', 'taxiway'), paint: { 'line-color': '#56657a', 'line-width': at([11, 2], [16, 26]) } },
+  // Only over a picture from space: what Normal fills with a colour gets a line around it, so that the picture stays in sight.
+  { id: 'line-water', type: 'line', source: 'streets', 'source-layer': 'water', minzoom: 6, layout: { visibility: 'none', 'line-join': 'round' }, paint: { 'line-color': '#8fd2f7', 'line-width': at([6, .5], [14, 1.6]), 'line-opacity': .8 } },
+  { id: 'line-park', type: 'line', source: 'streets', 'source-layer': 'park', minzoom: 9, layout: { visibility: 'none' }, paint: { 'line-color': '#a8e6a1', 'line-width': at([9, .8], [16, 2]), 'line-dasharray': [3, 2], 'line-opacity': .85 } },
+  { id: 'line-houses', type: 'line', source: 'streets', 'source-layer': 'building', minzoom: 14.5, layout: { visibility: 'none' }, paint: { 'line-color': '#ffffff', 'line-width': at([14.5, .4], [18, 1.2]), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 14.5, 0, 15.5, .5] as any } },
   // Buildings lie flat at first and stand up a little when the reader comes very close.
   { id: 'base-houses', type: 'fill-extrusion', source: 'streets', 'source-layer': 'building', minzoom: 13, filter: ['!=', ['get', 'hide_3d'], true] as any,
     paint: { 'fill-extrusion-color': ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 5], 0, '#3b4c5f', 40, '#526a83', 200, '#7f9bb5'] as any,
@@ -87,6 +92,20 @@ export const BASE_NAMES: LayerSpecification[] = [
 
 const IDS = [...BASE_BELOW, ...BASE_BORDERS, ...BASE_NAMES].map(layer => layer.id);
 const SKY = ['sky-far', 'sky-marble', 'sky-sentinel'];
+/** Areas filled with a colour. They would hide a picture from space. */
+const FILLED = ['base-green', 'base-sand', 'base-built', 'base-park', 'base-water', 'base-sea', 'base-houses'];
+/** Colours that can be read on a picture from space, bright or dark, and paler than any fire. Everything else about these layers is as in Normal. */
+const ON_PICTURE: Record<string, Record<string, unknown>> = {
+  'base-rivers': { 'line-color': '#7fcdf8', 'line-opacity': .9 }, 'base-rails': { 'line-color': '#f1edf7', 'line-opacity': .85 }, 'base-runway': { 'line-color': '#dfe7ef', 'line-opacity': .5 },
+  'base-road-path': { 'line-color': '#d9cfb8' }, 'base-road-small': { 'line-color': '#dcd8ce' }, 'base-road-town': { 'line-color': '#efebe0' },
+  'base-road-second': { 'line-color': '#ebe3cd' }, 'base-road-main': { 'line-color': '#efe3b8' }, 'base-road-fast': { 'line-color': '#f3dc97' },
+  'base-states': { 'line-color': '#fff6df' }, borders: { 'line-color': '#fff6df' },
+  'base-name-street': { 'text-color': '#ffffff' }, 'base-name-house': { 'text-color': '#ffe9c4' }, 'base-name-river': { 'text-color': '#b5e4ff' }, 'base-name-lake': { 'text-color': '#b5e4ff' }, 'base-name-suburb': { 'text-color': '#f0f4f8' },
+  'base-name-village': { 'text-color': '#ffffff' }, 'base-name-town': { 'text-color': '#ffffff' }, 'base-name-state': { 'text-color': '#fff3d6' }, 'base-name-city': { 'text-color': '#ffffff' },
+};
+for (const { id } of BASE_NAMES) Object.assign(ON_PICTURE[id], { 'text-halo-color': 'rgba(5, 10, 16, .92)', 'text-halo-width': 1.9 });
+const PAINT = new Map([...BASE_BELOW, ...BASE_BORDERS, ...BASE_NAMES].map(layer => [layer.id, layer.paint as Record<string, unknown>]));
+
 
 /**
  * MapTiler's sharper pictures, for a server that has a key. The free plan gives 100,000 requests a month, so they come only from
@@ -129,9 +148,9 @@ export const sharpArrived = () => { misses = 0; };
 export async function showView(map: Engine, view: MapView, key?: string | null, wanted: () => boolean = () => true): Promise<boolean> {
   const show = (id: string, on: boolean) => { if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'); };
   const sky = view === 'satellite';
-  // A picture from space keeps only borders and names over it. The free pictures stand at once, and do not wait for MapTiler.
-  for (const id of IDS) if (id !== 'sea' && id !== 'land' && id !== 'borders') show(id, SKY.includes(id) ? sky : !sky || (id.startsWith('base-name') && !/street|house|lake/.test(id)) || id === 'base-states');
-  map.setPaintProperty('borders', 'line-color', sky ? '#e8e2d2' : '#5c7891');
+  // Both views have the same roads, rivers, borders and names. The free pictures stand at once, and do not wait for MapTiler.
+  for (const id of IDS) if (id !== 'sea' && id !== 'land' && id !== 'borders') show(id, SKY.includes(id) || id.startsWith('line-') ? sky : !sky || !FILLED.includes(id));
+  for (const [id, colours] of Object.entries(ON_PICTURE)) if (map.getLayer(id)) for (const [name, value] of Object.entries(colours)) map.setPaintProperty(id, name as any, sky ? value : PAINT.get(id)?.[name]);
   show('sky-sharp', false);
   const good = sky && Boolean(key) && await addSharp(map, key!) && wanted();
   if (good) show('sky-sharp', true);
