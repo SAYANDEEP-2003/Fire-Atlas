@@ -53,6 +53,22 @@ def test_a_question_gets_an_answer_from_the_facts(site, groq):
     assert [item["role"] for item in rest] == ["user", "assistant", "user"] and rest[-1]["content"] == ASKED["question"]
 
 
+def test_a_detailed_answer_keeps_its_parts(site, groq):
+    groq[1].append("\n\n".join(f"Part {i} of the page, told in one sentence." for i in range(14)))
+    assert site.post(ADDRESS, json={**ASKED, "question": "Tell me about it in detail"}).json()["answer"].count("\n") == 13
+    groq[1].append("word " * 2000)
+    long = site.post(ADDRESS, json={**ASKED, "question": "And more?"}).json()["answer"]
+    assert len(long) <= chat.LONGEST and long.endswith("word …")
+    follow = site.post(ADDRESS, json={**ASKED, "question": "Why?", "before": [{"question": "And more?", "answer": long}]})
+    assert follow.status_code == 200
+
+
+def test_it_is_told_to_stay_with_the_page(site, groq):
+    site.post(ADDRESS, json=ASKED)
+    rules = groq[0][0][2]["messages"][0]["content"]
+    assert "Talk only about what this page shows" in rules and "do not answer it" in rules
+
+
 def test_the_same_question_is_asked_once(site, groq):
     assert site.post(ADDRESS, json=ASKED).json() == site.post(ADDRESS, json=ASKED).json()
     assert len(groq[0]) == 1
