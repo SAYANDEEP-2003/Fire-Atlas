@@ -86,13 +86,13 @@ export default function Overview({ selection, regions, status, version, open, ou
       <PlaceMap query={query} frame={frame} outline={outline} country={selection.region} skyKey={status.maptiler_key} label={`Map of the fire in ${name}`} />
     </Panel>
     <div className="pair">
-      <Panel title={years.length ? `One record since ${years[0].period_start.slice(0, 4)}` : 'One record'} note={view === 'one' ? 'Complete years, counted on one scale' : 'Simply added up. The jumps are new satellites, not more fire'}
+      <Panel picture title={years.length ? `One record since ${years[0].period_start.slice(0, 4)}` : 'One record'} note={view === 'one' ? 'Complete years, counted on one scale' : 'Simply added up. The jumps are new satellites, not more fire'}
         action={<Choice label="How to count" value={view} onChange={setView} options={[{ value: 'one', label: 'One scale' }, { value: 'raw', label: 'As reported' }]} />}
         table={{ columns: ['Year', 'One scale', 'MODIS', 'VIIRS'], rows: years.map(row => [row.period_start.slice(0, 4), number(row.harmonized), number(row.modis), number(row.viirs)]) }}>
         {years.length ? <Chart option={yearsOption} height={230} label="Detections per year" /> : <Waiting resource={history} empty="No complete year is stored yet." />}
         {view === 'raw' && <Legend items={[{ color: SERIES.modis, label: 'MODIS' }, { color: SERIES.viirs, label: 'VIIRS' }]} />}
       </Panel>
-      <Panel title={short ? 'Day by day' : 'Month by month'} note="In the chosen period, on one scale"
+      <Panel picture title={short ? 'Day by day' : 'Month by month'} note={`${day(selection.start)} to ${day(selection.end)}, on one scale`}
         table={{ columns: [short ? 'Day' : 'Month', 'One scale', 'MODIS', 'VIIRS', 'Days'], rows: rows.map(row => [short ? day(row.period_start) : monthName(row.period_start), number(row.harmonized, 1), number(row.modis), number(row.viirs), row.covered_days]) }}>
         {rows.length ? <Chart option={monthlyOption} height={230} label="Detections per month in the chosen period" /> : <Waiting resource={monthly} />}
       </Panel>

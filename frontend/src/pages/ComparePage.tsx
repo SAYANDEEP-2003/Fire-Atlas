@@ -74,17 +74,17 @@ function AgainstUsual({ selection, version }: PageProps) {
         <Stat label="Difference" value={signed(data.difference_percent)} note={data.label} />
         <Stat label="Rank" value={data.years_below == null ? '–' : `${data.history.length - data.years_below + 1} of ${data.history.length + 1}`} note="1 is the most fire" />
       </div>
-      <Panel title={`Every ${MONTHS[data.month - 1]}`} note={data.complete ? 'Only years with all days known are shown' : `Days 1 to ${data.through_day} of each year`}
+      <Panel picture title={`Every ${MONTHS[data.month - 1]}`} note={data.complete ? 'Only years with all days known are shown' : `Days 1 to ${data.through_day} of each year`}
         table={{ columns: ['Year', 'On one scale'], rows: [...data.history, { year: data.year, value: data.value }].map(item => [item.year, number(item.value, 1)]) }}>
         <Chart option={historyOption} height={230} label={`${MONTHS[data.month - 1]} in every year`} />
       </Panel>
       <div className="pair">
-        <Panel title="The shape of the year" note="Each month against its own history"
+        <Panel picture title="The shape of the year" note="Each month against its own history"
           table={{ columns: ['Month', String(data.year), 'Usual', 'Middle half'], rows: data.months.map(row => [SHORT_MONTHS[row.month - 1], number(row.current), number(row.median), `${number(row.p25)} to ${number(row.p75)}`]) }}>
           <Chart option={seasonOption} height={250} label="Monthly counts against the usual year" />
           {keys(data.months.some(row => row.median != null))}
         </Panel>
-        <Panel title="Adding up through the year" note="Total since 1 January"
+        <Panel picture title="Adding up through the year" note="Total since 1 January"
           table={{ columns: ['Day', String(data.year), 'Usual'], rows: data.running.map(row => [row.day, number(row.current), number(row.median)]) }}>
           <Chart option={runningOption} height={250} label="Running total through the year" />
           {keys(data.running.some(row => row.median != null))}

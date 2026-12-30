@@ -121,11 +121,11 @@ export default function SideBySide({ what, status, selection }: { what: What; st
         {item.values.map((value, i) => <div key={i} className="versus-line"><span className={`side-letter is-${'AB'[i]}`}>{'AB'[i]}</span><span className="versus-track"><i style={{ width: `${(value ?? 0) / most * 100}%`, background: item.color, opacity: i ? .5 : 1 }} /></span><span className="versus-value">{value == null ? 'not flying' : number(value)}</span></div>)}
       </div>; })}</div>
     </section>
-    <div className="pair">{sides.map((side, i) => <Panel key={i} title={`${'AB'[i]}. ${side.name}`} note={`${nameOf(side.place)}, ${unit}. Both sides use the same height`}
+    <div className="pair">{sides.map((side, i) => <Panel key={i} picture="" title={`${'AB'[i]}. ${side.name}`} note={`${nameOf(side.place)}, ${unit}. Both sides use the same height`}
       table={{ columns: ['From', 'Harmonized', 'MODIS', 'VIIRS'], rows: lines[i][0].map((_, k) => [label(i, k), ...lines[i].map(line => number(line[k]))]) }}>
       <Chart option={sideOption(i)} height={240} label={`MODIS, VIIRS and harmonized fire, ${side.name}`} />
       <Legend items={RECORDS.map(item => ({ color: item.color, label: item.name, kind: 'line' as const }))} /></Panel>)}</div>
-    <Panel title="Laid over each other" note={`One record at a time, ${unit}`} action={<Choice label="Record" value={record} options={RECORDS.map(item => ({ value: item.name, label: item.name }))} onChange={setRecord} />}>
+    <Panel picture={`${record}. ${[...new Set(sides.map(side => nameOf(side.place)))].join(' and ')}`} title="Laid over each other" note={`One record at a time, ${unit}`} action={<Choice label="Record" value={record} options={RECORDS.map(item => ({ value: item.name, label: item.name }))} onChange={setRecord} />}>
       <Chart option={overOption} height={260} label={`${record}: ${sides[0].name} and ${sides[1].name}`} />
       <Legend items={[{ color: RECORDS[chosen].color, label: `A. ${sides[0].name}`, kind: 'line' }, { color: OTHER, label: `B. ${sides[1].name} (dashed)`, kind: 'line' }]} />
     </Panel>

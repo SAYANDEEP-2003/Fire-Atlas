@@ -29,7 +29,7 @@ export default function Satellites({ data, chosen, partly }: { data: SatelliteCo
       series: list.map(item => ({ type: 'line', data: years.map(year => item.years.get(year) ?? null), symbol: 'circle', symbolSize: item.name === chosen ? 8 : 5, itemStyle: { color: item.color }, z: item.name === chosen ? 6 : 3, lineStyle: { color: item.color, width: item.name === chosen ? 3 : 1.6 } })),
     } };
   }), [data, chosen]);
-  return <Panel title="The four satellites, each by itself" note={`Hot spots in each full year, as each satellite reported them${partly ? ', for the whole country' : ''}. Both charts cover the same years, and each has its own height.`}>
+  return <Panel picture title="The four satellites, each by itself" note={`Hot spots in each full year, as each satellite reported them${partly ? ', for the whole country' : ''}. Both charts cover the same years, and each has its own height.`}>
     <div className="pair">{charts.map(({ camera, list, option }) => <div key={camera}><h3 className="report-head">{camera} <span style={{ color: INK.quiet }}>{camera === 'MODIS' ? 'squares of about 1 km' : 'squares of about 375 m'}</span></h3>
       <Chart option={option} height={230} label={`Hot spots per year from ${list.map(item => item.name).join(' and ')}`} /><Legend items={list.map(item => ({ color: item.color, label: item.name, kind: 'line' as const }))} /></div>)}</div>
   </Panel>;
