@@ -178,7 +178,7 @@ function earth(ctx: Ctx, w: number, world: World, ball: Ball, time: number, sun:
   ctx.restore(); ctx.globalAlpha = base;
 }
 
-const CRAFT = [{ name: 'Terra', color: SERIES.modis, tilt: 28, phase: 0 }, { name: 'Aqua', color: SERIES.modis, tilt: -34, phase: 1.9 }, { name: 'Suomi NPP', color: SERIES.viirs, tilt: 62, phase: 3.3 }, { name: 'NOAA-20', color: SERIES.viirs, tilt: -68, phase: 4.8 }];
+const CRAFT = [{ name: 'Terra', color: SERIES.modis, tilt: 28, phase: 0 }, { name: 'Aqua', color: SERIES.modis, tilt: -34, phase: 1.9 }, { name: 'Suomi NPP', over: 'no data after 1 Nov 2026', color: SERIES.viirs, tilt: 62, phase: 3.3 }, { name: 'NOAA-20', color: SERIES.viirs, tilt: -68, phase: 4.8 }];
 /** Four satellites on their way over the poles, each lighting the strip of ground below it. */
 function satellites(ctx: Ctx, ball: Ball, time: number, seen: number, words: boolean) {
   if (seen <= .01) return;
@@ -207,7 +207,8 @@ function satellites(ctx: Ctx, ball: Ball, time: number, seen: number, words: boo
     }
     ctx.save(); ctx.globalAlpha = show; ctx.translate(sx, sy); ctx.rotate(.5 + i); const s = Math.max(4, r * .022);
     ctx.fillStyle = craft.color; ctx.fillRect(-s * 3, -s * .55, s * 2.1, s * 1.1); ctx.fillRect(s * .9, -s * .55, s * 2.1, s * 1.1); ctx.fillStyle = '#f3efe6'; ctx.fillRect(-s * .75, -s * .9, s * 1.5, s * 1.8); ctx.restore();
-    if (words) { ctx.globalAlpha = show; ctx.fillStyle = '#f3efe6'; ctx.font = `600 ${Math.max(11, r * .05)}px "Archivo Variable", sans-serif`; ctx.textAlign = 'left'; ctx.fillText(craft.name, sx + s * 4, sy + s * 2.4); }
+    if (words) { ctx.globalAlpha = show; ctx.fillStyle = '#f3efe6'; ctx.font = `600 ${Math.max(11, r * .05)}px "Archivo Variable", sans-serif`; ctx.textAlign = 'left'; ctx.fillText(craft.name, sx + s * 4, sy + s * 2.4);
+      if (craft.over) { ctx.fillStyle = '#ff9a5c'; ctx.font = `500 ${Math.max(10.5, r * .038)}px "Archivo Variable", sans-serif`; ctx.fillText(craft.over, sx + s * 4, sy + s * 2.4 + Math.max(13, r * .052)); } }
   });
   ctx.globalAlpha = 1;
 }

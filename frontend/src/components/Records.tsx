@@ -22,7 +22,7 @@ export default function Records({ status, region }: { status: Status; region: st
           <i className="record-all" style={{ left: `${place(record.first)}%`, right: `${100 - place(record.last ?? status.today)}%`, background: color }} />
           {have && have.last > start && <i style={{ left: `${place(start)}%`, width: `${place(have.last) - place(start)}%`, background: color }} title={`Stored: ${day(start)} to ${day(have.last)}`} />}
         </div>
-        <span className="record-first"><b>{day(record.first)}</b>{record.last && <small>ends {day(record.last)}</small>}<small>launched {day(record.launched)}</small>{record.first_picture && <small>first picture {day(record.first_picture)}</small>}</span>
+        <span className="record-first"><b>{day(record.first)}</b>{record.last && <small className="is-over">no data after {day(record.last)}</small>}<small>launched {day(record.launched)}</small>{record.first_picture && <small>first picture {day(record.first_picture)}</small>}</span>
       </div>;
     })}
     <div className="record years-row" aria-hidden="true"><span /><div className="record-track">{years.map(year => <em key={year} style={{ left: `${place(`${year}-01-01`)}%` }}>{year}</em>)}</div><span /></div>

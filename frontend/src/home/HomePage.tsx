@@ -143,6 +143,8 @@ export default function HomePage({ selection, regions, status, version, open, ex
   // A satellite lights up on its first day in the picture. The text says when its record really begins, also while the older years are still loading.
   const since = (text: string) => String(Date.parse(text < firstDay ? firstDay : text) / 86400000);
   const joined = status.records.filter(record => record.first <= extent.last);
+  // A satellite that has ended says so, wherever the page names it. The others go on.
+  const ended = joined.filter(record => record.last && record.last < extent.last);
   const land = status.whole_world ? 'the whole world' : regions.length === 1 ? regions[0].name : `${regions.length} countries`;
   return <div className="home" ref={page}>
     <div className={`film ${quiet ? 'is-still' : ''} ${endless() ? 'is-endless' : ''}`} ref={film} style={quiet ? undefined : { height: `${(WHOLE + 1) * 100}vh` }}>
@@ -151,11 +153,11 @@ export default function HomePage({ selection, regions, status, version, open, ex
         <div className="film-text is-hero"><span>MODIS and VIIRS hot spots, together</span><h1>Fire Atlas</h1><p>Fire seen from space, counted on one scale.</p>
           <div><button className="button" onClick={() => ask.current?.scrollIntoView({ behavior: quiet ? 'auto' : 'smooth', block: 'center' })}>Choose a place and a time</button></div><i aria-hidden="true">Scroll</i></div>
         <div className="film-text"><span>What it is</span><h2>A map and a calendar of fire</h2><p>Fire Atlas shows where it burned, on which day, and whether that was more or less than usual. It holds {land}.</p></div>
-        <div className="film-text"><span>How it works, 1</span><h2>Four satellites look for heat</h2><p>Terra and Aqua carry a camera called <b className="is-modis">MODIS</b>. Suomi NPP and NOAA-20 carry a newer one called <b className="is-viirs">VIIRS</b>. Ground that is much hotter than the ground around it is reported as a hot spot.</p></div>
+        <div className="film-text"><span>How it works, 1</span><h2>Four satellites look for heat</h2><p>Terra and Aqua carry a camera called <b className="is-modis">MODIS</b>. Suomi NPP and NOAA-20 carry a newer one called <b className="is-viirs">VIIRS</b>. Ground that is much hotter than the ground around it is reported as a hot spot.</p>{ended.map(record => <p key={record.satellite} className="film-over"><b>{record.satellite}</b> stopped sending data after {day(record.last).replace(/ /g, '\u00a0')}.</p>)}</div>
         <div className="film-text"><span>How it works, 2</span><h2>One fire, two different counts</h2><p>MODIS sees squares of about 1 km. VIIRS sees much smaller ones, so it reports the same fire many more times. More hot spots do not mean more fire.</p></div>
         <div className="film-text"><span>How it works, 3</span><h2>So everything goes on one scale</h2><p>Fire Atlas compares the days that both cameras saw, place by place and month by month. Then each VIIRS hot spot counts for what it is worth in MODIS hot spots.</p></div>
         <div className="film-text"><span>From when to when</span><h2>Every day from {day(firstDay).replace(/ /g, '\u00a0')} to {day(extent.last).replace(/ /g, '\u00a0')}</h2><p>Each ring is a year, and each light is a day. The brighter it is, the more fire.{firstDay > begin && ' The thin lines are older years that are not loaded yet.'}</p>
-          <ul>{joined.map(record => <li key={record.satellite} data-day={since(record.first)} className={record.sensor === 'MODIS' ? 'is-modis' : 'is-viirs'}><b>{record.satellite}</b> since {day(record.first)}{record.last && `, until ${day(record.last)}`}</li>)}</ul></div>
+          <ul>{joined.map(record => <li key={record.satellite} data-day={since(record.first)} className={record.sensor === 'MODIS' ? 'is-modis' : 'is-viirs'}><b>{record.satellite}</b> since {day(record.first)}{record.last && <em>, no data after {day(record.last).replace(/ /g, '\u00a0')}</em>}</li>)}</ul></div>
       </div>
     </div>
 
