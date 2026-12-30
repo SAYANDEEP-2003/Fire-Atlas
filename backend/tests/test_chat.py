@@ -63,10 +63,12 @@ def test_a_detailed_answer_keeps_its_parts(site, groq):
     assert follow.status_code == 200
 
 
-def test_it_is_told_to_stay_with_the_page(site, groq):
-    site.post(ADDRESS, json=ASKED)
+def test_it_is_told_what_it_may_talk_about(site, groq):
+    site.post(ADDRESS, json={**ASKED, "question": "Who are you?"})
     rules = groq[0][0][2]["messages"][0]["content"]
-    assert "Talk only about what this page shows" in rules and "do not answer it" in rules
+    assert "You are the flame of Fire Atlas" in rules and "Team Beyond Gravity" in rules and "It is not a website of NASA" in rules
+    assert "General questions about the subject" in rules and "Anything else" in rules and "you do not answer" in rules
+    assert "about this day from the facts only" in rules
 
 
 def test_the_same_question_is_asked_once(site, groq):
