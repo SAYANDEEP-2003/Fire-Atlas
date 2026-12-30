@@ -178,14 +178,16 @@ For each year, the season starts when a tenth of its fire has happened, ends whe
 
 | Page | What it shows |
 |---|---|
-| Home | How two sensors become one record, told in scenes that move as you scroll. At the end you choose a country and a month, or take a guided tour |
+| Home | How two sensors become one record, told in scenes that move as you scroll. At the end you choose a country and a month, or take [the tour](#the-tour) |
 | Overview | Whether the last month had more fire than usual, a globe with the fire on it, the place on a map, and every year on one scale |
-| Map | The whole Earth. From far away fire is a soft glow, closer it becomes a honeycomb, and close by you see single hot spots between streets and buildings |
+| Map | The whole Earth. From far away fire is a soft glow, closer it becomes a honeycomb, and close by you see single hot spots between streets and buildings. Draw an area to see every hot spot in it, month by month |
 | Calendar | One year at a time. A month opens its days, and a day opens a page of its own |
-| A day | Where it burned and at what hours, how it compares with other years, likely reasons, the weather, the news, and [a flame that explains the page](#the-flame-on-the-page-of-a-day-optional) |
+| A day | A page to read: the rating of the day, where it burned and at what hours, how it compares with other years, likely reasons, the weather, the news, and [a flame that explains the page](#the-flame-on-the-page-of-a-day-optional) |
 | Compare | Two months, years, date ranges or places side by side, or a month against its usual |
 | One scale | How MODIS and VIIRS become one record, how exact that is, and when each satellite was launched and began its fire record |
-| Downloads | The numbers as CSV files, and a [region report](#the-region-report): an illustrated PDF of about 12 pages |
+| Downloads | The numbers as CSV files, and a [region report](#the-region-report): an illustrated PDF of about 12 pages, prepared while you read |
+
+Every list can be typed into as well as picked from, dates too: "Ind" finds India, and "5 Mar 2024" is a date. The area that you study goes with you from page to page, also one that you drew.
 
 Charts have a button that saves them as a picture, with title, place, colours and source. To choose an area of your own, draw it on the map, or open Layers there and type a latitude and a longitude.
 
@@ -193,11 +195,19 @@ The pages fit a laptop, a tablet and a phone, upright and sideways. The address 
 
 The map shows streets from OpenStreetMap and satellite pictures from NASA and Sentinel-2, all free and without a key. Roads, rivers, borders and names are the same in Normal and Satellite; only what lies under them changes. With a free key of your own, close views in Satellite use [MapTiler's sharper pictures](#sharper-satellite-pictures-optional).
 
-On the page of a day, the weather and the news belong to the place that you chose, anywhere on Earth. If you asked for a time, the weather of that hour comes first. A news story is shown only if its headline or the publisher's own short description is about fire in that place. It has its link. What is in another language is translated and marked.
+On the page of a day, the weather and the news belong to the place that you chose, anywhere on Earth. If you asked for a time, the weather of that hour comes first. A news story is shown only if its headline or the publisher's own short description is about fire, or the heat, drought or smoke that go with it, in that place. Forest and field fires come first. It has its link. What is in another language is translated and marked. When there is no such story, the page says so, and shows none from somewhere else.
 
 ### The region report
 
 Choose a country, a state or an area of your own and up to twelve months. Fire Atlas then draws a PDF that anyone can read: where it burned and when, the busiest places from close by, the fire season, every day, each month against its usual, the strongest hot spots, places that burn all year, and every year since 2000. MODIS, VIIRS and the common scale stand side by side.
+
+### The tour
+
+The tour begins on Home and explains the whole website to a first visitor in nine short parts: every page, every button of the map, and the flame. Each part can be opened by itself.
+
+### Many visitors at once
+
+The server is small, so it works on a few questions at a time and lets the others wait a moment. When the same question comes from many visitors, it is worked out once. A full line gets the answer "busy" with a time to come back, and the page then asks again by itself. On a copy of the website with made-up fires, 150 visitors who all came in the same second got all of their 1,800 answers, half of them in a tenth of a second.
 
 ## Tech stack
 
@@ -232,9 +242,11 @@ fire-atlas/
 │   │   ├── demo.py               the made-up data set with a known answer
 │   │   ├── main.py, cli.py       the web app, and the commands for the terminal
 │   │   ├── reading.py, kept.py   connections that only read, and views in Redis
+│   │   ├── crowd.py              many visitors at once
 │   │   ├── security.py, roles.py what protects the public website and its database
 │   │   ├── outside.py, asking.py weather of a place on a day, and questions to free services
 │   │   ├── news.py, about.py     news of a place on a day, and whether a story is about fire there
+│   │   ├── shelf.py              news that was found before, kept on the disk
 │   │   ├── summaries.py          a publisher's own headline and short description
 │   │   ├── translate.py          headlines in English
 │   │   ├── chat.py               the answers of the flame, by a model at Groq
@@ -328,13 +340,13 @@ Without a key, Satellite uses free pictures at every zoom. With one, MapTiler's 
 
 ### Headlines from other languages, optional
 
-Without a key, the news shows stories in English. With a key of [Azure Translator](https://azure.microsoft.com/products/ai-services/ai-translator) in its free tier F0, headlines and summaries in other languages come in English too. Add it to the file `.env`: `TRANSLATOR_KEY=your-key`.
+Without a key, the news shows stories in English. With a key for [the flame](#the-flame-on-the-page-of-a-day-optional), its model also translates headlines and summaries. With a key of [Azure Translator](https://azure.microsoft.com/products/ai-services/ai-translator) in its free tier F0, Azure does it. Add it to the file `.env`: `TRANSLATOR_KEY=your-key`.
 
 ### The flame on the page of a day, optional
 
-With a key of [Groq](https://console.groq.com/keys), a small flame sits at the bottom right of the page of a day, and on no other page. It waves, and after a long quiet time it falls asleep. A click opens a small window with ready questions and a line to type your own. The flame looks up the answer on its laptop and then tells it, in writing.
+With a key of [Groq](https://console.groq.com/keys), a small flame sits at the bottom right of the page of a day, and on no other page. It waves, and after a long quiet time it falls asleep. A click opens a small window with ready questions and a line to type your own, or to speak it: the browser turns speech into text, and nothing is sent before you press send. The flame looks up the answer on its laptop and then tells it, in writing.
 
-It explains the figures on that page and takes them from nowhere else, in a few sentences or in detail. It also answers general questions about itself, about Fire Atlas and about NASA's fire data. Other questions it turns down in a friendly way. A button in the window keeps it still, and it stays still for visitors who switched animations off on their device. Groq's free tier needs no card and allows a few questions a minute. Without a key there is no flame.
+It explains the figures on that page and takes them from nowhere else, in a few sentences or in detail. It also answers general questions about itself, about Fire Atlas and about NASA's fire data. Other questions it turns down in a friendly way. It stays still for visitors who switched animations off on their device. Groq's free tier needs no card and allows a few questions a minute. Without a key there is no flame.
 
 1. Make a free account at Groq and a key.
 2. Add it to the file `.env`: `GROQ_API_KEY=your-key`. It stays on the server. The browser never gets it.
@@ -406,6 +418,23 @@ The newest day comes first.
 
 ### December 31, 2026
 
+- **Added:** every list can be typed into as well as picked from, and dates can be typed
+- **Added:** the area of your study goes with you to Calendar, Compare and Downloads, also one that you drew. In Compare, each side chooses its own region and dates
+- **Added:** Hot spots on the map shows every hot spot in an area that you draw, for MODIS, VIIRS or both, month by month. A card then lets you study the area or remove it
+- **Added:** the tools of the map fold to their pictures, full screen has a way back, and a small "i" says where the map comes from
+- **Added:** questions to the flame can be spoken
+- **Added:** a tour in nine parts that explains every page, every button and the flame
+- **Added:** headlines in other languages are translated by the model of the flame when there is no translator
+- **Added:** a waiting line for many visitors at once. The same question is worked out once, and a page asks again by itself when the server is busy
+- **Added:** the import stops before the disk is full, and says so
+- **Changed:** the ring on Home is drawn anew: each day is a small tile, and strong fire glows
+- **Changed:** the page of a day is for reading only. The flame greets by the time of day and no longer has a pause button
+- **Changed:** news is only about fire, heat, drought and smoke, never politics, films or sport, and only from the chosen place and dates. Forest and field fires come first
+- **Changed:** the region report is drawn in half the time, is half as large, and is prepared while Downloads is open. The last ones are kept
+- **Changed:** the note that the record is still loading goes by itself once the whole record is there and on one scale
+- **Changed:** the server answers pages at this website's own address on Vercel, and no longer at every address there that begins with `fire-atlas`
+- **Fixed:** news that was there but did not show: the archive is asked again in the background, packed pages can be read, a story stays when its paper cannot be opened, and what was found is kept after a restart
+- **Fixed:** a very large drawn area shows an even part of its hot spots, where it showed an error
 - **Added:** a button that saves a chart, or the calendar of all days, as a picture with its title, place, colours and source
 - **Added:** a latitude and a longitude choose the area around that point on the map
 - **Added:** the flame also answers general questions about itself, about Fire Atlas and about NASA's fire data
@@ -520,7 +549,7 @@ The newest day comes first.
 
 - **Fire data:** [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/), part of NASA's Earth Science Data and Information System. NASA does not endorse this project.
 - **Weather:** [NASA POWER](https://power.larc.nasa.gov/), and [Open-Meteo](https://open-meteo.com/) (CC BY 4.0) as the second source.
-- **News:** [the GDELT Project](https://www.gdeltproject.org/). Fire Atlas shows the headline, the publisher's own short description and the link. Headlines in other languages are translated with Azure Translator.
+- **News:** [the GDELT Project](https://www.gdeltproject.org/). Fire Atlas shows the headline, the publisher's own short description and the link. Headlines in other languages are translated with Azure Translator, or by the model of the flame.
 - **Likely reasons outside India:** van der Werf and others, [Global fire emissions estimates during 1997-2016](https://doi.org/10.5194/essd-9-697-2017). The sources for India and for gas burned at oil fields are named in `frontend/src/reasons.ts`.
 - **Answers of the flame:** open models by OpenAI, run by [Groq](https://groq.com/). They can be wrong. The flame itself is our own drawing.
 - **Honeycomb:** [H3](https://h3geo.org/), Apache License 2.0.

@@ -34,6 +34,8 @@ python -m fireatlas.cli import-file fire_archive.csv India NOAA20 2024-01-01 202
 ## The import of the whole world
 
 - **Newest first.** The last 90 days come first, then one year after the other back to November 2000. After each step the common scale is brought up to date, so the site is useful early.
+- **It leaves room.** It looks at the disk before each month and stops while 3 GB are still free. The website goes on with what is stored.
+- **It says when it is done.** The record counts as whole after a round has gone through to its end and put everything on one scale. Until then the pages say how much is there.
 - **It can stop at any time.** What is stored is written down day by day in `coverage`. After a restart the import looks at what is missing and goes on there.
 - **It stays inside NASA's limit** of 5,000 transactions in ten minutes. It asks NASA how much is used, and waits when it has to.
 - **A request that fails** is asked again day by day. What still fails is tried again in the next round.
@@ -82,7 +84,9 @@ New data arrives often while old years load, so it does not empty Redis:
 
 1. After a merge, every kept answer counts as older.
 2. An older answer is given at once, with the header `X-Older: 1`, and worked out again right after that. The page asks once more a few seconds later and shows the new figures.
-3. The forty views that people asked for last are renewed before anybody asks again.
+3. The eighty views that people asked for last are renewed before anybody asks again.
+
+Redis or not, the same question from several visitors at the same moment is worked out once.
 
 The pages help too. As soon as a country, a month or a day is chosen, the figures of the next page are asked for, before it opens. The browser remembers answers for ten minutes, so a page that was open before opens at once.
 
@@ -90,12 +94,14 @@ The pages help too. As soon as a country, a month or a day is chosen, the figure
 
 The news comes from the [GDELT Project](https://www.gdeltproject.org/), which allows any use of its data if it is named and linked. Fire Atlas asks two sources of it, both free and without a key:
 
-- **Its search**, for stories since 2017 in 65 languages. It takes one question every few seconds and does not answer every time, so the question goes on in the background.
-- **Its daily files**, since April 2013. Each lists the events of one day with their place and the address of a story. Fire Atlas keeps only the stories with a word of fire in their address, and reads the headline from the page.
+- **Its search**, for stories since 2017 in 65 languages. It takes one question every few seconds and does not answer every time, so the question goes on in the background, up to eight times, also when nobody waits for it.
+- **Its daily files**, since April 2013. Each lists the events of one day with their place and the address of a story. Fire Atlas keeps only the stories with a word of fire, heat, drought or smoke in their address, and reads the headline from the page. When a page cannot be opened, the words of its address stand for the headline, and the page of the day says so.
 
 A search finds words anywhere in a page, also in its menu. So every story is judged by its headline and its publisher's short description, after translation if it is in another language:
 
-1. It has to be about fire. "Ceasefire", "open fire" and a fired manager are not.
+1. It has to be about fire, heat, drought or smoke. "Ceasefire", "open fire", a fired manager, films, sport and politics are not. Fires on the land come first, and a fire in a building comes last.
 2. It has to name the place, or a state, district or town inside it. Places with the same name are kept apart: a story about Lahore is not about India's Punjab.
 
-What does not pass is left out. When nothing is left, the page says so and shows stories about the country, with its name.
+What does not pass is left out. When nothing is left, the page says that no news is available for this place and date. It shows no story from another place. When a source gave no answer, the page says that instead.
+
+What was found stays in a small file on the server, so a restart forgets nothing.
