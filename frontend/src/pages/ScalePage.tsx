@@ -59,7 +59,8 @@ export default function ScalePage({ selection, version, status }: PageProps) {
   const silent = Object.entries(model.silent_days ?? {});
   return <>
     <div className="sat-choice" role="group" aria-label="Satellite">{(['MODIS', 'VIIRS'] as const).map(camera => <div key={camera}><span><i style={{ background: SERIES[camera === 'MODIS' ? 'modis' : 'viirs'] }} />{camera}</span>
-      <div>{MISSIONS.filter(item => item.camera === camera).map(item => <button key={item.name} aria-pressed={wanted === item.name} onClick={() => setWanted(item.name)}><b>{item.name}</b><small>{item.about}</small></button>)}</div></div>)}</div>
+      <div>{MISSIONS.filter(item => item.camera === camera).map(item => <button key={item.name} aria-pressed={wanted === item.name} onClick={() => setWanted(item.name)}><b>{item.name}</b><small>{item.about}</small>{item.ended && <small className="is-over">{item.ended}</small>}</button>)}</div></div>)}</div>
+    {wanted === 'Suomi NPP' && <div className="notice"><p><b>Suomi NPP stopped sending data after 1 November 2026.</b> NASA <a href="https://www.earthdata.nasa.gov/news/blog/transitioning-from-suomi-npp-viirs-omps-what-firms-users-need-know" target="_blank" rel="noreferrer">ended its data</a> the next day, so no later data is available from it. NOAA-20 carries the same camera and goes on.</p></div>}
     {yardstick ? <div className="stats">
       <Stat label={`Hot spots from ${wanted}`} color={SERIES.modis} value={mine ? number(mine.months.reduce((sum, item) => sum + item[1], 0)) : '–'} note={mine ? `On ${number(mine.days)} days since ${monthName(`${mine.months[0][0]}-01`)}` : undefined} />
       <Stat label="Share of all MODIS hot spots" value={both ? `${number(sumOf(wanted, since) / both * 100)}%` : '–'} note="Since both MODIS satellites fly, July 2002" />
