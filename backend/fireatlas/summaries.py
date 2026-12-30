@@ -25,6 +25,7 @@ import ssl
 import threading
 import time
 import urllib.parse
+import zlib
 from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 
@@ -110,13 +111,15 @@ def fetch(url: str) -> tuple[bytes, str]:
                 url = urllib.parse.urljoin(url, answer.getheader("Location") or "")
                 continue
             kind = answer.headers
-            if answer.status != 200 or kind.get_content_type() not in {"text/html", "application/xhtml+xml"} or answer.getheader("Content-Encoding", "identity") != "identity":
+            if answer.status != 200 or kind.get_content_type() not in {"text/html", "application/xhtml+xml"} or (packing := answer.getheader("Content-Encoding", "identity").lower()) not in {"identity", "gzip", "deflate"}:
                 raise NotAllowed(f"no page: {answer.status}")
             body = b""
+            # Some papers pack every page, also when nobody asked for it. No more is unpacked than is read.
+            unpack = zlib.decompressobj(47) if packing != "identity" else None
             while len(body) < LARGEST and time.monotonic() < until and b"</head" not in body[-70_000:]:
                 if not (more := answer.read1(65_536)):
                     break
-                body += more
+                body += unpack.decompress(more, LARGEST) if unpack else more
             return body[:LARGEST], kind.get_content_charset() or ""
         finally:
             clock.cancel()
@@ -137,7 +140,7 @@ class _Head(HTMLParser):
         if tag == "meta":
             facts = dict(attrs)
             name = (facts.get("property") or facts.get("name") or "").lower()
-            if name in {"og:description", "description", "twitter:description", "og:title", "og:site_name"} and facts.get("content"):
+            if name in {"og:description", "description", "twitter:description", "og:title", "twitter:title", "og:site_name"} and facts.get("content"):
                 self.found.setdefault(name, facts["content"] or "")
 
     def handle_data(self, data: str) -> None:
@@ -192,12 +195,13 @@ def _description(found: dict[str, str], title: str) -> str | None:
 
 def _headline(found: dict[str, str], host: str) -> str | None:
     """The headline without the name of the paper, which many pages put behind it."""
-    text = _line(found.get("og:title") or found.get("title", ""))
+    text = _line(found.get("og:title") or found.get("twitter:title") or found.get("title", ""))
     begin, mark, end = max((text.rpartition(mark) for mark in (" | ", " - ", " – ", " — ", " :: ")), key=lambda parts: len(parts[0]))
     paper = re.sub(r"\W", "", end).casefold()
     if mark and len(begin) >= 15 and paper and (paper in re.sub(r"\W", "", host).casefold() or paper == re.sub(r"\W", "", found.get("og:site_name", "")).casefold()):
         text = begin.strip()
-    return text[:240] if len(text) >= 15 else None
+    # A whole headline in Chinese, Japanese or Korean takes few signs.
+    return text[:240] if len(text) >= (6 if re.search(r"[\u0e00-\u0eff\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]", text) else 15) else None
 
 
 def _head(body: bytes, code: str) -> dict[str, str]:

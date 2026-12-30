@@ -34,7 +34,7 @@ class Sources:
 
 
 @pytest.fixture
-def sources(monkeypatch):
+def sources(monkeypatch, tmp_path):
     here = Sources()
 
     def ask(address, values, seconds=0):
@@ -58,6 +58,8 @@ def sources(monkeypatch):
     monkeypatch.setattr(news, "PAUSE", 0)
     monkeypatch.setattr(news, "_questions", {})
     monkeypatch.setattr(news, "_searching", ThreadPoolExecutor(1))
+    monkeypatch.setattr(news, "_filed", {})
+    monkeypatch.setenv("FIREATLAS_DATA_DIR", str(tmp_path))
     for name in ("_days", "_listed", "_pages", "_chosen"):
         monkeypatch.setattr(news, name, asking.Remembered(50, 1))
     monkeypatch.setenv("PUBLIC_SITE", "")
@@ -72,19 +74,19 @@ def test_the_landslide_in_poonch_is_not_shown_for_odisha(sources):
     sources.pages["https://www.paper1.example/story"] = (headline, description)
     answer = sources.get()
     assert (answer["available"], answer["items"], answer["why"], answer["place"], answer["unfinished"]) == (False, [], "not about", "Odisha", False)
-    assert '"Orissa"' in sources.asked[0]["query"] and '"India"' in sources.asked[1]["query"]
+    assert '"Orissa"' in sources.asked[0]["query"] and len(sources.asked) == 1
 
 
-def test_fires_in_the_place_come_first_and_then_the_country(sources):
+def test_fires_on_the_land_come_first_and_another_place_is_never_shown(sources):
     sources.search = [article("Fire guts market in Cuttack", 1), article("Troops open fire in Odisha", 2), article("Heat wave goes on", 3), article("Forest fire in Odisha", 4), article("Forest fire in Odisha!", 5)]
     sources.pages["https://www.paper3.example/story"] = (None, "The heat wave has led to forest fires in Koraput and Rayagada, officials said.")
     answer = sources.get()
     assert [item["title"] for item in answer["items"]] == ["Heat wave goes on", "Forest fire in Odisha", "Fire guts market in Cuttack"] or [
         item["title"] for item in answer["items"]] == ["Forest fire in Odisha", "Heat wave goes on", "Fire guts market in Cuttack"]
     assert answer["place"] == "Odisha" and answer["items"][0]["outlet"] == "paper4.example" and answer["items"][0]["day"] == "2026-06-13"
-    wider = sources.get("Kerala")
-    assert wider["available"] and wider["place"] == "India" and len(wider["items"]) == 3
-    assert sources.get("Kerala", "Peru")["why"] == "not about"
+    empty = sources.get("Kerala")
+    assert (empty["available"], empty["items"], empty["why"], empty["place"], empty["unfinished"]) == (False, [], "not about", "Kerala", False)
+    assert len(sources.get("India", None)["items"]) == 3
     assert len({str(values) for values in sources.asked}) == len(sources.asked)                       # no question twice
 
 
@@ -101,22 +103,26 @@ def test_the_daily_files_answer_when_the_search_does_not(sources):
     assert [(item["title"], item["summary"], item["url"]) for item in answer["items"]] == [("Forest fire spreads in Similipal", "Flames were seen on the hills since Friday, the forest office said.", urls[0]),
                                                                                           ("Massive fire in Odisha factory", None, urls[3])]     # no headline is made from an address
     assert answer["unfinished"] and answer["source"] == "GDELT" and answer["source_url"] == "https://www.gdeltproject.org/"
-    assert [address[-23:-15] for address in sources.fetched] == [f"202606{n}" for n in range(12, 19)]
+    assert sorted(address[-23:-15] for address in sources.fetched) == [f"202606{n}" for n in range(12, 19)]
     sources.get("Kerala")
     assert sum("20260613" in address for address in sources.fetched) == 1                              # one file serves every place
 
 
-def test_a_search_without_an_answer_goes_on_by_itself(sources):
+def test_a_search_without_an_answer_goes_on_by_itself(sources, monkeypatch):
     turns = iter([None, None, [article("Forest fire in Odisha")]])
     sources.search = lambda values: next(turns)
+    monkeypatch.setattr(news, "PAUSE", .1)
+    monkeypatch.setattr(news, "WAIT", .02)
     first = sources.get()
-    assert (first["available"], first["unfinished"], first["why"], first["place"]) == (False, True, "busy", "Odisha")       # and not yet a story about the whole country
-    for _ in range(3):
-        answer = sources.get()
+    assert (first["available"], first["unfinished"], first["why"], first["place"]) == (False, True, "busy", "Odisha")       # it is not said that there is no news
+    time.sleep(.6)                                                                                    # nobody asks in between
+    answer = sources.get()
     assert answer["available"] and not answer["unfinished"] and len(sources.asked) == 3
     sources.search = None
-    for _ in range(news.TRIES + 2):
-        last = sources.get("Peru", None)
+    monkeypatch.setattr(news, "PAUSE", 0)
+    sources.get("Peru", None)
+    time.sleep(.3)
+    last = sources.get("Peru", None)
     assert (last["unfinished"], last["why"]) == (False, "busy") and len(sources.asked) == 3 + news.TRIES
 
 
@@ -167,3 +173,37 @@ def test_a_broken_file_is_no_error(sources):
     sources.files = {"20260612": b"not a zip", "20260613": daily(("https://a.example/forest-fire-odisha", "Odd"))[:80]}
     sources.search = None
     assert sources.get()["available"] is False
+
+
+def test_what_was_read_once_is_kept_over_a_restart(sources, monkeypatch):
+    sources.search = [article("Forest fire in Odisha")]
+    sources.files["20260613"] = daily(("https://b.example/forest-fire-in-odisha-hills-grows.html", "Orissa, India"))
+    assert len(sources.get()["items"]) == 2
+    asked, fetched = len(sources.asked), len(sources.fetched)
+    for name in ("_days", "_listed", "_chosen", "_pages"):
+        monkeypatch.setattr(news, name, asking.Remembered(50, 1))
+    monkeypatch.setattr(news, "_questions", {})
+    assert len(sources.get()["items"]) == 2 and len(sources.asked) == asked
+    assert not any("20260613" in address for address in sources.fetched[fetched:])
+
+
+def test_a_page_that_cannot_be_read_does_not_hide_its_story(sources):
+    sources.search = []
+    sources.files["20260613"] = daily(("https://b.example/india/forest-fire-spreads-in-odisha-hills-20260613.html", "Orissa, India"), ("https://c.example/odisha/fire", "Orissa, India"))
+    items = sources.get()["items"]
+    assert [(item["title"], item["from_address"], item["outlet"]) for item in items] == [("Forest fire spreads in odisha hills", True, "b.example")]
+
+
+def test_a_slow_file_does_not_hold_the_page(sources, monkeypatch):
+    slow = news.get_file
+
+    def get_file(address, seconds=0):
+        time.sleep(.1)
+        return slow(address)
+    monkeypatch.setattr(news, "get_file", get_file)
+    monkeypatch.setattr(news, "FILES_WAIT", .05)
+    sources.files["20260613"] = daily(("https://b.example/forest-fire-spreads-in-odisha-hills", "Orissa, India"))
+    first = sources.get()
+    assert first["unfinished"] and first["why"] == "busy"
+    time.sleep(1.2)
+    assert sources.get()["available"] and not sources.get()["unfinished"]

@@ -1,7 +1,7 @@
 """Which stories are about fire in a place. Every text here is an example, except the landslide in Poonch, which the archive really gave for Odisha."""
 import pytest
 
-from fireatlas.about import fire_in, news_names, place_of
+from fireatlas.about import fire_in, news_names, place_of, topic_in
 
 POONCH = ("Hundreds of vehicles stranded due to massive landslide in Poonch district ; BRO restores NH - 144 after 5 - hour halt. More than 200 small and heavy vehicles were stranded "
           "for several hours due to the road blockage in Poonch district on Saturday after intense weather conditions caused a landslide near Lasana, obstructing the vital NH-144.")
@@ -60,3 +60,14 @@ def test_the_places_of_the_daily_file():
 def test_the_names_that_papers_use():
     assert news_names("São Paulo") == ["São Paulo", "Sao Paulo"] and news_names("Dem. Rep. Korea") == ["North Korea"] and news_names("Москва") == ["Москва"]
     assert news_names("Côte d'Ivoire") == ["Ivory Coast", "Cote d'Ivoire"] and news_names('Punjab" sourcelang:other (a OR b)') == ["Punjab  sourcelang other  a OR b", "Punjab sourcelang other a OR b"]
+
+
+@pytest.mark.parametrize(("headline", "text", "topic"), [
+    ("Forest fire spreads in the hills", "", 3), ("Heat wave goes on", "It has led to forest fires in Koraput.", 3), ("Heatwave grips the plains", "", 2), ("Drought dries the lakes", "", 2),
+    ("Thick smog chokes the city", "", 2), ("Smoke from farms drifts south", "", 2), ("Lightning kills two", "", 2), ("Fire guts market", "", 1), ("Chief minister visits forest fire area", "", 3),
+    ("Opposition slams government over forest fires", "", 0), ("Forest fires become an election issue", "", 0), ("Wildfire movie tops box office", "", 0), ("Actor shares video of forest fire", "", 0),
+    ("Viral video shows bushfire", "", 0), ("Cricket match stopped by smoke", "", 0), ("Missiles hit town, depot on fire", "", 0), ("Troops join fight against forest fire", "", 3), ("Wildfire slams mountain town", "", 3), ("Trailer park burned in wildfire", "", 3),
+    ("California reels from wildfires", "", 3), ("Olympic National Park wildfire grows", "", 3), ("Fire TV deals", "", 0), ("Smoke-free cafes", "", 0), ("Lightning deals today", "", 0),
+    ("Rain and floods", "", 0), ("New phone goes on sale", "A film about a wildfire.", 0), ("Three hundred cases in a week", "Forest fires rose, the forest office said.", 3), ("Leopard seen", "Forest officials spoke of climate change.", 0), ("Shares fall", "Drought hits firms", 0)])
+def test_only_fire_and_what_goes_with_it_is_news(headline, text, topic):
+    assert topic_in(headline, text) == topic

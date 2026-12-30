@@ -82,13 +82,24 @@ class Remembered:
         self.size, self.seconds = size, hours * 3600
         self.kept: OrderedDict = OrderedDict()
         self.lock = threading.Lock()
+        self.finding: dict = {}
 
     def get(self, key, find):
         with self.lock:
             if key in self.kept and self.kept[key][0] > time.monotonic():
                 self.kept.move_to_end(key)
                 return self.kept[key][1]
-        value = find()
+            mine = self.finding.setdefault(key, threading.Lock())
+        # Whoever asks the same meanwhile waits for this answer and does not ask once more.
+        with mine:
+            with self.lock:
+                if key in self.kept and self.kept[key][0] > time.monotonic():
+                    return self.kept[key][1]
+            try:
+                value = find()
+            finally:
+                with self.lock:
+                    self.finding.pop(key, None)
         with self.lock:
             # Something that was not there may come soon; what is there will not change.
             self.kept[key] = (time.monotonic() + (self.seconds if value and value.get("available") else 600 if value.get("why") not in NO_ANSWER else 20), value)
