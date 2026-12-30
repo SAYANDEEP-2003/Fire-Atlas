@@ -16,6 +16,12 @@ def test_running_month_is_compared_with_the_same_days(world):
     assert result["baseline"]["n"] == 8
 
 
+def test_nothing_is_called_usual_with_fewer_than_five_years(world):
+    short = compare_month(world[0], INDIA, first_year=2021)
+    assert (len(short["history"]), short["baseline"], short["level"]) == (3, None, "unknown")
+    assert all("median" not in row for row in short["months"]) and all(row["median"] is None for row in short["running"])
+
+
 def test_words_match_the_numbers():
     history = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
     assert describe(55, history)["level"] == "normal"

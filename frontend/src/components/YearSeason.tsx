@@ -21,7 +21,7 @@ export default function YearSeason({ record, seasons, year, onMonth }: { record:
       animation: false,
       grid: { left: 8, right: 14, top: 34, bottom: 4, containLabel: true },
       tooltip: { ...tooltip, formatter: (items: { dataIndex: number }[]) => { const item = days[items[0].dataIndex]; return tipHead(day(item.iso)) + tip(SERIES.harmonized, 'On one scale', item.value == null ? 'not known' : number(item.value)); } },
-      xAxis: { type: 'category', data: days.map(item => item.iso), ...axis, splitLine: { show: false }, axisLabel: { ...axis.axisLabel, interval: (_: number, text: string) => text.endsWith('-01'), align: 'left', formatter: (text: string) => SHORT_MONTHS[Number(text.slice(5, 7)) - 1] } },
+      xAxis: { type: 'category', data: days.map(item => item.iso), ...axis, splitLine: { show: false }, axisLabel: { ...axis.axisLabel, hideOverlap: true, interval: (_: number, text: string) => text.endsWith('-01'), align: 'left', formatter: (text: string) => SHORT_MONTHS[Number(text.slice(5, 7)) - 1] } },
       yAxis: { type: 'value', ...axis, axisLine: { show: false } },
       series: [{ type: 'bar', data: days.map(item => item.value), barCategoryGap: '12%', itemStyle: { color: SERIES.harmonized } },
         // On its own line, because an area on bars moves to the nearest tick.

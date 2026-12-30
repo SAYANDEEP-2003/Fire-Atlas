@@ -30,6 +30,11 @@ def spread(values: list[float]) -> dict | None:
             "p75": quantile(ordered, .75), "max": ordered[-1]}
 
 
+def usual(values: list[float]) -> dict | None:
+    """What is usual, or nothing while there are too few years to say."""
+    return spread(values) if len(values) >= MIN_YEARS else None
+
+
 def describe(value: float, baseline: list[float]) -> dict:
     """Place a value among the same month of earlier years, in plain terms."""
     stats = spread(baseline)
@@ -113,8 +118,8 @@ def compare_month(db: Store, area: Area, year: int | None = None, month: int | N
     current = total(year, month, through) if through else None
     by_month = []
     for m in range(1, 13):
-        stats = spread([v for y in baseline_years if (v := total(y, m)) is not None])
-        by_month.append({"month": m, **(stats or {"n": 0}), "current": total(year, m)})
+        others = [v for y in baseline_years if (v := total(y, m)) is not None]
+        by_month.append({"month": m, "n": len(others), **(usual(others) or {}), "current": total(year, m)})
 
     # Running total through the year, for "are we ahead of a usual year?"
     running = []
@@ -130,16 +135,16 @@ def compare_month(db: Store, area: Area, year: int | None = None, month: int | N
                 path.append(None if broken else so_far)
         paths[y] = path
     for index in range(0, 365, 5):
-        stats = spread([paths[y][index] for y in baseline_years if paths[y][-1] is not None])
+        stats = usual([paths[y][index] for y in baseline_years if paths[y][-1] is not None])
         moment = date(2001, 1, 1).toordinal() + index
         running.append({"day": date.fromordinal(moment).strftime("%m-%d"),
                         "median": stats["median"] if stats else None, "p25": stats["p25"] if stats else None,
                         "p75": stats["p75"] if stats else None, "current": paths[year][index]})
     result = {"available": current is not None, "measure": measure, "year": year, "month": month,
               "value": current, "through_day": through, "complete": complete, "history": history,
-              "baseline": spread(values), "months": by_month, "running": running}
+              "baseline": usual(values), "months": by_month, "running": running}
     if current is not None:
         result.update(describe(current, values))
         error = expected_error(model, None if area.is_whole else len(area.cells())) if measure == "harmonized" else None
-        result.update(beyond_error(current, result["baseline"]["median"], error) if values else {})
+        result.update(beyond_error(current, result["baseline"]["median"], error) if result["baseline"] else {})
     return result

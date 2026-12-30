@@ -22,7 +22,7 @@ export default function TwoPlaces({ selection, regions, version }: { selection: 
     tooltip: { ...tooltip, formatter: (items: { dataIndex: number }[]) => { const i = items[0].dataIndex; return tipHead(dateName(addDays(START, i).slice(5)))
       + tip(SERIES.harmonized, name, `${number(a[i], 2)}%`) + (b ? tip(OTHER, other!.name, `${number(b[i], 2)}%`) : ''); } },
     xAxis: { type: 'category', data: a.map((_, i) => addDays(START, i).slice(5)), boundaryGap: false, ...axis, splitLine: { show: false },
-      axisLabel: { ...axis.axisLabel, interval: (_: number, text: string) => text.endsWith('-01'), formatter: (text: string) => SHORT_MONTHS[Number(text.slice(0, 2)) - 1] } },
+      axisLabel: { ...axis.axisLabel, hideOverlap: true, interval: (_: number, text: string) => text.endsWith('-01'), formatter: (text: string) => SHORT_MONTHS[Number(text.slice(0, 2)) - 1] } },
     yAxis: { type: 'value', ...axis, axisLine: { show: false }, axisLabel: { ...axis.axisLabel, formatter: (value: number) => `${number(value, 1)}%` } },
     series: [{ type: 'line', data: a, symbol: 'none', lineStyle: { color: SERIES.harmonized, width: 2.4 } },
       ...(b ? [{ type: 'line', data: b, symbol: 'none', lineStyle: { color: OTHER, width: 2, type: [7, 4] } }] : [])],
