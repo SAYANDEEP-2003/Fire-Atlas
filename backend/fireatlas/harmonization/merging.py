@@ -14,7 +14,7 @@ import numpy as np
 from fireatlas import spots
 from fireatlas.database import COLUMNS, Store, from_day, month_of, month_start, to_day
 from fireatlas.harmonization.scale import Scale
-from fireatlas.harmonization.seen import Seen
+from fireatlas.harmonization.seen import Seen, write_seen
 
 BLOCK = 60                                   # a map block is 60 x 60 cells, which is 15 x 15 degrees
 BLOCK_COLUMNS = COLUMNS // BLOCK
@@ -129,9 +129,13 @@ def read_shared(db: Store, satellite: str, year: int) -> np.ndarray:
     return np.concatenate(parts) if parts else np.zeros(0, SHARED)
 
 
-def merge(db: Store, limit: int, years: list[int]) -> None:
-    """Write the merged record of some years. Each year is replaced as a whole or not at all."""
-    scale = Scale(db, limit)
+def merge(db: Store, limit: int, years: list[int], seen: Seen | None = None, shown: Seen | None = None) -> None:
+    """Write the merged record of some years. Each year is replaced as a whole or not at all.
+
+    ``seen`` says which source saw which day, and ``shown`` is what the website is told of it.
+    A year is added to that at the moment when its merged record is there.
+    """
+    scale = Scale(db, limit, seen=seen)
     for year in years:
         span = (to_day(date(year, 1, 1)), to_day(date(year, 12, 31)))
         with db.transaction():
@@ -146,6 +150,9 @@ def merge(db: Store, limit: int, years: list[int]) -> None:
                           FROM part_total GROUP BY region_id, day""")
             db.execute("DELETE FROM changed_year WHERE year = %s", (year,))
             db.execute("DROP TABLE part_total")
+            if seen and shown:
+                shown.flags[:] = shown.with_years([year], seen).flags
+                write_seen(db, shown)
 
 
 def _write(db: Store, year: int, c: Counts, scale: Scale) -> None:

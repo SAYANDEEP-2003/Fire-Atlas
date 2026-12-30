@@ -6,7 +6,7 @@ from datetime import date
 import numpy as np
 
 from fireatlas.database import COLUMNS, ZONE_CELLS, Store, to_day
-from fireatlas.harmonization.seen import read_seen
+from fireatlas.harmonization.seen import Seen, read_seen
 
 AQUA_START = date(2002, 7, 4)
 NO_LIMIT = 10 ** 9
@@ -23,9 +23,9 @@ class Scale:
     without a factor cannot be converted, so its detections count as nothing.
     """
 
-    def __init__(self, db: Store, limit: int, regions: list[int] | None = None) -> None:
+    def __init__(self, db: Store, limit: int, regions: list[int] | None = None, seen: Seen | None = None) -> None:
         self.limit = limit
-        self.seen = read_seen(db, regions)
+        self.seen = seen or read_seen(db, regions)
         # One row more than there are zones: it is for places that had no fire yet when the factors were made.
         stored = {kind: (np.frombuffer(zones, "<i4"), np.frombuffer(k, "<f8").reshape(-1, 12, 2)) for kind, zones, k in
                   db.execute("SELECT kind, zones, k FROM factor")}

@@ -28,10 +28,11 @@ def health() -> dict:
 def status(db: Db) -> dict:
     """What is stored, and whether it is made-up demo data. On a computer of one's own, also what is set up and which import runs."""
     settings = get_settings()
-    known: dict[str, dict] = {}
+    known: dict[str, dict] = {}        # days that are stored but not merged yet are left out, as on every page
     for code, source, first, last, days, early in db.execute("""SELECT code, source, min(day), max(day), count(*),
                                                                        count(*) FILTER (WHERE quality = 'near-real-time')
-                                                                FROM coverage JOIN region ON region.id = region_id GROUP BY 1, 2"""):
+                                                                FROM coverage JOIN region ON region.id = region_id JOIN seen USING (region_id)
+                                                                WHERE day BETWEEN first_day AND first_day + length(flags) - 1 GROUP BY 1, 2"""):
         known.setdefault(code, {})[source] = {"first": from_day(first).isoformat(), "last": from_day(last).isoformat(), "days": days,
                                               "near_real_time_days": early}
     everywhere = known.pop(WORLD, {})        # an import of the whole world counts for every country
