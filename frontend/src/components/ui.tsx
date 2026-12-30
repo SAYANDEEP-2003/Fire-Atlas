@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react';
+import { createContext, useContext, useRef, useState, type ReactNode } from 'react';
+import { savePicture } from '../picture';
 
 const PATHS: Record<string, string> = {
   overview: 'M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-3H4zM14 7h6V4h-6z',
@@ -18,6 +19,7 @@ const PATHS: Record<string, string> = {
   full: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', home: 'M4 11.500 12 5l8 6.500M6.500 10v9h11v-9',
   link: 'M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1',
   tour: 'M6 20V4M6 5h11.500l-2.500 3.700 2.500 3.800H6',
+  picture: 'M4 5h16v14H4zM4 16l5-5 4 4 2.500-2.500L20 17M15.500 9h.01',
   table: 'M4 5h16v14H4zM4 10h16M4 14.500h16M10 10v9',
 };
 export function Icon({ name, size = 18 }: { name: string; size?: number }) {
@@ -26,16 +28,24 @@ export function Icon({ name, size = 18 }: { name: string; size?: number }) {
 
 export interface TableView { columns: string[]; rows: (string | number)[][] }
 
-/** A titled box. With `table`, the reader can switch the chart to its numbers. */
-export function Panel({ title, note, action, table, children, className = '' }: {
-  title: string; note?: ReactNode; action?: ReactNode; table?: TableView; children: ReactNode; className?: string;
+/** The chosen place in words, and whether its data is made up. Saved pictures carry both. */
+export const Shown = createContext({ place: '', made_up: false });
+
+/** A titled box. With `table`, the reader can switch the chart to its numbers. With `picture`, the chart can be saved as a picture. When it shows another place than the chosen one, `picture` names it. */
+export function Panel({ title, note, action, table, picture, children, className = '' }: {
+  title: string; note?: ReactNode; action?: ReactNode; table?: TableView; picture?: boolean | string; children: ReactNode; className?: string;
 }) {
-  const [asTable, setAsTable] = useState(false);
-  return <section className={`panel ${className}`}>
+  const [asTable, setAsTable] = useState(false), [failed, setFailed] = useState(false);
+  const box = useRef<HTMLElement>(null), shown = useContext(Shown);
+  const save = () => { setFailed(false); savePicture(box.current!, typeof picture === 'string' ? picture : shown.place, shown.made_up).catch(() => setFailed(true)); };
+  return <section className={`panel ${className}`} ref={box}>
     <header className="panel-head">
       <div><h2>{title}</h2>{note && <p>{note}</p>}</div>
-      <div className="panel-actions">{action}{table && table.rows.length > 0 && <button className="icon-button" aria-pressed={asTable} title={asTable ? 'Show the chart' : 'Show the numbers'} onClick={() => setAsTable(!asTable)}><Icon name="table" size={16} /><span className="sr-only">{asTable ? 'Show the chart' : 'Show the numbers'}</span></button>}</div>
+      <div className="panel-actions">{action}
+        {picture !== undefined && picture !== false && !asTable && <button className="icon-button" title="Save as a picture" onClick={save}><Icon name="picture" size={16} /><span className="sr-only">Save as a picture</span></button>}
+        {table && table.rows.length > 0 && <button className="icon-button" aria-pressed={asTable} title={asTable ? 'Show the chart' : 'Show the numbers'} onClick={() => setAsTable(!asTable)}><Icon name="table" size={16} /><span className="sr-only">{asTable ? 'Show the chart' : 'Show the numbers'}</span></button>}</div>
     </header>
+    {failed && <p className="notice" role="alert">This browser could not make the picture.</p>}
     {asTable && table ? <div className="table-scroll" tabIndex={0}><table><thead><tr>{table.columns.map(name => <th key={name} scope="col">{name}</th>)}</tr></thead>
       <tbody>{table.rows.map((row, i) => <tr key={i}>{row.map((cell, j) => <td key={j}>{cell}</td>)}</tr>)}</tbody></table></div> : children}
   </section>;

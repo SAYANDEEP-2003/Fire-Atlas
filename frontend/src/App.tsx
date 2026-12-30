@@ -7,7 +7,7 @@ import Empty from './components/Empty';
 import Tour from './components/Tour';
 import HomePage from './home/HomePage';
 import { missing, noAnswers, toClock, toSelection, type Answers } from './home/StartForm';
-import { Icon } from './components/ui';
+import { Icon, Shown } from './components/ui';
 import { day, longDay } from './format';
 import { allOf, dayNeeds, overviewNeeds } from './needs';
 import CalendarPage from './pages/CalendarPage';
@@ -129,6 +129,10 @@ export default function App() {
   const stillChosen = Boolean(chosen && selection && chosen.start === selection.start && chosen.end === selection.end && chosen.region === selection.region && chosen.state === selection.state && !selection.bbox && !selection.polygon);
   const changeChoice = () => { open('home'); setTimeout(() => document.querySelector('.home-ask')?.scrollIntoView({ block: 'center' }), 120); };
   const title = page === 'day' ? longDay(openDay!) : PAGES.find(item => item.id === page)!.label;
+  const shown = useMemo(() => {
+    const country = selection?.region ? status?.regions.find(region => region.code === selection.region)?.name ?? '' : status?.whole_world ? 'The whole world' : 'All imported countries';
+    return { place: !selection ? '' : selection.polygon ? 'Drawn area' : selection.bbox ? `Longitude ${selection.bbox[0]} to ${selection.bbox[2]}, latitude ${selection.bbox[1]} to ${selection.bbox[3]}` : selection.state ? `${selection.state}, ${country}` : country, made_up: Boolean(status?.synthetic) };
+  }, [selection, status]);
   const props: PageProps | null = status && selection ? { selection, setSelection: setWanted, status, regions: status.regions, version, open, states, clock, outline, frame } : null;
   return <div className="shell">
     {busy && <div className="loading-line" role="status"><span className="sr-only">Loading</span></div>}
@@ -142,7 +146,7 @@ export default function App() {
       {props && <div className="top-actions">
         <button className="button quiet small" onClick={() => void copy()} title="Copy a link to this view"><Icon name="link" size={15} /><span>{copied ? 'Copied' : 'Copy link'}</span></button></div>}
     </header>
-    <main id="main" tabIndex={-1} className={props ? `is-${page}` : ''}>
+    <Shown.Provider value={shown}><main id="main" tabIndex={-1} className={props ? `is-${page}` : ''}>
       {loading && loading.percent < 100 && !status?.synthetic && page !== 'home' && <div className="demo-bar" role="status"><b>The record is still loading: {loading.percent}%.</b> The newest years come first, so older dates are not here yet. <a href="/progress">See how far it is</a></div>}
       {status?.synthetic && page !== 'home' && <div className="demo-bar" role="status"><b>Made-up data.</b> These fires are invented and are not NASA observations.</div>}
       {error && <div className="notice is-error" role="alert">{error}<button className="button small" onClick={() => setTick(value => value + 1)}>Try again</button></div>}
@@ -162,7 +166,7 @@ export default function App() {
         {page === 'scale' && <ScalePage {...props} />}
         {page === 'downloads' && <DownloadsPage {...props} />}
       </>}
-    </main>
+    </main></Shown.Provider>
     {touring && props && <Tour open={open} showDay={showDay} lastDay={extent!.last} onClose={leaveTour} />}
     <footer className="foot">
       <p>{extent && !status?.synthetic ? `NASA FIRMS hot spots up to ${day(extent.last)}. ` : ''}A detection is a satellite observation, not a separate fire. Country outlines from Natural Earth.</p>
