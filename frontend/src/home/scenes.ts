@@ -1,13 +1,18 @@
 /** The moving pictures of the Home page. Every scene is drawn from one number, how far the reader has scrolled, so it runs both ways. */
-import { RAMPS, SERIES, rampColor, share } from '../colors';
-import { FIRE, LAKES, RIVERS } from './spots';
+import { RAMPS, SERIES, rampColor, share } from '../colors.ts';
+import { FIRE, LAKES, RIVERS } from './spots.ts';
 
 type Ctx = CanvasRenderingContext2D;
 export type Ring = [number, number][];
-export interface DayLight { year: number; at: number; color: string; size: number }
+/** `at` is how far through its year a day is, from 0 to 1, and `day` counts the days since 1970. */
+export interface DayLight { year: number; at: number; day: number; color: string; size: number }
 /** A line on the ball, with its middle and how far it reaches from there, so that lines behind the Earth are skipped. */
 export interface Line { at: Float32Array; middle: [number, number, number]; reach: number }
-export interface World { rings: Line[]; lakes: Line[]; rivers: Line[]; days: DayLight[]; first: number; last: number }
+export interface World { rings: Line[]; lakes: Line[]; rivers: Line[]; days: DayLight[];
+  /** The years of the innermost and the outermost ring. */
+  first: number; last: number;
+  /** Stretches without data, as years with a fraction: older years that are not loaded yet, and gaps. */
+  blank: [number, number][] }
 
 const RAD = Math.PI / 180, TURN = Math.PI * 2;
 export const clamp = (value: number, low = 0, high = 1) => Math.min(high, Math.max(low, value));
@@ -29,25 +34,31 @@ export const fineLines = (fine: Fine) => {
   const open = (list: number[][]) => list.map(steps => { const made = new Float32Array(steps.length / 2 * 3); let x = 0, y = 0; for (let i = 0, k = 0; i < steps.length; i += 2) { x += steps[i]; y += steps[i + 1]; const spot = onBall(x / 100, y / 100); made[k++] = spot[0]; made[k++] = spot[1]; made[k++] = spot[2]; } return asLine(made); });
   return { rings: open(fine.land), lakes: open(fine.lakes), rivers: open(fine.rivers) };
 };
-export function buildWorld(rings: Ring[], record: { first: string; values: (number | null)[] } | null): World {
+/** Every year has a fixed ring, from the year in which the satellites' record begins. So the picture looks the same however many years are loaded. */
+export function buildWorld(rings: Ring[], record: { first: string; values: (number | null)[] } | null, begin = '2000-11-01'): World {
   const thin = rings.filter(ring => ring.length > 8).map(ring => {
     const kept: number[] = []; let last: [number, number] | null = null;
     for (const [lon, lat] of ring) if (!last || Math.abs(lon - last[0]) + Math.abs(lat - last[1]) > .55) { kept.push(...onBall(lon, lat)); last = [lon, lat]; }
     return new Float32Array(kept);
   }).filter(ring => ring.length >= 12).map(asLine);
-  const days: DayLight[] = []; let first = 0, last = 0;
+  const days: DayLight[] = [], blank: [number, number][] = []; let first = 0, last = 0;
   if (record) {
     const known = record.values.filter((value): value is number => value != null && value > 0).sort((a, b) => a - b), top = known[Math.floor(known.length * .985)] ?? 1;
-    const start = Date.parse(record.first);
+    const start = Date.parse(record.first), place = (time: number): [number, number] => { const year = new Date(time).getUTCFullYear(); return [year, (time - Date.UTC(year, 0, 1)) / 86400000 / 366]; };
+    let empty: number | null = Date.parse(begin) < start ? Date.parse(begin) : null;
+    const close = (time: number) => { if (empty != null) blank.push([place(empty)[0] + place(empty)[1], place(time)[0] + place(time)[1]]); empty = null; };
+    first = Math.min(place(start)[0], place(Date.parse(begin))[0]);
     record.values.forEach((value, i) => {
-      const moment = new Date(start + i * 86400000), year = moment.getUTCFullYear(), at = (moment.getTime() - Date.UTC(year, 0, 1)) / 86400000 / 366;
-      if (!i) first = year;
+      const time = start + i * 86400000, [year, at] = place(time);
       last = year;
+      if (value == null) { empty ??= time; return; }
+      close(time);
       const part = value ? Math.min(1, share(value, top)) : 0;
-      days.push({ year, at, color: part ? rampColor(RAMPS.ember.stops, .12 + .88 * part) : '#1a2735', size: .55 + .75 * part });
+      days.push({ year, at, day: time / 86400000, color: part ? rampColor(RAMPS.ember.stops, .12 + .88 * part) : '#1a2735', size: .55 + .75 * part });
     });
+    close(start + (record.values.length - 1) * 86400000);
   }
-  return { rings: thin, lakes, rivers, days, first, last };
+  return { rings: thin, lakes, rivers, days, first, last, blank };
 }
 
 const lights = new Map<string, HTMLCanvasElement>();
@@ -254,6 +265,13 @@ function rings(ctx: Ctx, world: World, x: number, y: number, size: number, part:
   if (alpha <= .01 || !world.days.length) return;
   const count = world.last - world.first + 1, inner = size * .33, step = (size * .93 - inner) / count, shown = Math.floor(world.days.length * part);
   ctx.save();
+  // A thin line where nothing is loaded. It is no day, and it says nothing about fire.
+  ctx.globalAlpha = alpha; ctx.strokeStyle = '#263a4d'; ctx.lineWidth = Math.max(.7, step * .2);
+  for (const [from, to] of world.blank) {
+    ctx.beginPath();
+    for (let k = 0, steps = Math.max(1, Math.ceil((to - from) * 90)); k <= steps; k++) { const year = mix(from, to, k / steps), angle = year % 1 * TURN - Math.PI / 2, r = inner + (year - world.first) * step; ctx.lineTo(x + Math.cos(angle) * r, y + Math.sin(angle) * r); }
+    ctx.stroke();
+  }
   for (let i = 0; i < shown; i++) {
     const day = world.days[i], angle = day.at * TURN - Math.PI / 2, r = inner + (day.year - world.first + day.at) * step, dot = step * day.size * .62, fresh = clamp((i - shown + 420) / 420);
     ctx.globalAlpha = alpha * mix(.92, 1, fresh); ctx.fillStyle = day.color; const s = dot * (1 + fresh * .7);
