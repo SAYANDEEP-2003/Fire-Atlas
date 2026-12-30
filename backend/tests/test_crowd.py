@@ -30,7 +30,7 @@ def test_only_a_few_are_served_at_once_and_the_rest_is_told_when_to_come_back():
         served = [a for a in answers if a == "answer"]
         refused = [a for a in answers if isinstance(a, HTTPException)]
         assert most == 2 and len(served) == 5 and len(refused) == 4 and all(a.status_code == 503 and int(a.headers["Retry-After"]) > 0 for a in refused)
-        assert await line.once("later", work) == "answer" and not line.going and not line.waiting          # nothing stays taken
+        assert await line.once("later", work) == "answer" and not line.going and not line.inside          # nothing stays taken
         slow = crowd.Crowd(at_once=1, in_line=3, patience=.01)
         first = asyncio.ensure_future(slow.once("a", lambda: asyncio.sleep(.1, "a")))
         await asyncio.sleep(0)

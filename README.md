@@ -435,6 +435,7 @@ The newest day comes first.
 - **Changed:** the server answers pages at this website's own address on Vercel, and no longer at every address there that begins with `fire-atlas`
 - **Fixed:** news that was there but did not show: the archive is asked again in the background, packed pages can be read, a story stays when its paper cannot be opened, and what was found is kept after a restart
 - **Fixed:** a very large drawn area shows an even part of its hot spots, where it showed an error
+- **Fixed:** the waiting line for many visitors also keeps its limit on Python 3.10 and 3.11
 - **Added:** a button that saves a chart, or the calendar of all days, as a picture with its title, place, colours and source
 - **Added:** a latitude and a longitude choose the area around that point on the map
 - **Added:** the flame also answers general questions about itself, about Fire Atlas and about NASA's fire data
