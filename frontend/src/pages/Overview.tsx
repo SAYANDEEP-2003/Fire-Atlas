@@ -4,11 +4,10 @@ import { arrivals } from '../arrivals';
 import { INK, SERIES } from '../colors';
 import Chart, { axis, tip, tipHead, tooltip } from '../components/Chart';
 import Globe from '../components/Globe';
-import { seasonSentence } from '../components/SeasonChart';
 import { VerdictText, YearStrip, headline } from '../components/Verdict';
 import { Choice, Icon, Legend, Panel, Stat, Waiting } from '../components/ui';
 import PlaceMap from '../map/PlaceMap';
-import { compact, day, monthName, number } from '../format';
+import { compact, dateName, day, monthName, number } from '../format';
 import { overviewNeeds } from '../needs';
 import type { PageProps } from './types';
 
@@ -70,7 +69,7 @@ export default function Overview({ selection, regions, status, version, open, ou
       <div className="scene-text">
         {now?.available ? <>{selection.state && <span className="scene-place">{selection.state}</span>}<h1>{headline(now)}</h1>
           <VerdictText comparison={now} />
-          {season && <p className="scene-season">{seasonSentence(season, true)}{season.open_now && !needs.earlier ? ' Its dates are open now.' : ''}</p>}
+          {season && <p className="scene-season">The main fire season usually runs from {dateName(season.start.usual)} to {dateName(season.end.usual)} and is busiest around {dateName(season.peak.usual)}.{season.open_now && !needs.earlier ? ' Its dates are open now.' : ''}</p>}
           <div className="scene-actions"><button className="button" onClick={() => open('map')}>Open the map<Icon name="right" size={15} /></button>
             <button className="button quiet" onClick={() => open('calendar')}>See every day since {years[0]?.period_start.slice(0, 4) ?? 'the start'}</button></div></>
           : <><h1>One fire record from two generations of satellites</h1><Waiting resource={comparison} /></>}
