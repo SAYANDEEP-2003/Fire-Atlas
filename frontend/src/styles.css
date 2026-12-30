@@ -227,14 +227,6 @@ table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nu
 .maplibregl-ctrl-attrib-button { filter: invert(.75); }
 
 /* Calendar */
-.matrix-scroll { overflow-x: auto; }
-.matrix { min-width: 680px; border-collapse: separate; border-spacing: 2px; table-layout: fixed; }
-.matrix th { font-weight: 500; font-size: 12.500px; color: var(--quiet); }
-.matrix thead th:first-child { width: 56px; }
-.matrix tbody th button { width: 100%; padding: 2px 6px; border-radius: 5px; text-align: left; }
-.matrix tbody th button:hover { color: var(--strong); background: var(--raised); }
-.matrix .is-picked th button { color: var(--strong); background: var(--raised); }
-.matrix td { height: 25px; text-align: center; font-size: 12px; border-radius: 4px; }
 .is-unknown { background: repeating-linear-gradient(135deg, #1c2938 0 3px, #0f1722 3px 6px); }
 .is-zero { background: #162231; }
 .is-part { box-shadow: inset 0 -3px 0 rgba(243, 239, 230, .55); }
@@ -246,9 +238,6 @@ table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nu
 .key-unknown { background: repeating-linear-gradient(135deg, #2c3b4e 0 3px, #141f2c 3px 6px); }
 .key-part { background: #6b2820; box-shadow: inset 0 -3px 0 rgba(243, 239, 230, .55); }
 .days { display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); gap: 20px 24px; }
-.day-month h3 { font-size: 13px; font-weight: 500; color: var(--text); margin-bottom: 7px; }
-.day-month div { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
-.day-month i { aspect-ratio: 1; border-radius: 3px; }
 .day-grid { --years: 52px; }
 .day-grid-months { display: grid; grid-template-columns: var(--years) repeat(366, minmax(0, 1fr)); margin-bottom: 5px; font-size: 12.500px; color: var(--quiet); }
 .day-grid-body { display: grid; grid-template-columns: var(--years) minmax(0, 1fr); }
@@ -259,26 +248,6 @@ table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nu
 .day-said { min-height: 24px; margin-top: 12px; color: var(--strong); }
 .key-ranks { display: flex; overflow: hidden; }
 .key-ranks b { flex: 1; }
-.season-words { max-width: 92ch; margin-bottom: 18px; font-size: 15.500px; color: var(--strong); }
-.season-chart { display: grid; gap: 4px; }
-.season-axis, .season-row, .season-usual { display: grid; grid-template-columns: 52px minmax(0, 1fr); }
-.season-axis { height: 18px; font-size: 12.500px; color: var(--quiet); }
-.season-axis div, .season-usual div { position: relative; }
-.season-axis div span { position: absolute; padding-left: 5px; }
-.season-rows { position: relative; }
-.season-usual { position: absolute; inset: 0; }
-.season-usual i { position: absolute; top: 0; bottom: 0; }
-.season-line { width: 1px; background: var(--line); }
-.season-band { background: #1f3040; }
-.season-peak-line { width: 1.500px; background: #7f9bb0; }
-.season-row { position: relative; height: 17px; align-items: center; font-size: 12px; color: var(--quiet); font-variant-numeric: tabular-nums; }
-.season-row div { position: relative; height: 17px; }
-.season-row i { position: absolute; }
-.season-bar { top: 6px; height: 5px; border-radius: 3px; background: var(--ember); }
-.season-dot { top: 3px; width: 11px; height: 11px; margin-left: -5.500px; border-radius: 50%; background: var(--strong); border: 2px solid var(--panel); }
-.legend i.season-dot { width: 11px; height: 11px; margin: 0; border-radius: 50%; }
-.two-places { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 10px; }
-.two-places input { width: 170px; }
 
 /* Downloads and data */
 .wide-left { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
@@ -305,8 +274,6 @@ table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nu
 .stored em { margin-left: 9px; padding: 2px 8px; border-radius: 5px; background: #33260f; color: #f3d49b; font-size: 12px; font-style: normal; font-weight: 500; }
 .stored p { font-size: 13px; }
 .stored p b { display: inline-block; width: 124px; font-weight: 500; }
-.demo-box { padding: 15px 17px; border-radius: 10px; background: var(--raised); display: grid; gap: 7px; justify-items: start; }
-.demo-box .button { background: #2a3d53; margin-top: 4px; }
 
 /* Record of each satellite */
 .records { display: grid; gap: 11px; }
@@ -516,7 +483,6 @@ table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nu
 /* The page of one day */
 .sample { display: inline-block; margin-left: 9px; padding: 2px 9px; border-radius: 999px; background: #3a2a12; color: #ffd48a; font-size: 12px; font-weight: 600; letter-spacing: 0; vertical-align: 2px; white-space: nowrap; }
 .day-where { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 20px 44px; align-items: center; }
-.day-map { display: block; width: 100%; max-height: 500px; }
 .day-states { display: grid; gap: 11px; margin: 14px 0 18px; }
 .day-states div { display: grid; grid-template-columns: 150px minmax(0, 1fr) 62px; gap: 14px; align-items: center; }
 .day-states b { font-weight: 500; color: var(--text); }
