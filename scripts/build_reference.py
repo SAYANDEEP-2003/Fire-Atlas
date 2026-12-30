@@ -5,9 +5,18 @@ Input is the Natural Earth 1:10m "countries, India point of view" GeoJSON
 load in a browser and accurate enough to decide which country a hot spot is in.
 
     python scripts/build_reference.py ne_10m_admin_0_countries_ind.geojson ne_10m_admin_1_states_provinces.geojson
+
+The names of the towns inside each state, for the news, come from GeoNames ("cities15000", CC BY 4.0) and
+the districts of India from DataMeet (CC BY 2.5 India), as lines of "district,state". The last file is a list
+of English words, one per line: a town that is called like an ordinary word is left out.
+
+    python scripts/build_reference.py - - cities15000.txt districts.csv words.txt
 """
+import csv
+import itertools
 import json
 import sys
+import unicodedata
 from pathlib import Path
 
 TOLERANCE = 0.02      # degrees, about 2 km
@@ -94,8 +103,54 @@ def states(source):
     print(f"states of {len(found)} countries, {out.stat().st_size / 1e6:.2f} MB -> {out}")
 
 
+def plain(name):
+    return unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().strip()
+
+
+def names(towns_file, districts_file, words_file):
+    """The towns and districts inside each state: {country: {state: [names]}}. A name goes to the largest place that has it."""
+    sys.path.insert(0, str(OUT.parents[2]))
+    import numpy as np
+
+    from fireatlas.areas import countries
+    from fireatlas.places import country_numbers
+    from fireatlas.states import layout, outlines
+    lands = list(countries().values())
+    words = {line.strip() for line in Path(words_file).read_text(encoding="utf-8").splitlines()}
+    words = {word for word in words if word.islower()}
+    towns = [line.split("\t") for line in Path(towns_file).read_text(encoding="utf-8").splitlines()]
+    towns.sort(key=lambda town: -int(town[14]))
+    lon, lat = (np.array([float(town[i]) for town in towns]) for i in (5, 4))
+    land = country_numbers(lon, lat)
+    found = {item["name"]: {state: [] for state in outlines(item["code"])} for item in lands}
+    taken = {plain(name).casefold() for item in lands for name in (item["name"], *outlines(item["code"]))}
+    keep = []
+    for i, town in enumerate(towns):
+        name = plain(town[1])
+        long_enough = len(name) > 4 or (len(name) == 4 and int(town[14]) >= 200_000)     # short names are often names of people
+        if land[i] and long_enough and name.casefold() not in taken and name.casefold() not in words:
+            taken.add(name.casefold())
+            keep.append((int(land[i]), i, name))
+    for number, group in itertools.groupby(sorted(keep), key=lambda item: item[0]):
+        item, group = lands[number - 1], list(group)
+        squares, at = layout(item["code"]), [i for _, i, _ in group]
+        where = squares.at(lon[at], lat[at]).tolist() if squares else [255] * len(at)
+        for state, (_, _, name) in zip(where, group):
+            found[item["name"]].setdefault(squares.names[state] if state != 255 else "", []).append(name)
+    india = found["India"]
+    listed = [row for row in csv.reader(Path(districts_file).read_text(encoding="utf-8").splitlines())]
+    for name, state in listed:
+        if len(name) > 4 and name.casefold() not in taken and sum(other == name for other, _ in listed) == 1:
+            india[state].append(plain(name))
+    out = OUT.with_name("names.json")
+    out.write_text(json.dumps(found, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+    print(f"{sum(len(t) for s in found.values() for t in s.values())} names, {out.stat().st_size / 1e6:.2f} MB -> {out}")
+
+
 if __name__ == "__main__":
     if sys.argv[1] != "-":
         main(sys.argv[1])
-    if len(sys.argv) > 2:
+    if len(sys.argv) > 2 and sys.argv[2] != "-":
         states(sys.argv[2])
+    if len(sys.argv) > 5:
+        names(*sys.argv[3:6])
