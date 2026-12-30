@@ -18,10 +18,16 @@ export const monthName = (iso: string) => `${SHORT_MONTHS[Number(iso.slice(5, 7)
 export const daysBetween = (first: string, last: string) => Math.round((Date.parse(last) - Date.parse(first)) / 86400000) + 1;
 export const addDays = (iso: string, days: number) => new Date(Date.parse(iso) + days * 86400000).toISOString().slice(0, 10);
 
-/** Reads "west, south, east, north". Returns a message when it cannot be used. */
+/** Reads "west, south, east, north", or "latitude, longitude" as the square of one degree around that point. Returns a message when it cannot be used. */
 export function parseBounds(text: string): [number, number, number, number] | string {
   const parts = text.split(/[,\s]+/).filter(Boolean).map(Number);
-  if (parts.length !== 4 || parts.some(part => !Number.isFinite(part))) return 'Write four numbers: west, south, east, north.';
+  if (![2, 4].includes(parts.length) || parts.some(part => !Number.isFinite(part))) return 'Write a latitude and a longitude, or four edges: west, south, east, north.';
+  if (parts.length === 2) {
+    const [latitude, longitude] = parts, about = (at: number, most: number): [number, number] => { const low = Math.min(Math.max(at - .5, -most), most - 1); return [low, low + 1]; };
+    if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return 'Latitude runs from −90 to 90 and comes first. Longitude runs from −180 to 180.';
+    const [west, east] = about(longitude, 180), [south, north] = about(latitude, 90);
+    return [west, south, east, north];
+  }
   const [west, south, east, north] = parts;
   if (west < -180 || east > 180 || south < -90 || north > 90) return 'Longitude runs from −180 to 180 and latitude from −90 to 90.';
   if (west >= east || south >= north) return 'West must be less than east, and south less than north.';
