@@ -538,13 +538,28 @@ table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nu
 .day-reasons b { font-size: 15.5px; }
 .day-reasons span { color: var(--quiet); font-size: 13.5px; }
 .day-note { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13.5px; color: var(--quiet); }
-.talk { display: grid; gap: 18px; } .talk > div:last-child { height: 0; margin-top: -18px; } .talk > div { display: grid; gap: 10px; }
-.talk-asked { justify-self: end; max-width: min(80%, 60ch); padding: 9px 15px; border-radius: 16px 16px 4px 16px; background: #2b4058; color: var(--strong); overflow-wrap: anywhere; }
-.talk-said { max-width: 70ch; padding: 12px 16px; border-radius: 4px 16px 16px 16px; border: 1px solid var(--line); background: rgba(255, 255, 255, .025); color: var(--strong); overflow-wrap: anywhere; } .talk-said p + p { margin-top: 8px; }
-.talk-said.is-thinking { color: var(--quiet); animation: think 1.6s ease-in-out infinite alternate; } @keyframes think { from { opacity: .55; } }
-.talk-first { display: flex; flex-wrap: wrap; gap: 8px; } .talk + .notice, .talk-first + .notice { margin-top: 14px; }
-.talk-box { margin-top: 16px; display: flex; gap: 10px; } .talk-box input { flex: 1; min-width: 0; height: 46px; padding: 0 16px; } .talk-box .button { height: 46px; display: flex; align-items: center; gap: 8px; }
-/* The flame that will answer questions */
+/* The flame that answers questions, at the bottom right of a day's page */
+.shell:has(.guide) .foot { padding-bottom: 150px; }
+.guide { --keyboard: 0px; --flame: 128px; position: fixed; z-index: 30; right: 18px; bottom: 10px; pointer-events: none; }
+.guide::before { content: ''; position: absolute; right: -90px; bottom: -110px; width: 380px; height: 340px; background: radial-gradient(closest-side, rgba(255, 122, 44, .26), transparent); animation: glow 3.4s ease-in-out infinite alternate; }
+.guide > * { pointer-events: auto; }
+.guide-flame { position: relative; display: block; width: var(--flame); margin-left: auto; padding: 0; border-radius: 40px; transition: transform .35s ease; }
+.guide-flame:hover { transform: translateY(-3px) scale(1.03); }
+.guide-hello { position: absolute; right: calc(var(--flame) + 4px); bottom: 62px; padding: 9px 15px; border-radius: 16px 16px 4px 16px; background: #2b4058; color: var(--strong); font-weight: 560; white-space: nowrap; box-shadow: 0 8px 26px rgba(0, 0, 0, .4); opacity: 0; transform: translateX(8px); transition: opacity .3s, transform .3s; pointer-events: none; }
+.guide-hello.is-new, .guide-flame:hover + .guide-hello, .guide-flame:focus-visible + .guide-hello { opacity: 1; transform: none; }
+.guide.is-open { bottom: calc(14px + var(--keyboard)); }
+.guide.is-open .guide-flame { width: 104px; margin-right: 14px; margin-bottom: -9px; z-index: 1; }
+.guide-window { width: min(400px, calc(100vw - 36px)); display: flex; flex-direction: column; max-height: min(520px, calc(100vh - 210px - var(--keyboard))); max-height: min(520px, calc(100dvh - 210px - var(--keyboard))); padding: 14px 16px 12px; border-radius: 20px; background: #122031; border: 1px solid #3a4f66; box-shadow: 0 0 44px rgba(255, 122, 44, .2), 0 22px 60px rgba(0, 0, 0, .6); animation: guide-open .26s ease-out; }
+.guide-window:focus { outline: none; }
+.guide-window header { display: flex; align-items: center; gap: 8px; padding-bottom: 10px; } .guide-window header div { flex: 1; min-width: 0; } .guide-window h2 { font-size: 17px; } .guide-window header p { font-size: 13px; color: var(--quiet); }
+.guide-window > small { margin-top: 9px; font-size: 12px; line-height: 1.4; }
+.talk { flex: 1 1 auto; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; overscroll-behavior: contain; min-height: 120px; padding: 2px 4px 2px 0; scrollbar-width: thin; } .talk > * { flex: none; } .talk > div:not([class]) { display: flex; flex-direction: column; gap: 10px; }
+.talk-asked { align-self: flex-end; max-width: 86%; padding: 8px 14px; border-radius: 16px 16px 4px 16px; background: #2b4058; color: var(--strong); overflow-wrap: anywhere; }
+.talk-said { align-self: flex-start; max-width: 94%; padding: 10px 14px; border-radius: 16px 4px 16px 16px; border: 1px solid #2f4359; background: rgba(255, 255, 255, .035); color: var(--strong); overflow-wrap: anywhere; } .talk-said p + p { margin-top: 8px; }
+.talk-said.is-speaking { border-color: var(--ember); cursor: pointer; } .talk-said.is-speaking p:last-child::after { content: ''; display: inline-block; width: 7px; height: 14px; margin-left: 4px; border-radius: 3px; vertical-align: -2px; background: var(--glow); animation: think .5s ease-in-out infinite alternate; }
+.talk-said.is-thinking { color: var(--quiet); animation: think 1.2s ease-in-out infinite alternate; }
+.talk-first { display: flex; flex-wrap: wrap; gap: 8px; }
+.talk-box { margin-top: 12px; display: flex; gap: 8px; } .talk-box input { flex: 1; min-width: 0; height: 44px; padding: 0 14px; } .talk-box .button { width: 46px; height: 44px; padding: 0; display: grid; place-items: center; }
 .flame { display: block; width: 100%; height: auto; overflow: visible; pointer-events: none; }
 .flame-spark { fill: #ff9a3c; } .flame-stone { fill: #1f2a36; stroke: #45362d; stroke-width: 2; }
 .flame-crack { fill: none; stroke: #ff7a2c; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; animation: think 1.8s ease-in-out infinite alternate; }
@@ -568,6 +583,7 @@ table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nu
 .flame-snore { transform-origin: 80px 111px; animation: snore 3s ease-in-out infinite; }
 .flame-bubble { fill: rgba(214, 238, 255, .5); stroke: #fff; stroke-width: 1; transform-origin: 83px 110px; animation: bubble 3s ease-in-out infinite; }
 .flame-zzz text { font: 700 17px 'Archivo Variable', sans-serif; fill: #cfe3f5; opacity: 0; animation: zzz 3s ease-in-out infinite; } .flame-zzz text:nth-child(2) { font-size: 21px; animation-delay: .5s; } .flame-zzz text:nth-child(3) { font-size: 26px; animation-delay: 1s; }
+@keyframes think { from { opacity: .55; } }
 @keyframes glow { from { opacity: .62; transform: scale(.94); } to { opacity: 1; transform: scale(1.04); } }
 @keyframes sway { from { transform: rotate(-1.6deg); } to { transform: rotate(1.6deg); } }
 @keyframes nod { from { transform: rotate(-2deg); } to { transform: rotate(2deg) scale(1.02, .985); } }
@@ -582,8 +598,19 @@ table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nu
 @keyframes snore { 0%, 100% { transform: scale(.7); } 50% { transform: scale(1.5); } }
 @keyframes bubble { 0%, 96%, 100% { transform: scale(.1); } 60% { transform: scale(1.1); } 90% { transform: scale(.75); } }
 @keyframes zzz { 0% { opacity: 0; transform: translate(-6px, 9px); } 35%, 60% { opacity: 1; } 100% { opacity: 0; transform: translate(6px, -9px); } }
-.flame.is-still * { animation: none !important; } .flame.is-still .flame-zzz text { opacity: 1; }
-@media (prefers-reduced-motion: reduce) { .flame * { animation: none !important; } }
+@keyframes guide-open { from { opacity: 0; transform: translateY(16px) scale(.97); } }
+.flame.is-still *, .guide:has(.is-still)::before { animation: none !important; } .flame.is-still .flame-zzz text { opacity: 1; }
+@media (max-width: 700px) {
+  .shell:has(.guide) .foot { padding-bottom: 108px; }
+  .guide { --flame: 84px; right: 8px; bottom: 6px; } .guide::before { width: 260px; height: 230px; }
+  .guide-hello { bottom: 38px; font-size: 13.5px; padding: 7px 12px; }
+  .guide.is-aside .guide-flame { transform: translateX(46%); } .guide.is-aside .guide-hello { opacity: 0; }
+  .guide.is-open { right: 8px; left: 8px; bottom: calc(8px + var(--keyboard)); } .guide.is-open .guide-flame { width: 82px; margin-bottom: -7px; }
+  .guide-window { width: 100%; max-height: min(480px, calc(100vh - 170px - var(--keyboard))); max-height: min(480px, calc(100dvh - 170px - var(--keyboard))); }
+}
+@media (max-height: 520px) { .guide { --flame: 80px; } .guide.is-open .guide-flame { width: 62px; margin-bottom: -5px; } .guide-window { max-height: calc(100vh - 86px - var(--keyboard)); max-height: calc(100dvh - 86px - var(--keyboard)); } .talk { min-height: 60px; } .guide-window > small { display: none; } }
+@media (prefers-reduced-motion: reduce) { .guide *, .guide::before { animation: none !important; } }
+@media print { .guide { display: none; } }
 .day-news { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .day-news article { display: grid; gap: 5px; align-content: start; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; }
 .day-news small { color: var(--glow); font-weight: 600; }
