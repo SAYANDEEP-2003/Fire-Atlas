@@ -45,6 +45,7 @@ Measured on a made-up year with as many hot spots as 2025: one side of the globe
 | `GET /day?day=2020-11-05` | Where it burned, by state or country and by 0.25° cell, at what hours, and the strongest hot spot |
 | `GET /day/2020-11-05/weather?latitude=30.9&longitude=75.8` | Temperature, rain, moisture and wind of any place on Earth, from NASA POWER or Open-Meteo. With `&at=2020-11-05T08`, an hour in UTC, also the figures of that hour |
 | `GET /day/2020-11-05/news?place=Punjab&within=India` | News stories about fire in the place, from GDELT, with the publisher's short description. When there is none, stories about `within`. When there are none at all, `why` says whether the archive has no story, only stories about something else, or gave no answer. While `unfinished` is true, a source is still being asked, and the same question a little later may bring more |
+| `POST /day/2020-11-05/chat` | A question about the day, as JSON: `question`, `facts` (what the page shows, in sentences) and `before` (up to three earlier questions with their answers). It answers in plain sentences, or with `why`: `busy` or `down`. `GET` on the same address says whether there is an assistant |
 
 ## Downloads
 
@@ -77,6 +78,7 @@ Areas are answered per 0.25° cell in counts, and exactly for single hot spots.
 |---|---|
 | 403 | The request came from another website |
 | 405 | The public website only answers questions |
+| 411, 413, 415 | A question to the assistant without its length, too long, or not as JSON |
 | 409 | An import is running, or the NASA key is missing |
 | 422 | Something in the request cannot be used, or it asks for too much at once. `detail` says what |
 | 429 | Too many requests at once. `Retry-After` says how many seconds to wait |

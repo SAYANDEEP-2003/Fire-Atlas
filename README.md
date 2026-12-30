@@ -68,7 +68,7 @@ flowchart LR
 5. **Merge.** Every day becomes one number in the same unit, whichever satellites saw it.
 6. **Test.** Each year is left out in turn and worked out from VIIRS alone, then compared with what MODIS reported.
 7. **Analyse.** The merged record gives counts over time, the usual month, maps and a written summary.
-8. **Answer.** The web API sends only what is asked for: the side of the globe that faces you, and more of a region as you zoom in. Views in use are kept in Redis.
+8. **Answer.** The web API sends only what is asked for: the side of the globe that faces you, and more of a region as you zoom in. Views in use are kept in Redis, so the next visitor gets them at once.
 9. **Keep up.** New days from NASA are added every three hours.
 
 ## The data
@@ -164,7 +164,7 @@ For each year, the season starts when a tenth of its fire has happened, ends whe
 | Overview | Whether the last month had more fire than usual, a globe with the fire on it, the place on a map, and every year on one scale |
 | Map | The whole Earth. From far away fire is a soft glow, closer it becomes a honeycomb, and close by you see single hot spots between streets and buildings |
 | Calendar | One year at a time. A month opens its days, and a day opens a page of its own |
-| A day | Where it burned and at what hours, how it compares with other years, likely reasons, the weather and the news |
+| A day | Where it burned and at what hours, how it compares with other years, likely reasons, the weather, the news, and an assistant that explains the page |
 | Compare | Two months, years, date ranges or places side by side, or a month against its usual |
 | One scale | How MODIS and VIIRS become one record, how exact that is, and when each satellite was launched and began its fire record |
 | Downloads | The same numbers as CSV files, and a [region report](#the-region-report): an illustrated PDF of about 12 pages |
@@ -217,6 +217,7 @@ fire-atlas/
 │   │   ├── news.py, about.py     news of a place on a day, and whether a story is about fire there
 │   │   ├── summaries.py          a publisher's own headline and short description
 │   │   ├── translate.py          headlines in English
+│   │   ├── chat.py               questions about a day, answered by a model at Groq
 │   │   ├── ingest/               read FIRMS files, download them, import the whole world
 │   │   ├── harmonization/        the common scale, its tests, and silent satellites
 │   │   ├── analysis/             counts, days, seasons, the usual month, pieces of the map
@@ -234,6 +235,7 @@ fire-atlas/
 │   ├── src/
 │   │   ├── App.tsx, address.ts   the frame of the pages, and links that open the same view
 │   │   ├── api.ts, loading.ts    questions to the web API
+│   │   ├── memory.ts, needs.ts   answers that are remembered, and what a page will ask for
 │   │   ├── map/                  the globe in pieces, fire, streets and satellite pictures
 │   │   ├── home/                 the opening page and its scenes
 │   │   ├── pages/                one file for each page
@@ -307,6 +309,13 @@ Without a key, Satellite uses free pictures at every zoom. With one, MapTiler's 
 
 Without a key, the news shows stories in English. With a key of [Azure Translator](https://azure.microsoft.com/products/ai-services/ai-translator) in its free tier F0, headlines and summaries in other languages come in English too. Add it to the file `.env`: `TRANSLATOR_KEY=your-key`.
 
+### An assistant on the page of a day, optional
+
+With a key of [Groq](https://console.groq.com/keys), the page of a day gets a box for questions. The assistant explains the figures on that page and takes them from nowhere else. Groq's free tier needs no card and allows a few questions a minute. Without a key the box is not shown.
+
+1. Make a free account at Groq and a key.
+2. Add it to the file `.env`: `GROQ_API_KEY=your-key`. It stays on the server. The browser never gets it.
+
 ### Change the pages
 
 The finished pages are in the repository, so you need [Node.js](https://nodejs.org/) 20.19 or newer only to change them.
@@ -343,10 +352,10 @@ All addresses start with `/api/v1`. [The API in full](docs/api.md) has every add
 | `/sensors`, `/satellites`, `/harmonization` | the sensors as reported, and the common scale with its test |
 | `/map/piece/...`, `/map/brightest` | one piece of the globe: density, honeycomb or single hot spots |
 | `/map/grid`, `/map/months`, `/map/difference`, `/map/hotspots`, `/map/steady` | whole areas for the map |
-| `/day`, `/day/.../weather`, `/day/.../news` | one day in detail, its weather and its news |
+| `/day`, `/day/.../weather`, `/day/.../news`, `/day/.../chat` | one day in detail, its weather, its news, and questions about it |
 | `/summary`, `/imagery`, `/reports/...` | the selection in sentences, NASA pictures of a day, CSV files and a PDF |
 
-On your own computer there are also addresses to import, to make demo data and to ask a language model. The public website does not have them.
+On your own computer there are also addresses to import and to make demo data. The public website does not have them.
 
 ## Security
 
@@ -402,6 +411,13 @@ The newest day comes first.
 - **Fixed:** a news story is shown only if its headline or its own description is about fire and names the chosen place or a place inside it. When there is none, the page says so plainly
 - **Added:** a second free source of news, GDELT's daily files, for when its search does not answer. They reach back to April 2013
 - **Added:** the page of a day asks for the news again by itself until the archive has answered
+- **Fixed:** the likely reason for the fire of a day is given for every country, and for the whole world by its countries. It was only known for India
+- **Changed:** answers stay in Redis for a day, and new data no longer empties it: an older answer comes at once and is renewed right after
+- **Changed:** the figures of a place and date are asked for as soon as they are chosen, and the browser remembers them, so pages that were open before open at once
+- **Changed:** one day of the whole world is read about a third faster
+- **Added:** an assistant on the page of a day that explains its figures in the language of the question, for a server that has a Groq key
+- **Removed:** the question box on Downloads. Questions have their place on the page of a day now
+- **Added:** a note under Suomi NPP on One scale, that it stopped sending data after November 1, 2026
 
 ### December 29, 2026
 
@@ -428,7 +444,7 @@ The newest day comes first.
 - **Added:** counts per day, month and year on the common scale
 - **Added:** the usual month: any month against its median over the earlier years
 - **Added:** counts per map cell, unusual places, and single hot spots with their weight
-- **Added:** a selection described in plain sentences, and optional answers from a language model
+- **Added:** a selection described in plain sentences
 - **Added:** CSV files and a one-page PDF
 - **Added:** imports in the background, and the first part of the web API
 
@@ -464,6 +480,8 @@ The newest day comes first.
 - **Fire data:** [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/), part of NASA's Earth Science Data and Information System. NASA does not endorse this project.
 - **Weather:** [NASA POWER](https://power.larc.nasa.gov/), and [Open-Meteo](https://open-meteo.com/) (CC BY 4.0) as the second source.
 - **News:** [the GDELT Project](https://www.gdeltproject.org/). Fire Atlas shows the headline, the publisher's own short description and the link. Headlines in other languages are translated with Azure Translator.
+- **Likely reasons outside India:** van der Werf and others, [Global fire emissions estimates during 1997-2016](https://doi.org/10.5194/essd-9-697-2017). The sources for India and for gas burned at oil fields are named in `frontend/src/reasons.ts`.
+- **Assistant:** open models by OpenAI, run by [Groq](https://groq.com/). Its answers can be wrong.
 - **Honeycomb:** [H3](https://h3geo.org/), Apache License 2.0.
 - **Street map:** © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, through [OpenFreeMap](https://openfreemap.org/) and [OpenMapTiles](https://openmaptiles.org/).
 - **Satellite map:** [Sentinel-2 cloudless 2016](https://s2maps.eu) by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016 and 2017), CC BY 4.0, and NASA's Blue Marble from far away. Close by, © [MapTiler](https://www.maptiler.com/copyright/) © OpenStreetMap contributors.

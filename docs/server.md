@@ -18,11 +18,12 @@ flowchart LR
 
 | Danger | What stands in its way |
 |---|---|
-| Changing data from outside | The website only answers `GET`. The addresses that import do not exist there, and there is no admin page |
+| Changing data from outside | The website only answers `GET`, except for a question to the assistant, which changes nothing. The addresses that import do not exist there, and there is no admin page |
 | Breaking into the database | PostgreSQL and Redis have no network address, only a socket on the server itself |
 | Stealing a database password | There is none. PostgreSQL knows each part of the program by the user that it runs as |
 | A mistake in the website | Its database user can only read, and is no administrator. The process sees no other files, cannot write, and cannot reach the internet |
 | Stealing the NASA key | It is in one file that only root can read, and only the import gets it. Logs and errors blank it out |
+| Stealing the Groq key, or using it up | It is in one file that only root can read, and only the part that knows no database gets it. Questions are taken from our own pages alone, up to 40 KB, twelve at once and then one every 45 seconds for each visitor. On Groq's free tier nothing can be charged |
 | Too many requests | An allowance for each visitor, a limit on what one question may read, and 15 seconds for a question to the database |
 | Listening in or posing as the site | https only, and only the site's own name is answered |
 | Other websites using the browser of a visitor | A strict list of what the page may load, no framing, and answers for our own pages on Vercel alone |
@@ -54,11 +55,12 @@ cat /var/log/fireatlas-setup.log              # how the set-up went
 
 To change NASA's key, write it into `/etc/fireatlas/import.env` and run `systemctl restart fireatlas-import`.
 
-### The two optional keys
+### The optional keys
 
 Open the form again in Azure, fill in only what changes, and leave NASA's key empty. The server then takes the new key and starts the website again. The import goes on undisturbed.
 
 - **MapTiler's key** gives sharper satellite pictures. It is not a secret, because every visitor's browser uses it. Allow it in MapTiler only for the addresses of the website. The server keeps it in `/etc/fireatlas/maps.env`.
+- **Groq's key** adds the assistant to the page of a day. Make it at [console.groq.com/keys](https://console.groq.com/keys) and paste it into the hidden field. The server keeps it in `/etc/fireatlas/chat.env`, takes the newest version of the app, and opens the way for questions. Groq gets the question, the last two answers and the figures on the page, and nothing about the visitor.
 - **Translate news** makes a free Azure Translator (tier F0) and hands its key to the part that fetches the news, in `/etc/fireatlas/translate.env`. It translates 2 million characters a month, then stops until the next month, and costs nothing.
 
 ### The pages on Vercel

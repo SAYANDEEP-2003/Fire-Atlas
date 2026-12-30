@@ -76,7 +76,15 @@ As one row per hot spot, the 549 million hot spots since November 2000 would nee
 
 ## Redis
 
-Redis is optional. With `REDIS_URL` in `.env`, the finished answers that people are looking at are kept for ten minutes after their last use and shared by all visitors. When new data has been merged, the old answers are not used any more. PostgreSQL always holds the whole record.
+Redis is optional. With `REDIS_URL` in `.env`, the finished answers that people are looking at are kept for a day after their last use and shared by all visitors. When Redis is full, it drops those that nobody asked for the longest. PostgreSQL always holds the whole record.
+
+New data arrives often while old years load, so it does not empty Redis:
+
+1. After a merge, every kept answer counts as older.
+2. An older answer is given at once, with the header `X-Older: 1`, and worked out again right after that. The page asks once more a few seconds later and shows the new figures.
+3. The forty views that people asked for last are renewed before anybody asks again.
+
+The pages help too. As soon as a country, a month or a day is chosen, the figures of the next page are asked for, before it opens. The browser remembers answers for ten minutes, so a page that was open before opens at once.
 
 ## News of a day
 
