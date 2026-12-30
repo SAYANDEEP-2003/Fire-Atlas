@@ -1,44 +1,111 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { link, send, useApi } from '../api';
-import { whyNoAnswer, type Turn } from '../chat';
-import { Icon, Panel } from './ui';
+import { idleMood, saidAfter, timeToSay, whyNoAnswer, type Turn } from '../chat';
+import Flame, { type Mood } from './Flame';
+import { Icon } from './ui';
 
-const FIRST = ['Explain this day in simple words', 'Why did it burn here?', 'Why does VIIRS count more than MODIS?'];
+const FIRST = ['Explain this day in simple words', 'Tell me about it in detail', 'Why did it burn here?', 'Why does VIIRS count more than MODIS?'];
+const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const kept = () => { try { return localStorage.getItem('flame-still') === 'yes'; } catch { return false; } };
 
-/** Questions about the day on the page. It shows only where the server has an assistant. */
+/** The flame at the bottom right of a day's page. A click opens a small window for questions about the day.
+ *  It shows only where the server has an assistant. */
 export default function AskDay({ day, name, facts }: { day: string; name: string; facts: () => string }) {
   const ready = useApi<{ ready: boolean }>(link(`/day/${day}/chat`));
-  const [turns, setTurns] = useState<Turn[]>([]), [text, setText] = useState(''), [asking, setAsking] = useState<string | null>(null), [problem, setProblem] = useState<string | null>(null);
-  const now = useRef(0), end = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false), [turns, setTurns] = useState<Turn[]>([]), [text, setText] = useState(''), [asking, setAsking] = useState<string | null>(null), [problem, setProblem] = useState<string | null>(null);
+  const [still, setStill] = useState(() => calm() || kept()), [said, setSaid] = useState<number | null>(null), [idle, setIdle] = useState<Mood>('waving'), [aside, setAside] = useState(false), [greeting, setGreeting] = useState(true), [hello, setHello] = useState(false);
+  const now = useRef(0), log = useRef<HTMLDivElement>(null), box = useRef<HTMLElement>(null), input = useRef<HTMLInputElement>(null), flame = useRef<HTMLButtonElement>(null);
+  const shown = Boolean(ready.data?.ready), last = turns.at(-1);
   useEffect(() => () => { now.current++; }, []);
-  useEffect(() => { if (asking || turns.length) end.current?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }, [asking, turns]);
-  if (!ready.data?.ready) return null;
+
+  // Nobody comes near: it waves, and after a long quiet time it falls asleep. A pointer or the keyboard wakes it.
+  useEffect(() => {
+    if (!shown || open || still) { setIdle('waving'); return; }
+    let quiet = Date.now();
+    const wake = () => { quiet = Date.now(); setIdle('waving'); }, button = flame.current;
+    const timer = setInterval(() => setIdle(idleMood(Date.now() - quiet)), 1000);
+    button?.addEventListener('pointerenter', wake); button?.addEventListener('focus', wake);
+    return () => { clearInterval(timer); button?.removeEventListener('pointerenter', wake); button?.removeEventListener('focus', wake); };
+  }, [shown, open, still]);
+  useEffect(() => { if (!open) return; setHello(true); const timer = setTimeout(() => setHello(false), 3600); return () => clearTimeout(timer); }, [open]);
+  useEffect(() => { if (!shown) return; const timer = setTimeout(() => setGreeting(false), 9000); return () => clearTimeout(timer); }, [shown]);
+
+  // The words of an answer come one after the other, as if the flame says them.
+  useEffect(() => {
+    if (said == null || !last) return;
+    const began = performance.now(), whole = timeToSay(last.answer);
+    const timer = setInterval(() => { const gone = performance.now() - began; setSaid(gone >= whole ? null : saidAfter(last.answer, gone)); }, 60);
+    return () => clearInterval(timer);
+    // It starts once for each answer.
+  }, [said == null, last]);
+  useEffect(() => { const list = log.current; if (list) list.scrollTop = list.scrollHeight; }, [asking, turns, said, problem, open]);
+
+  // On a phone it leans out of the way while the reader goes down the page.
+  useEffect(() => {
+    if (!shown || open) { setAside(false); return; }
+    let before = window.scrollY;
+    const look = () => {
+      const here = window.scrollY, end = here + window.innerHeight > document.documentElement.scrollHeight - 80;
+      if (Math.abs(here - before) < 12 && !end) return;
+      setAside(here > before && !end); before = here;
+    };
+    window.addEventListener('scroll', look, { passive: true });
+    return () => window.removeEventListener('scroll', look);
+  }, [shown, open]);
+  // The keyboard of a phone lies over the page, so the window moves above it.
+  useEffect(() => {
+    const seen = window.visualViewport;
+    if (!open || !seen) return;
+    const lift = () => { box.current?.parentElement?.style.setProperty('--keyboard', `${Math.max(0, Math.round(window.innerHeight - seen.height - seen.offsetTop))}px`); };
+    lift(); seen.addEventListener('resize', lift); seen.addEventListener('scroll', lift);
+    return () => { seen.removeEventListener('resize', lift); seen.removeEventListener('scroll', lift); };
+  }, [open]);
+  useEffect(() => { if (open) (window.matchMedia('(pointer: coarse)').matches ? box.current : input.current)?.focus({ preventScroll: true }); }, [open]);
+  const close = useCallback(() => { setOpen(false); flame.current?.focus({ preventScroll: true }); }, []);
+
+  if (!shown) return null;
   const ask = async (question: string) => {
     if (asking || question.trim().length < 2) return;
     const mine = ++now.current;
-    setAsking(question.trim()); setProblem(null); setText('');
+    setAsking(question.trim()); setProblem(null); setText(''); setSaid(null);
     try {
-      const said = await send<{ available: boolean; answer?: string; why?: string }>(`/day/${day}/chat`, { question: question.trim(), facts: facts(), before: turns.slice(-2) });
+      const got = await send<{ available: boolean; answer?: string; why?: string }>(`/day/${day}/chat`, { question: question.trim(), facts: facts(), before: turns.slice(-2) });
       if (mine !== now.current) return;
-      if (said.available && said.answer) setTurns(list => [...list, { question: question.trim(), answer: said.answer! }]);
-      else { setProblem(whyNoAnswer(said.why)); setText(question); }
+      if (got.available && got.answer) { setTurns(list => [...list, { question: question.trim(), answer: got.answer! }]); if (!still) setSaid(0); }
+      else { setProblem(whyNoAnswer(got.why)); setText(question); }
     } catch (error) { if (mine === now.current) { setProblem(error instanceof TypeError ? whyNoAnswer('down') : (error as Error).message); setText(question); } }
     if (mine === now.current) setAsking(null);
   };
   const submit = (event: FormEvent) => { event.preventDefault(); void ask(text); };
-  return <Panel title="Ask about this day" note="An assistant explains what this page shows, in the language you write in.">
-    <div className="talk" aria-live="polite">
-      {turns.map((turn, i) => <div key={i}><p className="talk-asked"><span className="sr-only">You asked: </span>{turn.question}</p><div className="talk-said">{turn.answer.split('\n').map((line, j) => <p key={j}>{line}</p>)}</div></div>)}
-      {asking && <div><p className="talk-asked"><span className="sr-only">You asked: </span>{asking}</p><p className="talk-said is-thinking">Reading the figures of {name}…</p></div>}
-      <div ref={end} />
-    </div>
-    {!turns.length && !asking && <div className="talk-first">{FIRST.map(question => <button key={question} type="button" className="button quiet small" onClick={() => void ask(question)}>{question}</button>)}</div>}
-    {problem && <p className="notice" role="alert">{problem}</p>}
-    <form className="talk-box" onSubmit={submit}>
-      <label className="sr-only" htmlFor="ask-day">Your question about this day</label>
-      <input id="ask-day" value={text} onChange={event => setText(event.target.value)} maxLength={400} placeholder="Ask anything about this day" autoComplete="off" enterKeyHint="send" />
-      <button className="button" type="submit" disabled={Boolean(asking) || text.trim().length < 2}><span>Ask</span><Icon name="right" size={16} /></button>
-    </form>
-    <p className="day-note">The answers come from a computer model at Groq and can be wrong, so check them against the page. Your question goes to Groq, so leave out anything personal.</p>
-  </Panel>;
+  const keys = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.stopPropagation(); close(); } };
+  const calmDown = () => { setStill(!still); setSaid(null); try { localStorage.setItem('flame-still', still ? 'no' : 'yes'); } catch { /* It is only forgotten. */ } };
+  const mood: Mood = asking ? 'searching' : said != null ? 'speaking' : problem ? 'sorry' : open ? hello ? 'hello' : 'listening' : idle;
+  const paragraphs = (answer: string) => answer.split('\n').map((line, i) => <p key={i}>{line}</p>);
+
+  return <div className={`guide${open ? ' is-open' : ''}${aside ? ' is-aside' : ''}`} onKeyDown={keys}>
+    <button ref={flame} type="button" className="guide-flame" aria-expanded={open} aria-controls="guide-window" onClick={() => open ? close() : setOpen(true)}>
+      <Flame mood={mood} still={still} /><span className="sr-only">{open ? 'Close the questions' : 'Ask the flame about this day'}</span>
+    </button>
+    {!open && <span className={`guide-hello${greeting ? ' is-new' : ''}`} aria-hidden="true">Ask me about this day</span>}
+    {open && <section ref={box} id="guide-window" className="guide-window" role="dialog" aria-label="Ask about this day" tabIndex={-1}>
+      <header><div><h2>Ask about this day</h2><p>{name}</p></div>
+        {!calm() && <button type="button" className="icon-button" aria-pressed={still} title={still ? 'Let the flame move' : 'Keep the flame still'} onClick={calmDown}><Icon name={still ? 'play' : 'pause'} size={16} /><span className="sr-only">Keep the flame still</span></button>}
+        <button type="button" className="icon-button" title="Close" onClick={close}><Icon name="close" size={16} /><span className="sr-only">Close</span></button></header>
+      <div className="talk" ref={log}>
+        <div className="talk-said"><p>I can explain everything that this page shows. Ask in your own language.</p></div>
+        {!turns.length && !asking && <div className="talk-first">{FIRST.map(question => <button key={question} type="button" className="button quiet small" onClick={() => void ask(question)}>{question}</button>)}</div>}
+        {turns.map((turn, i) => { const speaks = said != null && turn === last; return <div key={i}><p className="talk-asked"><span className="sr-only">You asked: </span>{turn.question}</p>
+          <div className={`talk-said${speaks ? ' is-speaking' : ''}`} aria-hidden={speaks || undefined} onClick={speaks ? () => setSaid(null) : undefined}>{paragraphs(speaks ? turn.answer.slice(0, said) : turn.answer)}</div></div>; })}
+        {asking && <div><p className="talk-asked"><span className="sr-only">You asked: </span>{asking}</p><p className="talk-said is-thinking">Looking through the figures of this page…</p></div>}
+        {problem && <p className="notice" role="alert">{problem}</p>}
+      </div>
+      <p className="sr-only" aria-live="polite">{asking ? 'Looking through the figures of this page' : last?.answer}</p>
+      <form className="talk-box" onSubmit={submit}>
+        <label className="sr-only" htmlFor="ask-day">Your question about this day</label>
+        <input ref={input} id="ask-day" value={text} onChange={event => setText(event.target.value)} maxLength={400} placeholder="Ask about this page" autoComplete="off" enterKeyHint="send" />
+        <button className="button" type="submit" disabled={Boolean(asking) || text.trim().length < 2}><span className="sr-only">Ask</span><Icon name="right" size={18} /></button>
+      </form>
+      <small>A computer model at Groq answers and can be wrong, so check it against the page. Leave out anything personal.</small>
+    </section>}
+  </div>;
 }

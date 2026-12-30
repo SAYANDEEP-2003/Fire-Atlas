@@ -45,6 +45,26 @@ export function factsOf(day: DayTold): string {
   return text;
 }
 
+const WORD = 85, LONGEST = 9000;    // milliseconds for one word, and for a whole answer
+
+/** How long the flame takes to say an answer. A long one is said faster, so that nobody waits. */
+export function timeToSay(answer: string): number {
+  return Math.min(LONGEST, WORD * (answer.match(/\S+/g)?.length ?? 0));
+}
+
+/** How many letters of an answer have been said after some milliseconds. It always ends at the end of a word. */
+export function saidAfter(answer: string, gone: number): number {
+  const words = [...answer.matchAll(/\S+/g)], whole = timeToSay(answer);
+  if (!words.length || gone >= whole) return answer.length;
+  const last = words[Math.floor(Math.max(0, gone) / whole * words.length)];
+  return last.index + last[0].length;
+}
+
+/** What the flame does while nobody comes near it: it waves for a while, and after a long quiet time it falls asleep. */
+export function idleMood(quiet: number): 'waving' | 'sleeping' {
+  return quiet < 40_000 ? 'waving' : 'sleeping';
+}
+
 export function whyNoAnswer(why: string | undefined): string {
   return why === 'busy' ? 'Many people are asking right now. Try again in a minute.' : 'The assistant did not answer. Try again later. The page itself holds all the facts.';
 }

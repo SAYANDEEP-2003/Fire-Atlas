@@ -167,7 +167,6 @@ export default function DayPage({ selection, version, regions, status, outline, 
         {RATINGS.map((item, i) => <div key={item.name} className={i === rating.step ? 'is-here' : ''}><i style={{ background: colorOf(i) }} /><b>{item.name}</b><small>{i ? `${RATINGS[i - 1].upTo} to ${item.upTo}` : `0 to ${item.upTo}`}</small></div>)}
       </div><p className="day-scale-note">The numbers say how many of every 100 days had less fire, counted on one scale.</p></div>}
     </section>
-    <AskDay key={`${place}${day}`} day={day} name={dayName(day)} facts={tellAll} />
     {mine && mine.places.length > 0 && <Panel title="Where it burned" note="The brighter a cell, the more fire. Zoom in for rivers, towns, streets and buildings.">
       <div className="day-where">
         <PlaceMap key={selection.state ?? ''} query={`${place}&start=${day}&end=${day}`} frame={frame} outline={outline} country={selection.region} skyKey={status.maptiler_key} tall={500} label={`Map of the fire on ${dayName(day)}`} />
@@ -219,6 +218,7 @@ export default function DayPage({ selection, version, regions, status, outline, 
         <Chart option={yearsOption} height={220} label={`Fire on ${dateName(day.slice(5))} of every year`} count={years.length} say={i => `${years[i].iso.slice(0, 4)}: ${years[i].value == null ? 'not known' : amount(years[i].value!)}`} onPick={i => { if (years[i].value != null) onDay(years[i].iso); }} />
       </Panel>
     </div>
+    <AskDay key={`${place}${day}`} day={day} name={`${whereName[0].toUpperCase()}${whereName.slice(1)}, ${dayName(day)}`} facts={tellAll} />
   </>;
 }
 
