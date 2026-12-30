@@ -3,7 +3,9 @@
 A news archive finds words anywhere in a page: in a menu, in a list of other stories, in an
 advertisement. So a search for fires in Odisha also brings a landslide in Kashmir. Here a story
 is judged by what its publisher says of it, the headline and the short description, and by nothing
-else. It has to speak of fire, and it has to name the place or a place inside it.
+else. It has to speak of fire, or of the heat, drought or smoke that go with it, and it has to name the
+place or a place inside it. Politics, films, sport, social media and war are left out, also when the word
+"fire" is in them.
 
 The names inside each state come from GeoNames and, for the districts of India, from DataMeet.
 """
@@ -48,6 +50,22 @@ _IDIOMS = re.compile(r"""\b(?:cease[\s-]?fires?|gun[\s-]?fire|cross[\s-]?fire|he
     |fires?\s(?:coach|manager|ceo|chief|staff|employees?|workers?|missiles?|rockets?|shots?|warning\sshots?|back|salvos?|\d+\s\w+))\b""", re.I | re.X)
 FIRE = re.compile(r"\b(?:fires?|blazes?|ablaze|infernos?|fire[\s-]?fighters?|fire[\s-]?fighting|arson\w*|gutted|burn(?:ed|t|ing)\sdown|goes\sup\sin\sflames|in\sflames|flames)\b", re.I)
 
+# Weather, nature and hazards that belong to fire. A story needs no word of fire when it is about one of these.
+NATURE = re.compile(r"""\b(?:heat[\s-]?waves?|(?:extreme|record|severe|scorching|intense)\sheat|heat\s(?:alert|warning|wave)s?|droughts?|dry\s(?:spells?|weather|conditions|season|winter|summer)|rain\s(?:deficit|deficiency)
+    |smoke|smoky|haze|smog|air\s(?:quality|pollution)|lightning|deforestation|forest\s(?:loss|clearing)|land\sclearing|el\sni[nñ]o|global\swarming|climate\s(?:change|crisis))\b""", re.I | re.X)
+_NO_SMOKE = re.compile(r"\b(?:smoke[\s-](?:free|bombs?|screens?|detectors?|breaks?)|(?:cigarette|tobacco|weed|second-?hand)\ssmoke|smoke\sand\smirrors|lightning\s(?:deals?|cables?|round|speed|strikes?\s(?:deal|win)))\b", re.I)
+# What no headline may be about, whatever else it says: party politics, films and shows, sport, social media.
+OFF = re.compile(r"""\b(?:elections?|by-?polls?|polls?|polling|ballots?|voters?|votes?|campaign\s(?:trail|rally)|manifestos?|lok\ssabha|rajya\ssabha|opposition|impeach\w*
+    |bjp|aap|congress\s(?:leader|party|slams|mp|mla)|republicans?|democrats?|labour\sparty|tor(?:y|ies)|hits?\sout|lash(?:es|ed)?\sout|no-confidence|resign(?:s|ed|ation)?|sworn\sin|political|politicians?
+    |slams?\s(?:the\s)?(?:govt|government|centre|cm|pm|minister|ministry|state|administration|modi|trump|biden|rivals?|critics)
+    |movies?|films?|box\soffice|teasers?|bollywood|tollywood|kollywood|netflix|web\sseries|tv\s(?:show|series)|actors?|actress(?:es)?|celebrit(?:y|ies)|singers?|albums?|songs?|concerts?|oscars?|grammys?|big\sboss|season\sfinale
+    |viral|instagram|tik\s?tok|facebook|twitter|tweets?|tweeted|youtubers?|influencers?|netizens|memes?|trolled|hashtags?|social\smedia
+    |cricket(?:ers?)?|ipl|football(?:ers?)?|soccer|tennis|nba|nfl|olympics|world\scup|grand\sprix|quarterback|goalkeeper|tournaments?|innings|wickets?
+    |bitcoin|crypto\w*|horoscopes?|recipes?|lotter(?:y|ies)|video\sgames?|gamers?|gaming)\b""", re.I | re.X)
+# Words of war, business and state that leave a story out only when its headline has no fire on the land in it.
+AWAY = re.compile(r"""\b(?:missiles?|air\s?strikes?|shelling|troops|militants?|terror(?:ists?|ism)?|gunmen|shoot(?:ing|out)s?|bombings?|bomb\sblast|rebels|warplanes?|drone\s(?:attack|strike)s?
+    |parliament(?:ary)?|senat(?:e|ors?)|assembly\s(?:session|seats?)|coalition|hollywood|trailers?|reels?|coach(?:es)?|stocks?|shares|ipo|smartphones?|fashion|dating|avatar)\b""", re.I | re.X)
+
 
 def plain(text: str) -> str:
     """The same without accents, so that São Paulo and Sao Paulo are one."""
@@ -60,6 +78,17 @@ def fire_in(text: str) -> int:
     if WILD.search(text):
         return 2
     return 1 if FIRE.search(_IDIOMS.sub(" ", text)) else 0
+
+
+def topic_in(headline: str, text: str = "") -> int:
+    """How well a story belongs beside a day of fire: 3 for a fire on the land, 2 for heat, drought or smoke, 1 for any other fire, and 0 for what is left out."""
+    headline = plain(headline)
+    own = fire_in(headline), bool(NATURE.search(_NO_SMOKE.sub(" ", headline)))
+    # A headline without any of these words needs a description that is about fire and about nothing that is left out.
+    if OFF.search(headline) or (own[0] < 2 and AWAY.search(headline)) or (not any(own) and OFF.search(plain(text))):
+        return 0
+    fire = fire_in(plain(f"{headline}. {text}"))
+    return 3 if fire == 2 else 2 if own[1] else fire
 
 
 @once(1)
