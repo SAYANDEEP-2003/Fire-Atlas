@@ -133,7 +133,7 @@ export default function DayPage({ selection, version, regions, status, outline, 
     if (usual && value / usual >= 1.4) stands.push(`It had ${number(value / usual, 1)} times as much fire as a usual ${dateName(day.slice(5))}.`);
     else if (usual && value / usual <= .6) stands.push(`It had only ${number(value / usual * 100)}% of the fire of a usual ${dateName(day.slice(5))}.`);
   }
-  const reasons = mine ? reasonsOf(mine, selection.region) : [], air = weather.data?.available ? weather.data : null, hour = clock.time && weather.data?.hour?.available ? weather.data.hour : null;
+  const reasons = mine ? reasonsOf(mine, selection.region, new Map(land?.features.map(item => [item.properties.name, item.properties.code]))) : [], air = weather.data?.available ? weather.data : null, hour = clock.time && weather.data?.hour?.available ? weather.data.hour : null;
   const whereName = drawn ? 'the chosen area' : selection.state ?? country ?? 'the world', moment = clock.time ? `${clockName(minutesOf(clock.time))}, ${zoneName(clock.zone)} time` : '';
   const measured = spot && `${number(Math.abs(spot[1]), 1)}° ${spot[1] < 0 ? 'S' : 'N'}, ${number(Math.abs(spot[0]), 1)}° ${spot[0] < 0 ? 'W' : 'E'}`;
   const pairs = (list: [string, number | null | undefined, number, string][]) => <dl className="day-pairs">{list.filter(item => item[1] != null).map(([name, value, digits, unit]) => <div key={name}><dt>{name}</dt><dd>{number(value!, digits)} {unit}</dd></div>)}</dl>;
@@ -170,7 +170,7 @@ export default function DayPage({ selection, version, regions, status, outline, 
       {!!seen.modis && !!seen.viirs && <p className="after-table">On this day VIIRS counted {number(seen.viirs / seen.modis, 1)} hot spots for each one from MODIS. That comes from its sharper camera and does not mean more fire.</p>}
     </Panel>
     {facts.length > 0 && <Panel title="Why this day stands out" note="Counted on one scale. Number 1 is the day with the most fire."><p className="day-lead">{value === 0 ? 'No fire was seen on this day.' : stands.length ? stands.join(' ') : 'It does not stand out. It was an ordinary day for the time of year.'}</p><dl className="day-facts">{facts.map(([name, text]) => <div key={name}><dt>{name}</dt><dd>{text}</dd></div>)}</dl></Panel>}
-    {looks.length > 0 && <Panel title="When the satellites saw it" note={`Hot spots by time of day, in ${zoneName(clock.zone)} time${selection.state && country ? `. For all of ${country}` : ''}`}>
+    {looks.length > 0 && <Panel title="When the satellites saw it" note={`Hot spots by time of day, in ${zoneName(clock.zone)} time`}>
       {near && <p className="day-lead">You asked about <b>{clockName(minutesOf(clock.time))}</b>. {near.far === 0 ? 'Satellites saw fire in that hour' : 'The nearest look that saw fire was'} <b>between {clockName(near.start)} and {clockName(near.start + 60)}</b>, with {number(near.count)} {near.count === 1 ? 'hot spot' : 'hot spots'}.</p>}
       <Chart option={hoursOption} height={200} label="Hot spots by time of day" />
       <p className="after-table">The satellites pass over only a few times a day, so an empty hour does not mean that nothing burned.</p></Panel>}
@@ -187,8 +187,8 @@ export default function DayPage({ selection, version, regions, status, outline, 
       </Panel>
       <Panel title="Likely reason for the fires" note="A guess from the place and the month. Satellites see heat, not its cause.">
         {reasons.length ? <><ul className="day-reasons">{reasons.slice(0, 3).map(reason => <li key={reason.key}><strong>{reason.share < 1 ? '<1' : number(reason.share)}%</strong><b>{reason.key === 'unknown' ? '' : 'Likely: '}{reason.key === 'unknown' ? reason.name : reason.name[0].toLowerCase() + reason.name.slice(1)}</b><span>{reason.states.slice(0, 4).join(', ')}. {reason.text}</span></li>)}</ul>
-          <p className="day-note">The figures say how much of the day’s fire was in places where this is the usual reason in {MONTHS[month]}. Nobody has checked the single fires.</p></>
-          : <p className="day-note">{value ? 'Fire Atlas knows the usual reasons only for India so far.' : `${value == null ? 'No satellite data is known for this day' : 'No fire was seen'}, so there is nothing to explain.`}</p>}
+          <p className="day-note">The figures say how much of the day’s fire was in places where this is the usual reason in {MONTHS[month]}. Nobody has checked the single fires.{selection.region !== 'IND' && <> Outside India, the reasons follow <a href="https://doi.org/10.5194/essd-9-697-2017" target="_blank" rel="noreferrer">a study of fires all over the world</a>.</>}</p></>
+          : <p className="day-note">{detail.error ? 'This part could not load. Open the day again in a moment.' : !told ? 'Looking at where it burned…' : value && mine ? 'No usual reason is known for this place.' : `${value == null ? 'No satellite data is known for this day' : 'No fire was seen'}, so there is nothing to explain.`}</p>}
       </Panel>
     </div>
     {!status.synthetic && about && <Panel title={`News from ${about}`} note={`Stories about fires there, from ${dayName(addDays(day, -1))} to ${dayName(addDays(day, 5))}`}>
