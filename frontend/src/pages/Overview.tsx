@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { areaQuery, link, useApi, type Bucket, type Comparison, type Model, type Seasons, type Series } from '../api';
+import { arrivals } from '../arrivals';
 import { INK, SERIES } from '../colors';
 import Chart, { axis, tip, tipHead, tooltip } from '../components/Chart';
 import Globe from '../components/Globe';
@@ -32,15 +33,13 @@ export default function Overview({ selection, regions, status, version, open, ou
   const season = seasons.data?.seasons[0];
   const name = selection.polygon ? 'the drawn area' : selection.bbox ? 'the selected rectangle' : selection.state ? selection.state : regions.find(region => region.code === selection.region)?.name ?? (status.whole_world ? 'the world' : 'all imported countries');
 
-  // Mark the first full year in which a new satellite adds to the count.
-  const arrivals = status.records.slice(2).flatMap(record => {
-    const stored = regions.filter(region => !selection.region || region.code === selection.region).map(region => region.sensors[record.source]?.first).filter(Boolean).sort()[0];
-    const year = (stored && stored > record.first ? stored : record.first).slice(0, 4);
-    return stored && years.some(row => row.period_start.startsWith(year)) ? [{ xAxis: year, label: { formatter: record.satellite } }] : [];
-  });
-  const marks = { silent: true, symbol: 'none', animation: false, lineStyle: { color: INK.quiet, type: 'solid', width: 1 }, label: { color: INK.normal, fontSize: 11, position: 'end' }, data: arrivals };
+  // Mark the year in which a new satellite joins the ones that are there already.
+  const chosen = regions.filter(region => !selection.region || region.code === selection.region);
+  const joined = arrivals(status.records.slice(2).filter(record => chosen.some(region => region.sensors[record.source])), years.map(row => row.period_start.slice(0, 4)));
+  const marks = { silent: true, symbol: 'none', animation: false, lineStyle: { color: INK.quiet, type: 'solid', width: 1 }, label: { color: INK.normal, fontSize: 11, position: 'end' },
+    data: joined.map(({ year, name, row }) => ({ xAxis: year, label: { formatter: name, distance: [0, 5 + row * 15] } })) };
   const yearsOption = useMemo(() => ({
-    grid: { left: 8, right: 34, top: 26, bottom: 4, containLabel: true },
+    grid: { left: 8, right: 34, top: 26 + 15 * Math.max(0, ...joined.map(item => item.row)), bottom: 4, containLabel: true },
     tooltip: { ...tooltip, formatter: (items: { dataIndex: number }[]) => {
       const row = years[items[0].dataIndex];
       return tipHead(row.period_start.slice(0, 4)) + tip(SERIES.harmonized, 'On one scale', number(row.harmonized))
@@ -52,7 +51,7 @@ export default function Overview({ selection, regions, status, version, open, ou
       ? [{ type: 'bar', data: years.map(row => row.harmonized), barMaxWidth: 22, markLine: marks, itemStyle: { color: SERIES.harmonized, borderRadius: [4, 4, 0, 0] } }]
       : [{ type: 'bar', stack: 'raw', data: years.map(row => row.modis), barMaxWidth: 22, markLine: marks, itemStyle: { color: SERIES.modis } },
         { type: 'bar', stack: 'raw', data: years.map(row => row.viirs), barMaxWidth: 22, itemStyle: { color: SERIES.viirs, borderRadius: [4, 4, 0, 0], borderColor: INK.panel, borderWidth: 1 } }],
-  }), [years, view, JSON.stringify(arrivals)]);
+  }), [years, view, JSON.stringify(joined)]);
 
   const monthlyOption = useMemo(() => ({
     grid: { left: 8, right: 14, top: 14, bottom: 4, containLabel: true },

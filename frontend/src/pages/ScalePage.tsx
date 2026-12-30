@@ -73,8 +73,8 @@ export default function ScalePage({ selection, version, status }: PageProps) {
       <Stat label="Days seen by both" value={number(facts.overlap_days)} note={facts.calibration_years.length ? `${facts.calibration_years[0]} to ${facts.calibration_years[facts.calibration_years.length - 1]}` : 'None yet'} />
     </div>}
     {single.data && <Satellites data={single.data} chosen={wanted} partly={Boolean(selection.state || selection.bbox || selection.polygon)} />}
-    {!model.calibrated && <div className="notice">The two sensors do not share enough days in the store, so VIIRS counts cannot be converted yet. Import MODIS and VIIRS for 2018 to 2022 to work out the scale.</div>}
-    {model.drift_years_used && <div className="notice">These factors use years after 2022, when the MODIS satellites were drifting. Import 2018 to 2022 for steadier factors.</div>}
+    {!model.calibrated && <div className="notice">The two sensors do not share enough days in the store, so VIIRS counts cannot be converted yet. The scale is worked out once 2018 to 2022 is loaded.</div>}
+    {model.drift_years_used && <div className="notice">These factors use years after 2022, when the MODIS satellites were drifting. They become steadier once 2018 to 2022 is loaded.</div>}
     {status.synthetic && <div className="notice">These results test the method on made-up data. They say nothing about its accuracy on real NASA data.</div>}
     {facts.scorecard && <Scorecard card={facts.scorecard} name={name} />}
     <Panel title="When each instrument began, and when its fire record begins" note="The ring is the launch, and the dot is the camera’s first picture. The bar is NASA’s fire record, which starts some months later. Its bright part is stored here."><Records status={status} region={selection.region ?? status.regions[0]?.code ?? null} />
