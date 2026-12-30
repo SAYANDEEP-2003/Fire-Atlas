@@ -13,6 +13,8 @@ after that. The page sees the note and asks once more, so it soon shows the new 
 
 A view belongs to the code that made it, so a new version of the app starts with none.
 
+The same question from several visitors at once is worked out only once (see ``crowd``).
+
 Redis is optional. Without REDIS_URL, or while Redis does not answer, every view is
 worked out from the database.
 """
@@ -23,6 +25,7 @@ import gzip
 import hashlib
 import logging
 import time
+import weakref
 from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
@@ -35,6 +38,7 @@ from fastapi.routing import APIRoute
 from starlette.background import BackgroundTask
 
 from fireatlas.config import get_settings
+from fireatlas.crowd import Crowd
 
 log = logging.getLogger("fireatlas")
 HOURS = 24
@@ -42,11 +46,12 @@ LARGEST = 1_000_000                # bytes of one packed answer
 QUIET = 30                         # seconds without Redis after it did not answer
 VERSION = "fireatlas:version"
 ASKED = "fireatlas:asked"          # the addresses of the last views, with the time of each
-MOST = 40                          # views that are kept fresh before anybody asks
+MOST = 80                          # views that are kept fresh before anybody asks
 RECENT = 6 * 3600                  # seconds: a view that nobody asked for longer than this is not kept fresh
 AGAIN = 60                         # seconds until an older view may be worked out once more
 LOOK = 30                          # seconds between two looks at whether there is new data
 OLDER = "X-Older"                  # the note that comes with an older view
+NOW = "max-age=90"                 # an answer of now is good for a minute and a half in the visitor's own browser
 _silent_until = 0.0
 
 
@@ -138,6 +143,9 @@ async def _work_out_again(app: Callable, scope: dict, view: str) -> None:
         log.warning("A view could not be worked out again: %s", type(error).__name__)
 
 
+_crowds: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()      # one line of waiting questions for the whole website
+
+
 class KeptRoute(APIRoute):
     """An address whose answers are kept."""
 
@@ -149,16 +157,23 @@ class KeptRoute(APIRoute):
                 return await work_out(request)
             view, again = view_of(request.scope), request.scope.get("fireatlas.again", False)
             version, packed, fresh = await run_in_threadpool(look, view) if not again else (await run_in_threadpool(_ask, lambda client: client.get(VERSION) or b"0"), None, False)
-            headers, after = {"Vary": "Accept-Encoding"}, None
+            headers, after = {"Vary": "Accept-Encoding", "Cache-Control": NOW}, None
             if packed is None:
-                response = await work_out(request)
-                body = getattr(response, "body", None)
-                if version is None or response.status_code != 200 or body is None or response.media_type != "application/json":
-                    return response
-                packed = await run_in_threadpool(gzip.compress, body, 5)
-                await run_in_threadpool(keep, view, version, packed)
+                async def answer() -> bytes | Response:
+                    response = await work_out(request)
+                    body = getattr(response, "body", None)
+                    if response.status_code != 200 or body is None or response.media_type != "application/json":
+                        return response
+                    made = await run_in_threadpool(gzip.compress, body, 5)
+                    if version is not None:
+                        await run_in_threadpool(keep, view, version, made)
+                    return made
+                crowd = _crowds.setdefault(asyncio.get_running_loop(), Crowd())
+                packed = await crowd.once(f"{view} {again}", answer)
+                if isinstance(packed, Response):
+                    return packed
             elif not fresh:
-                headers[OLDER] = "1"
+                headers |= {OLDER: "1", "Cache-Control": "no-store"}
                 after = BackgroundTask(_work_out_again, self.app, dict(request.scope), view)
             if "gzip" in request.headers.get("accept-encoding", ""):
                 return Response(packed, media_type="application/json", headers={**headers, "Content-Encoding": "gzip"}, background=after)
