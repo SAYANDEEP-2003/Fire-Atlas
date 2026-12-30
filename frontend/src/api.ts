@@ -1,3 +1,4 @@
+import { patient } from './patient';
 import { SERVER } from './server';
 import { useEffect, useState } from 'react';
 import { waiting } from './loading';
@@ -14,6 +15,8 @@ export interface Selection {
   state?: string;
   bbox?: Bounds;
   polygon?: [number, number][];
+  /** The country in which a drawn area lies. The server does not need it. */
+  home?: string;
   start: string;
   end: string;
 }
@@ -103,7 +106,7 @@ export interface Weather {
   hour?: { available: boolean; utc?: string; temperature_c?: number; humidity_percent?: number | null; rain_mm?: number | null; wind_kmh?: number | null; source?: string; source_url?: string };
 }
 /** `place` is the place that the stories name, and `why` says why there are none. */
-export interface News { available: boolean; place?: string; items: { kind: string; title: string; outlet: string; day: string; url: string; translated_from?: string | null; summary?: string | null }[]; why?: string; unfinished?: boolean; source?: string; source_url?: string }
+export interface News { available: boolean; place?: string; items: { kind: string; title: string; outlet: string; day: string; url: string; translated_from?: string | null; summary?: string | null; from_address?: boolean }[]; why?: string; unfinished?: boolean; source?: string; source_url?: string }
 export interface Summary { lines: string[]; imagery: { day: string; browse_url: string } }
 
 const BASE = `${SERVER}/api/v1`;
@@ -134,22 +137,13 @@ export async function send<T>(path: string, body?: unknown): Promise<T> {
 }
 
 const NO_ANSWER = /^(localhost|127\.)/.test(globalThis.location?.hostname ?? '') ? 'Fire Atlas is not running. Start it again, then open this page.' : 'Fire Atlas cannot be reached right now. Check the connection.';
-/** A busy server says how long to wait. Then the question is asked again. */
-async function patient(address: string, signal: AbortSignal): Promise<Response> {
-  for (let turn = 0; ; turn++) {
-    const response = await fetch(address, { signal });
-    if (response.status !== 429 || turn > 3) return response;
-    await new Promise(done => setTimeout(done, 1000 * Math.min(15, Number(response.headers.get('Retry-After')) || 2)));
-    signal.throwIfAborted();
-  }
-}
-
-export interface Resource<T> { data: T | null; error: string | null; loading: boolean }
-
 const memory = makeMemory(async (address, signal) => {
   const response = await patient(address, signal);
   return { data: await read<unknown>(response), older: response.headers.get('X-Older') === '1' };
 });
+
+export interface Resource<T> { data: T | null; error: string | null; loading: boolean }
+
 /** Loads answers that will probably be needed next, so that they are here when the page opens. The server keeps them for the next visitor too. */
 export const askAhead = (addresses: string[], refresh = 0) => memory.ahead(addresses, refresh);
 
