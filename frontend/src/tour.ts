@@ -45,7 +45,7 @@ export const CHAPTERS: { name: string; stops: Stop[] }[] = [
     { page: 'day', at: ['.day-seen'], title: 'What each camera saw', text: 'The same day, counted by MODIS, by VIIRS and on one scale.' },
     { page: 'day', at: ['panel:Weather in'], title: 'The weather', text: 'Heat, rain, moisture and wind on that day, where it burned the most.' },
     { page: 'day', at: ['panel:Likely reason'], title: 'The likely reason', text: 'A careful guess from the place and the month, such as crop burning or forest fire. Satellites see heat, not its cause.' },
-    { page: 'day', at: ['panel:News from', 'panel:The week before'], title: 'The news', text: 'Stories about fire, heat, drought and smoke from this place in those days, in English, each with its link. When there are none, the page says so.' }] },
+    { page: 'day', at: ['panel:News from', 'panel:The week before'], title: 'The news', text: 'Only large fires in this place in those days, from newspapers, NASA and other space agencies, in English, each with its link. When there are none, the page says so.' }] },
   { name: 'The flame', stops: [
     { page: 'day', at: [FLAME], first: [[FLAME, false]], title: 'Meet the flame', text: 'This little flame lives at the bottom of every day. Click it when you want to ask something.' },
     { page: 'day', at: ['.guide-window', FLAME], first: [[FLAME, true]], title: 'Ask it anything about fire', text: 'It explains the day in simple words, and it answers questions about Fire Atlas, NASA’s fire data, MODIS and VIIRS, in your own language. Click a question to begin.' },

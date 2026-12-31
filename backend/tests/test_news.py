@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 from test_about import POONCH
 
-from fireatlas import asking, news, outside, shelf
+from fireatlas import agencies, asking, news, outside, shelf
 
 ASK = "/api/v1/day/2026-06-13/news"
 
@@ -31,6 +31,7 @@ def daily(*rows):
 class Sources:
     def __init__(self):
         self.search, self.files, self.pages, self.english, self.asked, self.fetched = [], {}, {}, {}, [], []
+        self.agency = lambda address, values: {"events": [], "results": []}
 
 
 @pytest.fixture
@@ -52,6 +53,8 @@ def sources(monkeypatch, tmp_path):
         return found
     monkeypatch.setattr(news, "ask", ask)
     monkeypatch.setattr(news, "get_file", get_file)
+    monkeypatch.setattr(agencies, "ask", lambda address, values, seconds=0: here.agency(address, values))
+    monkeypatch.setattr(agencies, "_lists", asking.Remembered(50, 1))
     monkeypatch.setattr(news, "stories", lambda wanted: [(title or here.pages.get(url, (None, None))[0], here.pages.get(url, (None, None))[1]) for url, title in wanted])
     monkeypatch.setattr(news, "to_english", lambda texts: {text: here.english[text] for text in texts if text in here.english})
     monkeypatch.setattr(news, "BETWEEN", 0)
@@ -103,6 +106,19 @@ def test_six_stories_that_were_shown_for_india_in_april_2016(sources):
     assert [item["title"] for item in items] == ["Uttarakhand forest fires spread to more hills", "10 burnt alive bihar fire incident"]
     del sources.files["20160421"]
     assert sources.get("Kerala", ask="/api/v1/day/2016-04-21/news")["why"] in {"no story", "not about"}
+
+
+def test_fires_that_space_agencies_list_stand_before_the_papers(sources):
+    fire = {"id": "EONET_1", "title": "Wildfire in India 1", "geometry": [{"magnitudeValue": 5203, "magnitudeUnit": "hectare", "date": "2026-06-13T19:00:00Z", "type": "Point", "coordinates": [84.0, 21.0]}], "sources": []}
+    sources.agency = lambda address, values: {"events": [fire], "results": []}
+    sources.search = [article("Massive forest fire in Odisha")]
+    assert [(item["kind"], item["outlet"]) for item in sources.get()["items"]] == [("Space agency", "NASA EONET"), ("News", "paper1.example")]
+    assert [item["kind"] for item in sources.get("Kerala")["items"]] == []
+
+    def silent(address, values):
+        raise asking.NoAnswer("down")
+    sources.agency, sources.search = silent, []
+    assert sources.get("Bihar")["why"] == "down"                                                     # not known is not the same as none
 
 
 def test_answers_from_before_a_new_rule_are_thrown_away(sources, monkeypatch):
