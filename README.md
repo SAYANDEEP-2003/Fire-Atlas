@@ -419,6 +419,8 @@ The newest day comes first.
 
 ### December 31, 2026
 
+- **Fixed:** the flame no longer tells a likely cause as certain, and no longer calls the count on one scale hot spots. It gets both in clearer words, and an answer that still says it is put right
+- **Fixed:** on a phone, the word Loading and the hint for drawing no longer lie over the dates, the choices or the scale bar of the map
 - **Fixed:** a turned fire rating is now also put right when the flame writes it with narrow spaces or as a percentage
 - **Fixed:** on a phone, the hint to zoom in has a line of its own below the map and covers nothing any more
 - **Fixed:** on a phone, the hint while you draw an area fits on the screen, with its Cancel button

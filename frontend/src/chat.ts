@@ -21,6 +21,11 @@ export function inFull(text: string): string {
     .replace(/had only (\d+)% of the fire of (a usual [^.]+)\./, (_, part, usual) => `had ${100 - Number(part)}% less fire than ${usual}, which is ${part}% of the usual amount.`);
 }
 
+/** One scale is an estimate, so the assistant never gets a part of one. */
+const about = (value: number) => value > 0 && value < 1 ? 'less than 1' : `about ${Math.round(value)}`;
+/** All of it, or a share. "100% of the fire" beside a reason sounds like a proof, so it is not said here. */
+const partOf = (share: number) => share >= 99.5 ? 'All' : share < 1 ? 'Less than 1%' : `${Math.round(share)}%`;
+
 /** The facts of the page in plain sentences. The assistant gets these and nothing else, so it can only tell what the reader sees. */
 export function factsOf(day: DayTold): string {
   const said: string[] = [], add = (text: string | null | undefined) => { if (text) said.push(text.replace(/\s+/g, ' ').trim()); };
@@ -28,7 +33,7 @@ export function factsOf(day: DayTold): string {
   if (day.made_up) add('ALL FIGURES HERE ARE MADE UP to try the app. Say so in every answer.');
   add(day.rating ? `Fire rating: ${day.rating.name}. This day had more fire than ${Math.min(99, Math.floor(day.rating.share))} of every 100 days since ${day.since}. That compares how much burned. It does not say on how many days there was fire.` : 'Fire rating: none, because no fire was seen or no data is known.');
   add(day.twoWeeks);
-  for (const count of day.counts) add(count.value == null ? `${count.name}: ${count.none}.` : `${count.name}: ${Math.round(count.value * 10) / 10} hot spots (${count.says}).`);
+  for (const count of day.counts) add(count.value == null ? `${count.name}: ${count.none}.` : count.name === 'One scale' ? `One scale: an estimate of ${about(count.value)} (${count.says}). Fire Atlas works it out, and no satellite counted it.` : `${count.name}: ${count.value} hot spots (${count.says}).`);
   if (day.stands.length) add(`What stands out: ${day.stands.map(inFull).join(' ')}`);
   for (const [name, text] of day.facts) add(`${name}: ${inFull(text)}.`);
   const detail = day.detail;
@@ -42,7 +47,8 @@ export function factsOf(day: DayTold): string {
       ['moisture in the air', air.humidity_percent, '%'], ['wind', air.wind_kmh, 'km/h']] as [string, number | null, string][]).filter(part => part[1] != null).map(([name, value, unit]) => `${name} ${value} ${unit}`);
     add(`Weather where it burned most, from ${air.source}: ${parts.join(', ')}. ${day.sky ?? ''}`);
   } else add('Weather: not known on this page.');
-  if (day.reasons.length) for (const reason of day.reasons.slice(0, 3)) add(`Likely reason for ${reason.share < 1 ? 'under 1' : Math.round(reason.share)}% of the fire: ${reason.name}, in ${reason.states.slice(0, 4).join(', ')}. ${reason.text}`);
+  if (day.reasons.length) for (const reason of day.reasons.slice(0, 3)) add(reason.key === 'unknown' ? `Reason not known for the fire in ${reason.states.slice(0, 4).join(', ')}. ${reason.text}`
+    : `Likely reason, only a guess from the place and the month: ${reason.name[0].toLowerCase()}${reason.name.slice(1)}, in ${reason.states.slice(0, 4).join(', ')}. ${partOf(reason.share)} of the day's fire was in these places. Nobody saw that this was the reason. In general: ${reason.text}`);
   else add('Likely reason: none is given on this page.');
   add(`The days around it, on one scale: ${day.around.map(([name, value]) => `${name} ${value}`).join(', ')}.`);
   add(`The same date in every year, on one scale: ${day.years.map(([name, value]) => `${name} ${value}`).join(', ')}.`);
