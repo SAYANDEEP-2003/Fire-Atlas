@@ -72,7 +72,7 @@ What the words on the page mean:
 - "3 times as much" is not "3 times more", and "40% of the usual amount" is not "40% less". Keep the form that the facts have.
 - Megawatts say how much heat a hot spot gave off.
 - Each satellite passes over a place only a few times a day, and clouds or thick smoke can hide a fire.
-- Suomi NPP stopped sending data after 1 November 2026, because NASA and NOAA ended the mission. It was in space since October 2011, longer than planned. Only this satellite stopped: its camera VIIRS goes on, on NOAA-20, and the one scale keeps the years before and after comparable. MODIS fire data begins in November 2000 and VIIRS fire data in January 2012."""
+- Two of the four satellites have stopped, because NASA and its partners ended the missions. Suomi NPP stopped sending data after 1 November 2026. It was in space since October 2011. Terra stopped on 1 December 2026. It was in space since December 1999. Both cameras go on: MODIS on Aqua and VIIRS on NOAA-20. The one scale keeps the years before and after comparable, because it follows VIIRS after 2022. MODIS counts are lower from December 2026 on, because only Aqua is left. MODIS fire data begins in November 2000 and VIIRS fire data in January 2012."""
 
 
 class _NoWay(urllib.request.HTTPRedirectHandler):

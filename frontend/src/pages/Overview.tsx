@@ -78,7 +78,7 @@ export default function Overview({ selection, regions, status, version, open, ou
     </section>
     <div className="stats">
       <Stat label="On one scale" color={SERIES.harmonized} value={rows.length ? number(sum(rows, row => row.harmonized)) : '–'} note={`${day(selection.start)} to ${day(selection.end)}`} />
-      <Stat label="MODIS, as reported" color={SERIES.modis} value={rows.length ? number(sum(rows, row => row.modis)) : '–'} note="Terra and Aqua, 1 km" />
+      <Stat label="MODIS, as reported" color={SERIES.modis} value={rows.length ? number(sum(rows, row => row.modis)) : '–'} note={selection.start > '2026-11-30' ? 'Aqua alone, 1 km. Terra stopped on 1 December 2026' : selection.end > '2026-11-30' ? 'Terra and Aqua, 1 km. Aqua alone since 1 December 2026' : 'Terra and Aqua, 1 km'} />
       <Stat label="VIIRS, as reported" color={SERIES.viirs} value={rows.length ? number(sum(rows, row => row.viirs)) : '–'} note={ratios.length ? `${ratios.length > 1 ? 'Each satellite reports about' : 'About'} ${(ratios.reduce((a, b) => a + b) / ratios.length).toFixed(1)} per MODIS detection` : 'Suomi NPP and NOAA-20, 375 m'} />
       <Stat label="Mean fire power" value={rows.length && frp ? `${number(frp, 1)} MW` : '–'} note="Per detection, both sensors" />
     </div>

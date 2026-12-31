@@ -7,7 +7,7 @@ import { Legend, Panel } from './ui';
 export type Mission = 'Terra' | 'Aqua' | 'Suomi NPP' | 'NOAA-20';
 export interface SatelliteCounts { satellites: { name: string; camera: string; days: number; months: [string, number][] }[]; aqua_per_terra: number | null }
 export const MISSIONS: { name: Mission; camera: 'MODIS' | 'VIIRS'; about: string; ended?: string; color: string }[] = [
-  { name: 'Terra', camera: 'MODIS', about: 'in space since December 1999', color: '#8f8bff' }, { name: 'Aqua', camera: 'MODIS', about: 'in space since May 2002', color: '#d6b4ff' },
+  { name: 'Terra', camera: 'MODIS', about: 'in space since December 1999', ended: 'stopped on 1 December 2026', color: '#8f8bff' }, { name: 'Aqua', camera: 'MODIS', about: 'in space since May 2002', color: '#d6b4ff' },
   { name: 'Suomi NPP', camera: 'VIIRS', about: 'in space since October 2011', ended: 'stopped sending data after 1 November 2026', color: '#1fa98f' }, { name: 'NOAA-20', camera: 'VIIRS', about: 'in space since November 2017', color: '#a5e6c9' }];
 
 /** Adds up the months of every year in which the satellite was there from January to December. */

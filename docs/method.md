@@ -92,6 +92,8 @@ NASA's files say what a satellite detected, not whether it was working. A satell
 
 Suomi NPP [ended on 2 November 2026](https://www.earthdata.nasa.gov/news/blog/transitioning-from-suomi-npp-viirs-omps-what-firms-users-need-know). That day is not whole, so the record uses it up to 1 November, and NOAA-20 leads from then on.
 
+Terra [stopped on 1 December 2026](https://mcst.gsfc.nasa.gov/news/terra-modis-end-science), in the middle of the day. From then on MODIS means Aqua alone, so the counts of MODIS as reported are lower. Terra's end is not taken for silence. The common scale does not change there, because it has followed VIIRS since 2023.
+
 ## Places that burn all year
 
 Factories, gas flares and volcanoes are hot in every season. FIRMS labels them only in its standard files, and [the MODIS label changed in 2018](https://github.com/onerrbaris/burncal), as the BurnCal project found. Fire Atlas does not filter on that label, so the change makes no step here. It marks a map cell as burning all year when at least ten of the twelve months had a detection in most of the last five complete years. This is a hint. Nothing is removed from the counts.

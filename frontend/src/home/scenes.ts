@@ -180,7 +180,7 @@ function earth(ctx: Ctx, w: number, world: World, ball: Ball, time: number, sun:
   ctx.restore(); ctx.globalAlpha = base;
 }
 
-const CRAFT = [{ name: 'Terra', color: SERIES.modis, tilt: 28, phase: 0 }, { name: 'Aqua', color: SERIES.modis, tilt: -34, phase: 1.9 }, { name: 'Suomi NPP', over: 'no data after 1 Nov 2026', color: SERIES.viirs, tilt: 62, phase: 3.3 }, { name: 'NOAA-20', color: SERIES.viirs, tilt: -68, phase: 4.8 }];
+const CRAFT = [{ name: 'Terra', over: 'no data after 30 Nov 2026', color: SERIES.modis, tilt: 28, phase: 0 }, { name: 'Aqua', color: SERIES.modis, tilt: -34, phase: 1.9 }, { name: 'Suomi NPP', over: 'no data after 1 Nov 2026', color: SERIES.viirs, tilt: 62, phase: 3.3 }, { name: 'NOAA-20', color: SERIES.viirs, tilt: -68, phase: 4.8 }];
 /** Four satellites on their way over the poles, each lighting the strip of ground below it. */
 function satellites(ctx: Ctx, ball: Ball, time: number, seen: number, words: boolean) {
   if (seen <= .01) return;

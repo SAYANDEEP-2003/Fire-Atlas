@@ -5,7 +5,7 @@ import { useSpeech } from '../speech';
 import Flame, { type Mood } from './Flame';
 import { Icon } from './ui';
 
-const FIRST = ['Explain this day in simple words', 'Tell me about it in detail', 'Why did it burn here?', 'Why does VIIRS count more than MODIS?', 'Why did Suomi NPP stop?', 'What is Fire Atlas?', 'Who are you?'];
+const FIRST = ['Explain this day in simple words', 'Tell me about it in detail', 'Why did it burn here?', 'Why does VIIRS count more than MODIS?', 'Why did Terra and Suomi NPP stop?', 'What is Fire Atlas?', 'Who are you?'];
 const MOST = 400;
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
