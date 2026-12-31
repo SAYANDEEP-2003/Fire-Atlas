@@ -23,9 +23,8 @@ function own({ stored, record }: Known): [string, string] | null {
 /** Why a satellite has no hot spots to show in this place. Only says what is known. */
 export function whyNoCount(known: Known): string {
   const { satellite, place, stored, record, loading, failed } = known, days = own(known);
-  if (failed) return 'The server did not answer, so the reason is not known right now.';
-  if (loading) return 'Still being worked out. The figure appears in a moment.';
-  if (!stored) return `No data of ${satellite} is loaded for ${place} yet${record ? `. NASA’s record of it begins on ${day(record.first)}` : ''}.`;
+  if (loading) return 'Loading';
+  if (failed || !stored) return 'No data available.';
   if (!days) return record && stored.last < record.first ? `${satellite} was not measuring yet: its record begins on ${day(record.first)}, and the loaded days end on ${day(stored.last)}.`
     : `${satellite} had stopped: its record ends on ${day(record?.last)}, and the loaded days begin on ${day(stored.first)}.`;
   return `${satellite} saw no fire in ${place} on the loaded days, ${day(days[0])} to ${day(days[1])}.`;
@@ -39,8 +38,8 @@ export function whyNoPair(terra: Known, aqua: Known, seen: { terra: boolean; aqu
 
 /** Why a VIIRS satellite cannot be compared with MODIS. The comparison is made for all places together. */
 export function whyNoScale(name: string, facts: Pick<SourceModel, 'overlap_days' | 'calibrated' | 'calibration_years' | 'viirs_per_modis' | 'validation'>, viirs?: SensorDays, modis?: SensorDays): string {
-  const absent = [!viirs && name, !modis && 'MODIS'].filter(Boolean);
-  if (!facts.overlap_days) return absent.length ? `No data of ${absent.join(' and ')} is loaded yet, so there is nothing to compare.` : `No day is loaded yet that both ${name} and MODIS saw.`;
+  const absent = !viirs || !modis;
+  if (!facts.overlap_days) return absent ? 'No data available.' : `No day is loaded yet that both ${name} and MODIS saw.`;
   if (facts.overlap_days < LEAST_SHARED) return `Only ${number(facts.overlap_days)} loaded day${facts.overlap_days === 1 ? ' was' : 's were'} seen by both ${name} and MODIS. The comparison needs at least ${LEAST_SHARED}.`;
   if (facts.viirs_per_modis == null) return `The days that both ${name} and MODIS saw are loaded, but not compared yet, or they hold too little fire.`;
   if (facts.calibration_years.length < 2) return `The test leaves out one year and checks it with the others, so it needs two years seen by both. ${facts.calibration_years.length ? `Only ${facts.calibration_years[0]} is` : 'None is'} loaded so far.`;

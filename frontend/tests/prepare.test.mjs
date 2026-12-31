@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { prepareAll, sizeOf } from '../src/prepare.ts';
 
-const says = (status = 200, size) => new Response(status === 204 ? null : status === 422 ? '{"detail":"There are too many hot spots."}' : 'month,n\r\n1,2\r\n', { status, headers: size ? { 'X-File-Size': size } : {} });
+const says = (status = 200, size) => new Response(status === 204 ? null : status === 422 || status === 504 ? '{"detail":"There are too many hot spots."}' : 'month,n\r\n1,2\r\n', { status, headers: size ? { 'X-File-Size': size } : {} });
 const wanted = [{ to: '/months.csv?a=1' }, { to: '/spots.csv?a=1', long: true }];
 const run = async (...answers) => {
   const asked = [], made = [];
@@ -18,7 +18,7 @@ test('short files are kept in the page, and a long one stays with the server', a
 });
 
 test('a list that is too long to be made does not lock the other files for ever', async () => {
-  assert.deepEqual((await run(says(), says(422))).files, [{ url: 'blob:14', size: '1 KB' }, { why: 'There are too many hot spots.' }]);
+  for (const status of [422, 504]) assert.deepEqual((await run(says(), says(status))).files, [{ url: 'blob:14', size: '1 KB' }, { why: 'There are too many hot spots.' }]);
 });
 
 test('one file that fails keeps all of them closed', async () => {

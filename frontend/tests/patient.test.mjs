@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isBusy, patient, pauseOf } from '../src/patient.ts';
+import { isBusy, laterOf, mayPass, patient, pauseOf } from '../src/patient.ts';
 
 const says = (status, after) => new Response(status === 200 ? '{}' : null, { status, headers: after ? { 'Retry-After': after } : {} });
 const line = answers => async () => { const next = answers.shift(); if (next instanceof Error) throw next; return next; };
@@ -27,4 +27,10 @@ test('a server that starts again is found again, and one that stays away is not'
   await assert.rejects(patient('/a', undefined, async () => { throw gone(); }, async () => undefined), TypeError);
   const stop = new AbortController();
   await assert.rejects(patient('/a', stop.signal, async () => says(503, '1'), async () => stop.abort()), { name: 'AbortError' });
+});
+
+test('a page goes on asking after an error that can pass, and not after a wrong question', () => {
+  const error = status => Object.assign(new Error(), { status });
+  assert.deepEqual([new TypeError(), error(500), error(503), error(504), error(429), error(422), error(404), new Error(), null].map(mayPass), [true, true, true, true, true, false, false, false, false]);
+  assert.deepEqual([0, 1, 2, 3, 4, 50].map(laterOf), [5000, 10_000, 20_000, 40_000, 60_000, 60_000]);
 });
