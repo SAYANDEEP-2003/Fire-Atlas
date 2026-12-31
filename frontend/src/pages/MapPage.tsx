@@ -94,7 +94,9 @@ export default function MapPage({ selection, setSelection, regions, status, vers
   const useBox = (bbox: Bounds) => draw({ bbox });
   const when = mode === 'difference' || byMonth ? `${MONTHS[shownMonth - 1]} ${year}` : `${day(selection.start)} to ${day(selection.end)}`;
 
-  return <div className={`map-stage ${wide ? 'is-wide' : ''}`} ref={stage}>
+  const far = drawing === 'none' && mode === 'density' && zoom < 2.6, zoomIn = 'Zoom in to reach the single hot spots';
+
+  return <><div className={`map-stage ${wide ? 'is-wide' : ''}`} ref={stage}>
     <FireMap mode={mode} measure={measure} ramp={ramp} query={query} inside={world ? null : frame} unusual={`${place}&year=${year}&month=${shownMonth}`} onZoom={setZoom} onSeen={setSeen} onBusy={setBusy}
       bright={byMonth && mode === 'density' ? { query: `${world ? '' : `${place}&`}start=${year}-01-01&end=${year}-12-31`, part: .25 } : undefined} steady={showSteady ? steady.data?.cells : undefined} resets={resets} skyKey={status.maptiler_key}
       frame={frame} area={selection} chosen={outline} country={country} nothing={waits} drawing={drawing} view={view} label={`Fire map, ${when}`}
@@ -137,7 +139,9 @@ export default function MapPage({ selection, setSelection, regions, status, vers
         {sketch && <button className="button quiet small" onClick={() => { setSelection(inDrawing(selection, sketch, sketch.home ?? null)); setResets(resets + 1); }}>Use the area drawn before</button>}</div></div>}
     {!waits && <Timeline years={years} year={year} month={mode === 'difference' ? shownMonth : month} playing={playing} whole={mode !== 'difference'}
       onYear={next => { setYear(next); if (month == null && mode !== 'difference') setMonth(1); }} onMonth={next => { setMonth(next); setPlaying(false); }} onPlay={play} />}
-    {drawing === 'none' && mode === 'density' && zoom < 2.6 && <div className="map-hint is-zoom">Zoom in to reach the single hot spots</div>}
+    {far && <div className="map-hint is-zoom">{zoomIn}</div>}
     {drawing !== 'none' && <div className="map-hint">{drawing === 'rectangle' ? 'Click two opposite corners' : 'Click the corners, then click the first one again to finish'}<button onClick={() => setDrawing('none')}>Cancel</button></div>}
-  </div>;
+  </div>
+    {/* A narrow screen has no free place on the map, so the hint stands below it. The line keeps its place, so that the map never changes its size. */}
+    <p className={`map-line ${far ? '' : 'is-off'}`} aria-hidden={!far}>{zoomIn}</p></>;
 }
