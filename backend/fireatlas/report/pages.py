@@ -17,6 +17,7 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen.canvas import Canvas
 from reportlab.platypus import Paragraph
 
+from fireatlas.analysis.climatology import later_fires
 from fireatlas.ingest.firms import TERRA_LAST
 from fireatlas.report import shapes
 
@@ -400,6 +401,9 @@ class Report:
                       + "More hot spots from VIIRS do not mean more fire." if f.has_viirs else "VIIRS was not flying yet in this period, so only MODIS could count these fires. The VIIRS map is empty for that reason, and not because nothing burned.") + 9
         b = self.heading(x, b, "What one scale does")
         b = self.para(x, b, half, "VIIRS finds more hot spots, so on one scale each of them counts for less: only as much as it is worth in MODIS hot spots. Then a day in 2003 can stand beside a day in " + f"{f.last.year}.")
+        late = later_fires(f.start.year, f.modis, f.one)
+        if late:
+            b = self.para(x, b + 6, half, f"<b>Read one scale with care here.</b> MODIS counted {num(f.modis)}, far more than one scale. Since 2023 one scale follows VIIRS, which looks in the early afternoon and at night. Fires that are lit later in the day are missed, so a low count does not prove that less burned.")
         y = max(a, b) + 16
         rows = []
         keys = sorted({(d.year, d.month) for d in f.inside})
@@ -414,7 +418,7 @@ class Report:
         for i, (year, month) in enumerate(keys):
             if len(keys) <= 14 or i % 3 == 0:
                 self.text(left + (i + .5) * wide / len(keys), y + height + 11, SHORT[month - 1] + (f" {year}" if i == 0 or month == 1 else ""), 7.4, "Archivo", FAINT, "center")
-        self.caption(y + height + 19, "Each month in all three counts. MODIS and the one scale stay close together." + (" VIIRS stands far above them." if f.has_viirs else ""))
+        self.caption(y + height + 19, "Each month in all three counts." + (" MODIS stands above the one scale, because VIIRS had passed before many fires were lit." if late else " MODIS and the one scale stay close together.") + (" VIIRS stands far above them." if f.has_viirs else ""))
         return rows
 
     def since_the_start(self):
