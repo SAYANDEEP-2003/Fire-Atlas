@@ -94,6 +94,11 @@ STRAW = """Fire rating: Very high. This day had more fire than 99 of every 100 d
 MODIS: 1407 hot spots (hot spots seen from Terra and Aqua).
 One scale: an estimate of about 934 (every camera counted as MODIS would count). Fire Atlas works it out, and no satellite counted it.
 Likely reason, only a guess from the place and the month: rice straw burned after the harvest, in Punjab. All of the day's fire was in these places."""
+DAYS = STRAW + """
+Against the day before: More fire on this day: about 934 on one scale, against about 546 on the day before. Both are estimates.
+Strongest hot spot: in Punjab, 145 megawatts, seen by day by Aqua.
+The days around it, on one scale, all of them estimates that nobody counted: November 3 about 546, November 4 about 934, November 5 about 1041, November 6 not known, November 7 about 12.
+The same date in every year, on one scale, all of them estimates that nobody counted: 2018 about 700, 2019 about 388, 2020 about 934, 2021 less than 1."""
 SAFE = "The likely reason for the fire is rice straw burned after the harvest."
 
 
@@ -114,11 +119,38 @@ def test_a_likely_cause_is_never_told_as_certain(site, groq, said, right):
 @pytest.mark.parametrize(("said", "right"), [
     ("The one-scale count was 933.5 hot spots.", "The one-scale count was about 934 (an estimate)."), ("On one scale there were 934 hot spots.", "On one scale there were about 934 (an estimate)."),
     ("The harmonized count was 934 MODIS-equivalent detections, and MODIS saw 1407 hot spots.", "The harmonized count was about 934 (an estimate), and MODIS saw 1407 hot spots."),
-    ("There were 933.5 hot spots in Punjab.", "There were about 934 (an estimate) in Punjab."), ("Fire Atlas counts 933.5 on one scale.", "Fire Atlas counts about 934 on one scale."),
+    ("There were 933.5 hot spots in Punjab.", "There were about 934 (an estimate) in Punjab."), ("Fire Atlas counts 933.5 on one scale.", "Fire Atlas estimates about 934 on one scale."),
     ("One scale gives an estimate of about 934.", None), ("MODIS saw 1407 hot spots at 31.5 °C.", None), ("The strongest hot spot had 934 megawatts.", None), ("One scale is 1.8 times the usual amount.", None)])
 def test_the_estimate_is_never_called_hot_spots(site, groq, said, right):
     groq[1].append(said)
     assert site.post(ADDRESS, json={"question": "How much?", "facts": STRAW}).json()["answer"] == (right or said)
+
+
+OTHER_DAYS = [
+    ("The day recorded about 934 on one scale, far above the 546 counted the day before, and the strongest hot spot emitted 145 megawatts.",
+     "The day had about 934 on one scale, far above about 546 the day before, and the strongest hot spot emitted 145 megawatts."),
+    ("That is far above the 546 hot spots counted the day before.", "That is far above about 546 (an estimate) the day before."), ("The day before had 545.8 hot spots.", "The day before had about 546 (an estimate)."),
+    ("The day before, 546 hot spots were detected.", "The day before, the estimate was about 546."), ("Satellites counted 546 hot spots the day before.", "One scale gives about 546 (an estimate) the day before."),
+    ("MODIS saw 1,407 hot spots, while one scale shows 934, up from 546 the day before.", "MODIS saw 1,407 hot spots, while one scale shows about 934, up from about 546 the day before."),
+    ("The next day, November 5, saw 1,041 hot spots.", "The next day, November 5, had about 1,041 (an estimate)."), ("Fire Atlas counted 546 on the day before.", "Fire Atlas estimates about 546 on the day before."),
+    ("On November 4, 2019 there were 388 hot spots, and in 2018 there were 700.", "On November 4, 2019 there were about 388 (an estimate), and in 2018 there were about 700."),
+    ("546 hot spots were counted on November 3, 934 on November 4 and 1,041 on November 5.", "The estimate was about 546 on November 3, about 934 on November 4 and about 1,041 on November 5."),
+    ("A usual November 4 has 512.3 hot spots.", "A usual November 4 has about 512 (an estimate)."), ("On average, 512.3 hot spots are detected on this date.", "On average, the estimate was about 512 on this date."),
+    ("On one scale, the average for this date is 610 hot spots.", "On one scale, the average for this date is about 610 (an estimate)."), ("The number of hot spots on one scale was 934.", "The estimate on one scale was about 934.")]
+UNTOUCHED = ["MODIS counted 1407 hot spots and VIIRS counted 6300 hot spots.", "MODIS detected 1,407 hot spots.", "On one scale it was about 934, compared with about 546 the day before.", "The strongest hot spot had 546 megawatts.",
+             "It had 1.8 times as much fire as a usual November 4.", "12 of the hot spots were seen at night.", "The two satellites passed 12 times.", "It was the most fire of 546 days.", "La veille, 546 points chauds ; ce jour, 934."]
+
+
+@pytest.mark.parametrize(("said", "right"), [*OTHER_DAYS, *((same, same) for same in UNTOUCHED)])
+def test_every_other_day_on_one_scale_is_an_estimate_too(site, groq, said, right):
+    groq[1].append(said)
+    assert site.post(ADDRESS, json={"question": "How much?", "facts": DAYS.replace("MODIS: 1407 hot spots", "VIIRS: 6300 hot spots.\nMODIS: 1407 hot spots")}).json()["answer"] == right
+
+
+def test_other_days_of_an_older_page_are_put_right_too(site, groq):
+    groq[1].append("It had 933.5 hot spots, up from 546, and 1,204 were counted in 2019.")
+    old = "MODIS: 1407 hot spots.\nOne scale: 933.5 hot spots.\nThe days around it, on one scale: November 3 546, November 4 933.5.\nThe same date in every year, on one scale: 2019 1,204, 2020 933.5."
+    assert site.post(ADDRESS, json={"question": "How much?", "facts": old}).json()["answer"] == "It had about 934 (an estimate), up from about 546, and the estimate was about 1,204 in 2019."
 
 
 def test_a_page_that_was_open_before_the_change_is_put_right_too(site, groq):
@@ -131,7 +163,7 @@ def test_it_is_told_how_to_read_the_figures(site, groq):
     site.post(ADDRESS, json={**ASKED, "facts": RATED})
     rules = groq[0][0][2]["messages"][0]["content"]
     assert "It never means that there was fire on N of every 100 days" in rules and "It is not the sum of MODIS and VIIRS" in rules
-    assert 'must hold the word "likely"' in rules and "never call it hot spots" in rules
+    assert 'must hold the word "likely"' in rules and "never call it hot spots" in rules and "This holds for every day" in rules
     assert "on how many of every 100 days" not in rules.split("<facts>")[0], "the old words, which the model turned around"
 
 

@@ -697,6 +697,7 @@ The newest day comes first.
 
 - **Added:** pictures of the live website, with NASA's data
 - **Changed:** this README is written anew around the pages: what each one shows, the flame, the tour, what makes Fire Atlas different, and questions with answers
+- **Fixed:** the flame gives every figure on one scale as an estimate with "about", also for the days before and after and for other years, and never says that it was counted
 - **Fixed:** the flame no longer tells a likely cause as certain, and no longer calls the count on one scale hot spots. It gets both in clearer words, and an answer that still says it is put right
 - **Fixed:** on a phone, the word Loading and the hint for drawing no longer lie over the dates, the choices or the scale bar of the map
 - **Fixed:** a turned fire rating is now also put right when the flame writes it with narrow spaces or as a percentage

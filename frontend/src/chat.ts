@@ -17,12 +17,14 @@ const MOST = 5800;                  // letters that the server takes, with some 
 export function inFull(text: string): string {
   return text
     .replace(/^Number (\d+) of (\d+)( known)? (days|years)/, (_, place, all, known, what) => Number(place) === 1 ? `This day had the most fire of ${all}${known ?? ''} ${what}` : `Counted from the most fire, this day is number ${place} of ${all}${known ?? ''} ${what}, so ${Number(place) - 1} of them had more fire`)
-    .replace(/^(Up|Down) from (\S+) to (\S+)$/, (_, way, before, now) => `${way === 'Up' ? 'More' : 'Less'} fire on this day: ${now} on one scale, and ${before} on the day before`)
+    .replace(/^(Up|Down) from (\S+) to (\S+)$/, (_, way, before, now) => `${way === 'Up' ? 'More' : 'Less'} fire on this day: ${roughly(now)} on one scale, against ${roughly(before)} on the day before. Both are estimates`)
     .replace(/had only (\d+)% of the fire of (a usual [^.]+)\./, (_, part, usual) => `had ${100 - Number(part)}% less fire than ${usual}, which is ${part}% of the usual amount.`);
 }
 
+/** A figure on one scale as the page writes it, like "1,204" or "545.8", told as the estimate that it is. */
+const roughly = (shown: string) => /^[\d,.]+$/.test(shown) ? about(Number(shown.replace(/,/g, ''))) : shown;
 /** One scale is an estimate, so the assistant never gets a part of one. */
-const about = (value: number) => value > 0 && value < 1 ? 'less than 1' : `about ${Math.round(value)}`;
+const about = (value: number) => value === 0 ? '0' : value < 1 ? 'less than 1' : `about ${Math.round(value)}`;
 /** All of it, or a share. "100% of the fire" beside a reason sounds like a proof, so it is not said here. */
 const partOf = (share: number) => share >= 99.5 ? 'All' : share < 1 ? 'Less than 1%' : `${Math.round(share)}%`;
 
@@ -50,8 +52,8 @@ export function factsOf(day: DayTold): string {
   if (day.reasons.length) for (const reason of day.reasons.slice(0, 3)) add(reason.key === 'unknown' ? `Reason not known for the fire in ${reason.states.slice(0, 4).join(', ')}. ${reason.text}`
     : `Likely reason, only a guess from the place and the month: ${reason.name[0].toLowerCase()}${reason.name.slice(1)}, in ${reason.states.slice(0, 4).join(', ')}. ${partOf(reason.share)} of the day's fire was in these places. Nobody saw that this was the reason. In general: ${reason.text}`);
   else add('Likely reason: none is given on this page.');
-  add(`The days around it, on one scale: ${day.around.map(([name, value]) => `${name} ${value}`).join(', ')}.`);
-  add(`The same date in every year, on one scale: ${day.years.map(([name, value]) => `${name} ${value}`).join(', ')}.`);
+  add(`The days around it, on one scale, all of them estimates that nobody counted: ${day.around.map(([name, value]) => `${name} ${roughly(value)}`).join(', ')}.`);
+  add(`The same date in every year, on one scale, all of them estimates that nobody counted: ${day.years.map(([name, value]) => `${name} ${roughly(value)}`).join(', ')}.`);
   if (day.news?.available) for (const story of day.news.items.slice(0, 4)) add(`News story, not checked by Fire Atlas: "${story.title}" (${story.outlet}, ${story.day})${story.summary ? `. ${story.summary.slice(0, 220)}` : ''}`);
   else add('News: no story is shown on this page.');
   let text = '';

@@ -11,7 +11,7 @@ const DAY = {
 
 test('the facts say what the page shows and nothing that is missing', () => {
   const text = factsOf(DAY);
-  for (const part of ['Odisha, in India', 'High', 'This day had more fire than 88 of every 100 days since 2012', 'number 3 of 300 known days, so 2 of them had more fire', 'MODIS: 12 hot spots', 'VIIRS: VIIRS was not flying yet.', 'warmest 39 °C', 'rain that day 0 mm', 'forest fires, in Odisha', 'no story is shown', '2026 12']) assert.ok(text.includes(part), part);
+  for (const part of ['Odisha, in India', 'High', 'This day had more fire than 88 of every 100 days since 2012', 'number 3 of 300 known days, so 2 of them had more fire', 'MODIS: 12 hot spots', 'VIIRS: VIIRS was not flying yet.', 'warmest 39 °C', 'rain that day 0 mm', 'forest fires, in Odisha', 'no story is shown', '2026 about 12', 'June 12 about 3']) assert.ok(text.includes(part), part);
   assert.ok(!text.includes('coolest') && !text.includes('MADE UP') && !text.includes('undefined') && !text.includes('null'));
   assert.match(factsOf({ ...DAY, made_up: true, weather: null, rating: null }), /MADE UP[\s\S]*Weather: not known/);
 });
@@ -29,10 +29,17 @@ test('one scale is given as a rounded estimate, and a reason only as a guess', (
   assert.ok(!/933\.5|100% of the fire|One scale: [^\n]*hot spots/.test(text)); assert.match(text, /Reason not known for the fire in Punjab/);
 });
 
+test('every other day on one scale is a rounded estimate too', () => {
+  const text = factsOf({ ...DAY, facts: [['Against the day before', 'Up from 545.8 to 933.5']], around: [['November 3', '545.8'], ['November 4', '933.5'], ['November 5', '0'], ['November 6', 'not known'], ['November 7', '0.4']], years: [['2019', '1,204'], ['2020', '933.5']] });
+  assert.match(text, /More fire on this day: about 934 on one scale, against about 546 on the day before\. Both are estimates\./);
+  assert.match(text, /all of them estimates that nobody counted: November 3 about 546, November 4 about 934, November 5 0, November 6 not known, November 7 less than 1\./);
+  assert.match(text, /all of them estimates that nobody counted: 2019 about 1204, 2020 about 934\./); assert.ok(!/545\.8|933\.5/.test(text));
+});
+
 test('every place and share says what it is compared with', () => {
   assert.equal(inFull('Number 1 of 30 days, with 12% of the month’s fire'), 'This day had the most fire of 30 days, with 12% of the month’s fire');
   assert.equal(inFull('Number 2 of 21 years'), 'Counted from the most fire, this day is number 2 of 21 years, so 1 of them had more fire');
-  assert.equal(inFull('Down from 1,204 to 77'), 'Less fire on this day: 77 on one scale, and 1,204 on the day before');
+  assert.equal(inFull('Down from 1,204 to 77'), 'Less fire on this day: about 77 on one scale, against about 1204 on the day before. Both are estimates');
   assert.equal(inFull('It had only 14% of the fire of a usual November 8.'), 'It had 86% less fire than a usual November 8, which is 14% of the usual amount.');
   for (const same of ['It had 1.8 times as much fire as a usual November 4.', 'About the same', 'Outside the fire season', 'It had the most fire since November 6, 2019.']) assert.equal(inFull(same), same);
 });
