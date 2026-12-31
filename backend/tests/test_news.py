@@ -187,9 +187,9 @@ def test_a_slow_search_does_not_hold_the_page(sources, monkeypatch):
 def test_stories_in_other_languages_are_judged_and_shown_in_english(sources):
     sources.search = [article("Incendios forestales en el Perú", 1, "Spanish", "Peru"), article("Unbekanntes Feuer", 2, "German"), article("Elecciones en Perú", 3, "Spanish")]
     sources.pages["https://www.paper1.example/story"] = (None, "Los incendios siguen")
-    sources.english = {"Incendios forestales en el Perú": "Forest fires in Peru", "Elecciones en Perú": "Elections in Peru", "Los incendios siguen": "The fires go on"}
+    sources.english = {"Incendios forestales en el Perú": "Massive forest fires in Peru", "Elecciones en Perú": "Elections in Peru", "Los incendios siguen": "The fires go on"}
     items = sources.get("Peru", None)["items"]
-    assert [(item["title"], item["translated_from"], item["summary"]) for item in items] == [("Forest fires in Peru", "Spanish", "The fires go on")]
+    assert [(item["title"], item["translated_from"], item["summary"]) for item in items] == [("Massive forest fires in Peru", "Spanish", "The fires go on")]
     sources.english = {}
     news._chosen.kept.clear()
     assert sources.get("Peru", None)["why"] == "not in English"
