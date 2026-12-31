@@ -274,6 +274,7 @@ A small flame sits at the bottom right of the page of a day. It is a chatbot, dr
 - **It knows Fire Atlas,** NASA's fire data, MODIS and VIIRS, and says how the scale is made.
 - **It understands your language.** Type, or press the microphone and speak when it says Listening. Nothing is sent before you press send.
 - **It stays with fire.** Other questions it turns down in a friendly way.
+- **It is respectful.** An answer never has an emoji. Only a hello or a goodbye gets one, and it fits what you wrote.
 - **It is careful.** It never sees who you are, and it says that it can make mistakes, so check its answers.
 
 The answers come from an open model that runs at Groq. The key stays on the server and never reaches a browser.
@@ -533,7 +534,7 @@ fire-atlas/
 │   │   ├── shelf.py              news that was found before, kept on the disk
 │   │   ├── summaries.py          a publisher's own headline and short description
 │   │   ├── translate.py          headlines in English
-│   │   ├── chat.py               the answers of the flame, by a model at Groq
+│   │   ├── chat.py, greeting.py  the answers of the flame, by a model at Groq, and its hello and goodbye
 │   │   ├── ingest/               read FIRMS files, download them, import the whole world
 │   │   ├── harmonization/        the common scale, its tests, and silent satellites
 │   │   ├── analysis/             counts, days, seasons, the usual month, pieces of the map
@@ -727,6 +728,7 @@ The newest day comes first.
 
 ### December 31, 2026
 
+- **Changed:** the flame puts no emoji behind its answers any more. Only when a visitor says hello or goodbye it uses one, and it fits what was said and is not always a smile
 - **Added:** the [Fire Atlas Encyclopedia](Report/Fire%20Atlas%20Encyclopedia.pdf), a guidebook of 166 pages with a glossary, references and an index
 - **Added:** the tech stack as badges with icons at the top of this README
 - **Changed:** the picture of the flame shows an answer with its estimates told as estimates

@@ -6,7 +6,7 @@ import urllib.error
 import pytest
 from fastapi.testclient import TestClient
 
-from fireatlas import chat, outside
+from fireatlas import chat, greeting, outside
 from fireatlas.asking import Remembered
 from fireatlas.security import Allowance
 
@@ -229,3 +229,43 @@ def test_nothing_else_takes_a_question(site):
 def test_one_visitor_cannot_use_it_all_up(site, groq):
     codes = [site.post(ADDRESS, json={**ASKED, "question": f"Question {i}"}).status_code for i in range(14)]
     assert codes[:12] == [200] * 12 and codes[12:] == [429] * 2 and len(groq[0]) == 12
+
+
+FACTS = {"facts": "The place is Punjab, India. MODIS: 1407 hot spots (hot spots seen from Terra and Aqua)."}
+
+
+@pytest.mark.parametrize(("question", "said", "right"), [
+    ("Explain this day in simple words", "MODIS saw 1407 hot spots. 😊", "MODIS saw 1407 hot spots."),
+    ("Explain this day in simple words", "It was a very high day 🔥🔥. Stay safe! 🙂👍🏽\nAsk me more 😊", "It was a very high day. Stay safe!\nAsk me more"),
+    ("Why did it burn here?", "😊 Farmers likely burned straw :) and more ❤️ of it", "Farmers likely burned straw and more of it"),
+    ("Who won the match?", "I cannot give you an answer that is not related to this website or to fire hot spots.😊 Ask about MODIS.", "I cannot give you an answer that is not related to this website or to fire hot spots. Ask about MODIS."),
+    ("Hi, why did it burn here?", "Hello! 👋 Farmers likely burned straw. 😊", "Hello! Farmers likely burned straw."),
+    ("Hello, my village burned down", "I am sorry to hear that. 😊", "I am sorry to hear that."),
+    ("Thank you", "You are welcome. 😊", "You are welcome."),
+    ("क्यों आग लगी?", "शायद पराली जलाई गई। 😊", "शायद पराली जलाई गई।"),
+    ("hi", "Hello! 😊 I am the flame of Fire Atlas. 😊", "Hello! 👋 I am the flame of Fire Atlas."),
+    ("Hellooo!!", "Hello there, I am the flame", "Hello there, I am the flame 👋"),
+    ("Good morning, dear flame!", "Good morning! I am the flame. 😊", "Good morning! ☀️ I am the flame."),
+    ("Good night 😴", "Good night, sleep well. 😊", "Good night, sleep well. 🌙"),
+    ("Hi, how are you today?", "I am well, thank you! Ask me about this day.", "I am well, thank you! 😊 Ask me about this day."),
+    ("নমস্কার", "নমস্কার। আমি ফায়ার অ্যাটলাসের শিখা।", "নমস্কার। 🙏 আমি ফায়ার অ্যাটলাসের শিখা।"),
+    ("नमस्ते जी", "नमस्ते! मैं लौ हूँ।", "नमस्ते! 🙏 मैं लौ हूँ।"),
+    ("Goodbye", "Goodbye, and take care. 😊", "Goodbye, and take care. 👋"),
+    ("Thank you so much, bye!", "You are welcome, goodbye! 😊", "You are welcome, goodbye! 🙏"),
+    ("Happy New Year!", "Happy New Year to you too! 😊", "Happy New Year to you too! 🎉")])
+def test_an_emoji_stands_only_in_a_greeting_or_a_goodbye(site, groq, question, said, right):
+    groq[1].append(said)
+    assert site.post(ADDRESS, json={**FACTS, "question": question}).json()["answer"] == right
+
+
+def test_words_and_figures_stay_when_an_emoji_goes():
+    for text in ("31 °C, 1 km², 50% → 60%, NASA’s “fire” © OSM", "র\u200d্যা এবং ক্\u200dষ", "می\u200cخواهم", "(MODIS: 12) at 8:30", "Two lines.\nAnd a third."):
+        assert greeting.without_emoji(text) == text
+    assert greeting.without_emoji("1️⃣ First 👨‍👩‍👧 family 🇮🇳 here ✅.") == "1 First family here."
+
+
+def test_it_is_told_to_write_no_emoji_and_sees_none(site, groq):
+    site.post(ADDRESS, json={**ASKED, "before": [{"question": "hi", "answer": "Hello! 😊 I am the flame. 😊"}, {"question": "hey", "answer": "😊"}]})
+    rules, *rest = groq[0][0][2]["messages"]
+    assert "Never write an emoji or a smiley" in rules["content"] and "Be respectful" in rules["content"]
+    assert not any(greeting.EMOJI.search(item["content"]) for item in (rules, *rest)) and rest[1]["content"] == "Hello! I am the flame."

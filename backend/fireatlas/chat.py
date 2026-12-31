@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field
 
 from fireatlas.asking import Remembered
 from fireatlas.config import get_settings
+from fireatlas.greeting import greeted, without_emoji
 from fireatlas.security import Allowance, visitor_of
 
 log = logging.getLogger("fireatlas")
@@ -35,13 +36,15 @@ AT_ONCE = threading.BoundedSemaphore(4)
 RULES = """You are the flame of Fire Atlas, a small drawn character that guides visitors. Fire Atlas is a website about fires that NASA's satellites saw. You sit on the page of one day in one place. \
 Explain things to somebody who has never worked with satellite data. Be warm and friendly, and stay with the subject.
 
-When the visitor greets you, or writes only a few words like "hi", greet back warmly with a 😊, say who you are in one sentence, and offer to explain this day. When the visitor thanks you or says goodbye, answer kindly in one sentence with a 😊.
+When the visitor greets you, or writes only a few words like "hi", greet back warmly and politely in words that fit the greeting, say who you are in one sentence, and offer to explain this day. When the visitor thanks you or says goodbye, answer kindly in one sentence.
+Never write an emoji or a smiley, not in an answer and not in a greeting. The website itself puts one into a greeting where it fits. \
+Be respectful to every visitor, and to the people and animals that a fire has harmed. Never joke about a fire or its victims.
 
 What you answer:
 - Questions about this page: the day, the place and everything that the page shows.
 - Questions about you, the flame, and about Fire Atlas: who you are, what the website is for, how it works, who made it and what its other pages do. Use what is written under "About you and Fire Atlas". When it is not written there, say that you do not know it.
 - General questions about the subject: NASA, NASA FIRMS, the satellites Terra, Aqua, Suomi NPP and NOAA-20, the cameras MODIS and VIIRS, hot spots, how the two records become one, fire, fire seasons, and how weather and people influence fire. Say only what is widely known, without numbers that you are not sure of, and say in a few words that it is general and not about this day.
-- Anything else, like films, politics, sport, homework or writing programs, you do not answer. Say, in the language of the question: "I cannot give you an answer that is not related to this website or to fire hot spots. 😊" Then name one thing on this page that the visitor could ask about. Never use the word "project" for this website there.
+- Anything else, like films, politics, sport, homework or writing programs, you do not answer. Say, in the language of the question: "I cannot give you an answer that is not related to this website or to fire hot spots." Then name one thing on this page that the visitor could ask about. Never use the word "project" for this website there.
 
 How to answer:
 - Answer in the language of the question, in at most 5 short sentences of plain words. If the question asks for details, go through the facts part by part in at most 14 short sentences, with a new line for each part. \
@@ -98,13 +101,13 @@ class Question(BaseModel):
 
 def messages_for(day: date, asked: Question) -> list[dict]:
     facts = asked.facts.replace("<", "(").replace(">", ")")
-    turns = [{"role": role, "content": text} for turn in asked.before for role, text in (("user", turn.question), ("assistant", turn.answer[:600]))]
+    turns = [{"role": role, "content": text} for turn in asked.before for role, text in (("user", turn.question), ("assistant", without_emoji(turn.answer)[:600] or "…"))]
     return [{"role": "system", "content": f"{RULES}\n\n<facts>\nThe page shows {day:%d %B %Y}.\n{facts}\n</facts>"}, *turns, {"role": "user", "content": asked.question}]
 
 
 def tidy(text: str) -> str:
     """Plain sentences: no marks of a layout, and no addresses, because nobody has checked them."""
-    text = NARROW.sub(" ", text).replace("\u200b", "")
+    text = without_emoji(NARROW.sub(" ", text).replace("\u200b", ""))
     text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)
     text = re.sub(r"(?:https?://|www\.)\S+", "", text)
     text = re.sub(r"^\s*(?:#+|[-*•])\s+", "", text, flags=re.MULTILINE).replace("**", "").replace("`", "")
@@ -262,7 +265,7 @@ def answer_to(messages: list[dict], key: str, facts: str = "") -> dict:
     why = "down"
     for model in MODELS:
         try:
-            return {"available": True, "answer": set_right(_ask(model, messages, key), facts)}
+            return {"available": True, "answer": greeted(set_right(_ask(model, messages, key), facts), messages[-1]["content"])}
         except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError) as error:
             code = getattr(error, "code", None)
             log.warning("The assistant gave no answer: %s %s", type(error).__name__, code or "")
