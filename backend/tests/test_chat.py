@@ -76,6 +76,10 @@ RATED = "Fire rating: Very high. This day had more fire than 99 of every 100 day
 
 @pytest.mark.parametrize(("said", "right"), [
     ("It was a very high fire rating, with fire on 99 of every 100 days of the record.", "It was a very high fire rating, with more fire than on 99 of every 100 days of the record."),
+    ("It was high, with fire on 99\u202fof every 100\u00a0days.", "It was high, with more fire than on 99 of every 100 days."),
+    ("It was high, with\u2009fire\u00a0on\u202f99\u2009out\u00a0of\u202f100\u2009days.", "It was high, with more fire than on 99 of every 100 days."),
+    ("There was fire on 99\u202f% of the days since 2000.", "There was more fire than on 99 of every 100 days since 2000."),
+    ("MODIS saw 1\u202f407 hot spots, at 31\u00a0°C.", "MODIS saw 1 407 hot spots, at 31 °C."),
     ("There was fire on 99 out of 100 days.", "There was more fire than on 99 of every 100 days."),
     ("Fire was seen on 99 of every 100 days since 2000.", "It had more fire than on 99 of every 100 days since 2000."),
     ("It had more fire than on 99 of every 100 days.", None), ("It had more fire than 99 of every 100 days.", None),
