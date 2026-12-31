@@ -9,7 +9,7 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
-from fireatlas import kept
+from fireatlas import kept, main
 from fireatlas.analysis import view
 from fireatlas.main import app
 
@@ -42,6 +42,10 @@ def redis_server(tmp_path_factory):
 def client(world, monkeypatch):
     monkeypatch.setenv("DATABASE_URL", world[2])
     monkeypatch.setattr(kept, "_silent_until", 0.0)
+
+    async def nothing(_):
+        """The app would work out views beside the tests, at moments that nobody can foresee. One test does it by itself."""
+    monkeypatch.setattr(main, "keep_fresh", nothing)
     with TestClient(app) as client:
         yield client
 
@@ -120,6 +124,7 @@ def test_the_last_views_are_fresh_before_anybody_asks(client, redis_server, monk
     client.portal.call(once)
     monkeypatch.undo()
     assert store.get(kept.name_of(view)).split(b"\n", 1)[0] == store.get(kept.VERSION)
+    assert store.get(kept.name_of(kept.ALWAYS[0])).split(b"\n", 1)[0] == store.get(kept.VERSION)     # the ring on Home, though nobody asked for it yet
 
 
 def test_mistakes_are_not_kept(client, redis_server, monkeypatch):

@@ -3,8 +3,8 @@ from datetime import date
 
 import pytest
 
-from fireatlas.analysis.series import time_series
-from fireatlas.areas import Area
+from fireatlas.analysis.series import daily_counts, time_series
+from fireatlas.areas import Area, region_ids
 from fireatlas.database import to_day
 from fireatlas.demo import true_monthly_rate
 from fireatlas.harmonization.model import build
@@ -57,3 +57,14 @@ def test_viirs_alone_is_not_converted_by_guesswork(db):
     assert build(db)["calibrated"] is False
     row = time_series(db, INDIA)["series"][0]
     assert row["viirs"] == 1 and row["harmonized"] is None and row["modis"] is None
+
+
+def test_the_whole_world_is_all_countries_together(db):
+    for code, days in (("AAA", {8000: 2, 8001: 3}), ("BBB", {8001: 5, 8003: 7})):
+        ensure_region(db, code, code, (0, 0, 1, 1))
+        db.execute("INSERT INTO merged_total SELECT id, d, n, n, n, 0, 0 FROM region, unnest(%s::int[], %s::int[]) AS t(d, n) WHERE code = %s", (list(days), list(days.values()), code))
+    everything = daily_counts(db, Area(), region_ids(db, Area()))
+    assert {day: row[2] for day, row in everything.items()} == {8000: 2, 8001: 8, 8003: 7}
+    one = Area(region="BBB")
+    assert {day: row[2] for day, row in daily_counts(db, one, region_ids(db, one)).items()} == {8001: 5, 8003: 7}
+    assert set(daily_counts(db, Area(), region_ids(db, Area()), 8001, 8002)) == {8001}
