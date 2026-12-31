@@ -108,7 +108,7 @@ export default function AskDay({ day, name, facts }: { day: string; name: string
         <button className="button" type="submit" disabled={Boolean(asking) || text.trim().length < 2}><span className="sr-only">Ask</span><Icon name="send" size={18} /></button>
       </form>
       {speech.trouble && <p className="talk-note" role="alert">{speech.trouble}</p>}
-      <small>{speech.able && 'Your browser turns your speech into text, and only sends it to the flame when you press send. '}A computer model at Groq answers and can be wrong, so check it against the page. Leave out anything personal.</small>
+      <small>The flame is a chatbot and can make mistakes, so please check its answers.</small>
     </section>}
   </div>;
 }

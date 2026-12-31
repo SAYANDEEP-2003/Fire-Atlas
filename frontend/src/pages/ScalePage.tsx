@@ -109,5 +109,12 @@ export default function ScalePage({ selection, version, status }: PageProps) {
       </ol>
       <p className="after-table">The common scale is MODIS-equivalent detections: what Terra and Aqua together would have reported. <span style={{ color: INK.quiet }}>A detection is a satellite observation, not a separate fire.</span></p>
     </Panel>
+    <Panel title="Where the rest comes from" note="The weather, the news and the flame on the page of a day">
+      <ul className="steps">
+        <li><b>Weather.</b> NASA POWER, and Open-Meteo for hours and for the newest days.</li>
+        <li><b>News.</b> Newspapers of the world, found by the GDELT Project, and large fires listed by NASA (EONET) and by Copernicus, the Earth observation programme of the European Union.</li>
+        <li><b>The flame.</b> It is a chatbot. Your question and the figures of that page go to a computer model at Groq, which writes the answer and can make mistakes. When you speak, your browser turns your speech into text, and nothing is sent before you press send. Please leave out anything personal.</li>
+      </ul>
+    </Panel>
   </>;
 }
