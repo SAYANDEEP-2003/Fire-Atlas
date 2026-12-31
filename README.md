@@ -185,7 +185,7 @@ For each year, the season starts when a tenth of its fire has happened, ends whe
 | A day | A page to read: the rating of the day, where it burned and at what hours, how it compares with other years, likely reasons, the weather, the news, and [a flame that explains the page](#the-flame-on-the-page-of-a-day-optional) |
 | Compare | Two months, years, date ranges or places side by side, or a month against its usual |
 | One scale | How MODIS and VIIRS become one record, how exact that is, and when each satellite was launched and began its fire record |
-| Downloads | The numbers as CSV files, and a [region report](#the-region-report): an illustrated PDF of about 12 pages, prepared while you read |
+| Downloads | The numbers as CSV files, and a [region report](#the-region-report): an illustrated PDF of about 12 pages. All five files are prepared while you read and open together, each with its size |
 
 Every list can be typed into as well as picked from, dates too: "Ind" finds India, and "5 Mar 2024" is a date. The area that you study goes with you from page to page, also one that you drew.
 
@@ -444,6 +444,7 @@ The newest day comes first.
 - **Fixed:** fires in Scotland, America and Australia passed as news from India, because a district of Sikkim is called South and a town in Karnataka is called Hassan
 - **Changed:** the rule for news is stricter: no small fire, no fire that went down, no lack of gas, no cooking with wood, no money. Burning landfills, harmed wildlife, smoke of wildfires and their link to the climate are in, and large fires that harm nature come first
 - **Fixed:** a headline made from an address no longer shows a number that lost its decimal point
+- **Changed:** on Downloads, one line beside Files says that the files are being prepared, and then that they are ready. Until then all five stay closed, and after it each shows its size. A new place or new dates prepare them again
 - **Fixed:** a very large drawn area shows an even part of its hot spots, where it showed an error
 - **Fixed:** the waiting line for many visitors also keeps its limit on Python 3.10 and 3.11
 - **Added:** a button that saves a chart, or the calendar of all days, as a picture with its title, place, colours and source
