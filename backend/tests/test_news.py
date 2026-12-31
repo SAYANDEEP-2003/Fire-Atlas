@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 from test_about import POONCH
 
-from fireatlas import asking, news, outside
+from fireatlas import asking, news, outside, shelf
 
 ASK = "/api/v1/day/2026-06-13/news"
 
@@ -77,17 +77,41 @@ def test_the_landslide_in_poonch_is_not_shown_for_odisha(sources):
     assert '"Orissa"' in sources.asked[0]["query"] and len(sources.asked) == 1
 
 
-def test_fires_on_the_land_come_first_and_another_place_is_never_shown(sources):
-    sources.search = [article("Fire guts market in Cuttack", 1), article("Troops open fire in Odisha", 2), article("Heat wave goes on", 3), article("Forest fire in Odisha", 4), article("Forest fire in Odisha!", 5)]
-    sources.pages["https://www.paper3.example/story"] = (None, "The heat wave has led to forest fires in Koraput and Rayagada, officials said.")
+def test_large_fires_come_first_and_another_place_is_never_shown(sources):
+    sources.search = [article("Fire kills 12 in Cuttack hospital", 1), article("Troops open fire in Odisha", 2), article("Heat wave goes on", 3), article("Massive forest fire in Odisha", 4),
+                      article("Massive forest fire in Odisha!", 5), article("Fire guts market in Cuttack", 6), article("Forest fire breaks out in Odisha", 7), article("Odisha minister visits massive forest fire", 8)]
+    sources.pages["https://www.paper7.example/story"] = (None, "The fire has burned 400 hectares near Koraput, officials said.")
     answer = sources.get()
-    assert [item["title"] for item in answer["items"]] == ["Heat wave goes on", "Forest fire in Odisha", "Fire guts market in Cuttack"] or [
-        item["title"] for item in answer["items"]] == ["Forest fire in Odisha", "Heat wave goes on", "Fire guts market in Cuttack"]
-    assert answer["place"] == "Odisha" and answer["items"][0]["outlet"] == "paper4.example" and answer["items"][0]["day"] == "2026-06-13"
+    assert [item["title"] for item in answer["items"]] == ["Massive forest fire in Odisha", "Forest fire breaks out in Odisha", "Fire kills 12 in Cuttack hospital"]
+    assert answer["place"] == "Odisha" and answer["items"][0]["outlet"] == "paper4.example" and answer["items"][0]["day"] == "2026-06-13" and answer["items"][0]["kind"] == "News"
     empty = sources.get("Kerala")
     assert (empty["available"], empty["items"], empty["why"], empty["place"], empty["unfinished"]) == (False, [], "not about", "Kerala", False)
     assert len(sources.get("India", None)["items"]) == 3
     assert len({str(values) for values in sources.asked}) == len(sources.asked)                       # no question twice
+
+
+def test_six_stories_that_were_shown_for_india_in_april_2016(sources):
+    """What the page really showed: only the fire in Bihar, in which ten people died, belongs there."""
+    shown = {"https://www.dailyrecord.co.uk/news/firefighters-extinguish-south-lanarkshire-wildfire": "Firefighters extinguish South Lanarkshire wildfire",
+             "http://www.newsnow.in/news/sunlight-colony-fire-incident-delhi-police-quizzes-woman": None, "http://www.mangalorean.com/10-burnt-alive-bihar-fire-incident/": None,
+             "http://www.unionleader.com/hassan-visits-190-acre-stoddard-brush-fire": None,
+             "http://www.bordermail.com.au/story/victoria-bushfires-bushfire-under-control-after-threatening-communities-in-south-west/": None,
+             "http://www.deccanchronicle.com/digvijay-singh-to-karnataka-mlas-stay-in-your-constituency-fight-drought": "Digvijay Singh to Karnataka MLAs: Stay in your constituency, fight drought"}
+    sources.files["20160421"] = daily(*((url, "Hassan, Karnataka, India" if "hassan" in url else "India") for url in shown), ("https://a.example/uttarakhand-forest-fires-spread-to-more-hills", "Uttaranchal, India"))
+    sources.pages.update({url: (title, None) for url, title in shown.items() if title})
+    items = sources.get("India", None, "/api/v1/day/2016-04-21/news")["items"]
+    assert [item["title"] for item in items] == ["Uttarakhand forest fires spread to more hills", "10 burnt alive bihar fire incident"]
+    del sources.files["20160421"]
+    assert sources.get("Kerala", ask="/api/v1/day/2016-04-21/news")["why"] in {"no story", "not about"}
+
+
+def test_answers_from_before_a_new_rule_are_thrown_away(sources, monkeypatch):
+    shelf.put("day", "2026-06-13", [("https://a.example/drought-in-odisha", ["Orissa, India"])])
+    assert shelf.take("day", "2026-06-13")
+    monkeypatch.setattr(shelf, "RULE", shelf.RULE + 1)
+    assert shelf.take("day", "2026-06-13") is None
+    shelf.put("day", "2026-06-13", [1])
+    assert shelf.take("day", "2026-06-13") == [1]
 
 
 def test_the_daily_files_answer_when_the_search_does_not(sources):
@@ -97,11 +121,11 @@ def test_the_daily_files_answer_when_the_search_does_not(sources):
     sources.files["20260613"] = daily((urls[0], "Similipal, Orissa, India"), (urls[1], "Orissa, India"), (urls[2], "Poonch, Jammu And Kashmir, India"),
                                       (urls[3], "India"), (urls[4], "Kochi, Kerala, India"), (urls[5], "Orissa, India"))
     sources.files["20260614"] = "down"
-    sources.pages.update({urls[0]: ("Forest fire spreads in Similipal", "Flames were seen on the hills since Friday, the forest office said."), urls[3]: ("Massive fire in Odisha factory", None),
+    sources.pages.update({urls[0]: ("Forest fire spreads in Similipal", "Flames were seen on the hills since Friday, the forest office said."), urls[3]: ("Massive fire in Odisha factory", "At least 15 workers died in the fire on Friday."),
                           urls[4]: ("Forest fire in Kerala", None)})
     answer = sources.get()
     assert [(item["title"], item["summary"], item["url"]) for item in answer["items"]] == [("Forest fire spreads in Similipal", "Flames were seen on the hills since Friday, the forest office said.", urls[0]),
-                                                                                          ("Massive fire in Odisha factory", None, urls[3])]     # no headline is made from an address
+                                                                                          ("Massive fire in Odisha factory", "At least 15 workers died in the fire on Friday.", urls[3])]     # no headline is made from an address
     assert answer["unfinished"] and answer["source"] == "GDELT" and answer["source_url"] == "https://www.gdeltproject.org/"
     assert sorted(address[-23:-15] for address in sources.fetched) == [f"202606{n}" for n in range(12, 19)]
     sources.get("Kerala")
@@ -109,7 +133,7 @@ def test_the_daily_files_answer_when_the_search_does_not(sources):
 
 
 def test_a_search_without_an_answer_goes_on_by_itself(sources, monkeypatch):
-    turns = iter([None, None, [article("Forest fire in Odisha")]])
+    turns = iter([None, None, [article("Massive forest fire in Odisha")]])
     sources.search = lambda values: next(turns)
     monkeypatch.setattr(news, "PAUSE", .1)
     monkeypatch.setattr(news, "WAIT", .02)
@@ -131,7 +155,7 @@ def test_a_slow_search_does_not_hold_the_page(sources, monkeypatch):
 
     def slowly(values):
         time.sleep(.3)
-        return [article("Forest fire in Odisha")]
+        return [article("Massive forest fire in Odisha")]
     sources.search = slowly
     assert sources.get()["unfinished"] and sources.get()["unfinished"]
     time.sleep(.4)
@@ -152,7 +176,7 @@ def test_stories_in_other_languages_are_judged_and_shown_in_english(sources):
 
 
 def test_only_real_links_and_no_commands_of_a_visitor(sources):
-    sources.search = [{**article("Forest fire in Odisha"), "url": url} for url in ("javascript:alert(1)", "ftp://x.example/", "https://", "https://x.example/" + "a" * 500)] + [{"title": 5}, {**article("Forest fire"), "seendate": "soon"}]
+    sources.search = [{**article("Massive forest fire in Odisha"), "url": url} for url in ("javascript:alert(1)", "ftp://x.example/", "https://", "https://x.example/" + "a" * 500)] + [{"title": 5}, {**article("Forest fire"), "seendate": "soon"}]
     assert sources.get()["why"] == "no story"
     sources.get('Odisha" sourcelang:other (a OR b)', None)
     query = sources.asked[-1]["query"]
@@ -160,7 +184,9 @@ def test_only_real_links_and_no_commands_of_a_visitor(sources):
 
 
 def test_days_before_the_archive_and_the_last_days(sources):
-    assert sources.get(ask="/api/v1/day/2013-03-31/news") == {"available": False, "items": [], "unfinished": False, "why": "too old"} and not sources.asked
+    old = sources.get(ask="/api/v1/day/2013-03-31/news")
+    assert (old["available"], old["items"], old["unfinished"], old["why"]) == (False, [], False, "too old") and not sources.asked
+    assert sources.get(ask="/api/v1/day/1999-03-31/news") == {"available": False, "items": [], "unfinished": False, "why": "too old"}
     assert sources.get(ask=f"/api/v1/day/{date.today() + timedelta(days=2)}/news")["why"] == "no story" and not sources.asked
     sources.get(ask="/api/v1/day/2015-06-13/news")
     assert not sources.asked and len(sources.fetched) == 7                                            # the search begins in 2017, the files in 2013
@@ -176,7 +202,7 @@ def test_a_broken_file_is_no_error(sources):
 
 
 def test_what_was_read_once_is_kept_over_a_restart(sources, monkeypatch):
-    sources.search = [article("Forest fire in Odisha")]
+    sources.search = [article("Massive forest fire in Odisha")]
     sources.files["20260613"] = daily(("https://b.example/forest-fire-in-odisha-hills-grows.html", "Orissa, India"))
     assert len(sources.get()["items"]) == 2
     asked, fetched = len(sources.asked), len(sources.fetched)
