@@ -71,6 +71,35 @@ def test_it_is_told_what_it_may_talk_about(site, groq):
     assert "about this day from the facts only" in rules
 
 
+RATED = "Fire rating: Very high. This day had more fire than 99 of every 100 days since 2000."
+
+
+@pytest.mark.parametrize(("said", "right"), [
+    ("It was a very high fire rating, with fire on 99 of every 100 days of the record.", "It was a very high fire rating, with more fire than on 99 of every 100 days of the record."),
+    ("There was fire on 99 out of 100 days.", "There was more fire than on 99 of every 100 days."),
+    ("Fire was seen on 99 of every 100 days since 2000.", "It had more fire than on 99 of every 100 days since 2000."),
+    ("It had more fire than on 99 of every 100 days.", None), ("It had more fire than 99 of every 100 days.", None),
+    ("There was less fire on 99 of every 100 days.", None), ("There was fire on 12 of every 100 days.", None), ("MODIS saw fire on 4 November.", None)])
+def test_a_rating_that_was_turned_around_is_put_right(site, groq, said, right):
+    groq[1].append(said)
+    answer = site.post(ADDRESS, json={"question": "Explain this day in simple words", "facts": RATED}).json()["answer"]
+    assert answer == (right or said)
+
+
+def test_it_is_told_how_to_read_the_figures(site, groq):
+    site.post(ADDRESS, json={**ASKED, "facts": RATED})
+    rules = groq[0][0][2]["messages"][0]["content"]
+    assert "It never means that there was fire on N of every 100 days" in rules and "It is not the sum of MODIS and VIIRS" in rules
+    assert "on how many of every 100 days" not in rules.split("<facts>")[0], "the old words, which the model turned around"
+
+
+def test_an_old_answer_does_not_come_back_with_new_rules(site, groq, monkeypatch):
+    groq[1].extend(["An old answer.", "A new answer."])
+    assert site.post(ADDRESS, json=ASKED).json()["answer"] == "An old answer."
+    monkeypatch.setattr(chat, "RULES", chat.RULES + " And one more rule.")
+    assert site.post(ADDRESS, json=ASKED).json()["answer"] == "A new answer."
+
+
 def test_the_same_question_is_asked_once(site, groq):
     assert site.post(ADDRESS, json=ASKED).json() == site.post(ADDRESS, json=ASKED).json()
     assert len(groq[0]) == 1

@@ -65,8 +65,10 @@ Compare puts two months, years, date ranges or places side by side. One scale sh
 
 What the words on the page mean:
 - MODIS is the camera on the satellites Terra and Aqua, with squares of about 1 km. VIIRS is the sharper camera on Suomi NPP and NOAA-20, with squares of about 375 m, so it reports several times as many hot spots for the same fire.
-- One scale is Fire Atlas's own count. It turns VIIRS hot spots into the number that MODIS would have reported, so that all years can be compared.
-- The fire rating says on how many of every 100 days of the record there was less fire.
+- One scale is Fire Atlas's own count. It turns VIIRS hot spots into the number that MODIS would have reported, so that all years can be compared. It is not the sum of MODIS and VIIRS. It is an estimate, so never call it hot spots that a satellite saw.
+- After 2022 One scale follows VIIRS, which looks in the early afternoon and at night. Where MODIS is far above One scale after 2022, fires may have been lit after VIIRS had passed. Then a low One scale does not prove that there was little fire.
+- The fire rating compares how much burned on this day with how much burned on every other day of the record. Tell it in this form, with the number of the facts: "more fire than N of every 100 days". It never means that there was fire on N of every 100 days, or for N percent of the time.
+- "3 times as much" is not "3 times more", and "40% of the usual amount" is not "40% less". Keep the form that the facts have.
 - Megawatts say how much heat a hot spot gave off.
 - Each satellite passes over a place only a few times a day, and clouds or thick smoke can hide a fire.
 - Suomi NPP stopped sending data after 1 November 2026, because NASA and NOAA ended the mission. It was in space since October 2011, longer than planned. Only this satellite stopped: its camera VIIRS goes on, on NOAA-20, and the one scale keeps the years before and after comparable. MODIS fire data begins in November 2000 and VIIRS fire data in January 2012."""
@@ -108,6 +110,23 @@ def tidy(text: str) -> str:
     return text if len(text) <= LONGEST else text[:LONGEST - 2].rsplit(" ", 1)[0] + " …"
 
 
+TURNED = re.compile(r"\b(?:(more|less|fewer)\s+)?fires?(?: was| were)?(?: seen| found| detected| recorded)? on (?:about |around )?(\d{1,2}) (?:out )?of (?:every )?100 days", re.IGNORECASE)
+
+
+def set_right(answer: str, facts: str) -> str:
+    """Puts the rating right when the model turned it around.
+
+    "Fire on 99 of every 100 days" is wrong. The page says that the day had more fire than 99 of every 100 days.
+    """
+    def rating(found: re.Match) -> str:
+        amount, number = found.groups()
+        if (amount or "").lower() in {"less", "fewer"} or not re.search(rf"more fire than (?:on )?{number} of every 100 days", facts):
+            return found[0]
+        starts = found.start() == 0 or answer[:found.start()].rstrip(" ")[-1:] in ".!?\n"
+        return f"{'It had m' if starts else 'm'}ore fire than on {number} of every 100 days"
+    return TURNED.sub(rating, answer)
+
+
 def _ask(model: str, messages: list[dict], key: str) -> str:
     body = json.dumps({"model": model, "messages": messages, "temperature": 0.3, "max_completion_tokens": 1400, "reasoning_effort": "low", "include_reasoning": False}).encode()
     request = urllib.request.Request(GROQ, body, {"Authorization": f"Bearer {key}", "Content-Type": "application/json", "User-Agent": "fire-atlas/1.0"})
@@ -119,12 +138,12 @@ def _ask(model: str, messages: list[dict], key: str) -> str:
     return text
 
 
-def answer_to(messages: list[dict], key: str) -> dict:
+def answer_to(messages: list[dict], key: str, facts: str = "") -> dict:
     """The answer of the first model that gives one. ``why`` is one fixed word and never the text of the service."""
     why = "down"
     for model in MODELS:
         try:
-            return {"available": True, "answer": _ask(model, messages, key)}
+            return {"available": True, "answer": set_right(_ask(model, messages, key), facts)}
         except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError) as error:
             code = getattr(error, "code", None)
             log.warning("The assistant gave no answer: %s %s", type(error).__name__, code or "")
@@ -152,6 +171,6 @@ def chat(day: date, asked: Question, request: Request) -> dict:
         return {"available": False, "why": "busy"}
     try:
         messages = messages_for(day, asked)
-        return _answers.get(json.dumps(messages), lambda: answer_to(messages, key))
+        return _answers.get(json.dumps(messages), lambda: answer_to(messages, key, asked.facts))
     finally:
         AT_ONCE.release()
