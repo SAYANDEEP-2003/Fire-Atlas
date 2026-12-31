@@ -13,16 +13,24 @@ export interface DayTold {
 }
 const MOST = 5800;                  // letters that the server takes, with some room
 
+/** The page is short, because its headings help. A reader of the sentence alone could turn it around, so here it says in full what is compared. */
+export function inFull(text: string): string {
+  return text
+    .replace(/^Number (\d+) of (\d+)( known)? (days|years)/, (_, place, all, known, what) => Number(place) === 1 ? `This day had the most fire of ${all}${known ?? ''} ${what}` : `Counted from the most fire, this day is number ${place} of ${all}${known ?? ''} ${what}, so ${Number(place) - 1} of them had more fire`)
+    .replace(/^(Up|Down) from (\S+) to (\S+)$/, (_, way, before, now) => `${way === 'Up' ? 'More' : 'Less'} fire on this day: ${now} on one scale, and ${before} on the day before`)
+    .replace(/had only (\d+)% of the fire of (a usual [^.]+)\./, (_, part, usual) => `had ${100 - Number(part)}% less fire than ${usual}, which is ${part}% of the usual amount.`);
+}
+
 /** The facts of the page in plain sentences. The assistant gets these and nothing else, so it can only tell what the reader sees. */
 export function factsOf(day: DayTold): string {
   const said: string[] = [], add = (text: string | null | undefined) => { if (text) said.push(text.replace(/\s+/g, ' ').trim()); };
   add(`The chosen place is ${day.where}${day.within && day.within !== day.where ? `, in ${day.within}` : ''}. The record that this day is compared with starts in ${day.since}.`);
   if (day.made_up) add('ALL FIGURES HERE ARE MADE UP to try the app. Say so in every answer.');
-  add(day.rating ? `Fire rating: ${day.rating.name}. There was more fire than on ${Math.min(99, Math.floor(day.rating.share))} of every 100 days of the record.` : 'Fire rating: none, because no fire was seen or no data is known.');
+  add(day.rating ? `Fire rating: ${day.rating.name}. This day had more fire than ${Math.min(99, Math.floor(day.rating.share))} of every 100 days since ${day.since}. That compares how much burned. It does not say on how many days there was fire.` : 'Fire rating: none, because no fire was seen or no data is known.');
   add(day.twoWeeks);
   for (const count of day.counts) add(count.value == null ? `${count.name}: ${count.none}.` : `${count.name}: ${Math.round(count.value * 10) / 10} hot spots (${count.says}).`);
-  if (day.stands.length) add(`What stands out: ${day.stands.join(' ')}`);
-  for (const [name, text] of day.facts) add(`${name}: ${text}.`);
+  if (day.stands.length) add(`What stands out: ${day.stands.map(inFull).join(' ')}`);
+  for (const [name, text] of day.facts) add(`${name}: ${inFull(text)}.`);
   const detail = day.detail;
   if (detail?.places.length) add(`Where it burned, as a share of the day's fire: ${detail.places.slice(0, 6).map(place => `${place.name} ${place.share < 1 ? 'under 1' : Math.round(place.share)}%`).join(', ')}.`);
   if (detail?.strongest) add(`Strongest hot spot: in ${detail.strongest.place}, ${Math.round(detail.strongest.frp_mw)} megawatts, seen ${detail.strongest.daynight === 'N' ? 'at night' : 'by day'} by ${detail.strongest.satellite}.`);
