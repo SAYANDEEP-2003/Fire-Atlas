@@ -7,6 +7,7 @@ import Records from '../components/Records';
 import Scorecard from '../components/Scorecard';
 import { Legend, Panel, Stat, Waiting } from '../components/ui';
 import { compact, day, monthName, number, signed } from '../format';
+import { gapsOf, storedDays, whyNoCount, whyNoMonth, whyNoPair, whyNoScale, whyNoYear, type Known } from '../why';
 import type { PageProps } from './types';
 
 const percent = (value: number | undefined) => value == null ? '–' : `${number(value, 1)}%`;
@@ -41,7 +42,7 @@ export default function ScalePage({ selection, version, status }: PageProps) {
       grid: [{ left: 52, right: 30, top: 14, height: 190 }, { left: 52, right: 30, top: 246, height: 110 }], axisPointer: { link: [{ xAxisIndex: 'all' }] },
       tooltip: { ...tooltip, formatter: (items: { dataIndex: number }[]) => {
         const row = rows[items[0].dataIndex];
-        return tipHead(monthName(row.period_start)) + tip(SERIES.harmonized, 'On one scale', number(row.harmonized)) + tip(SERIES.modis, 'MODIS, as reported', number(row.modis)) + tip(SERIES.viirs, 'VIIRS, as reported', number(row.viirs));
+        return tipHead(monthName(row.period_start)) + tip(SERIES.harmonized, 'On one scale', number(row.harmonized)) + tip(SERIES.modis, 'MODIS, as reported', row.modis == null ? 'no figure' : number(row.modis)) + tip(SERIES.viirs, 'VIIRS, as reported', row.viirs == null ? 'no figure' : number(row.viirs));
       } },
       xAxis: [{ ...x, gridIndex: 0 }, { ...x, gridIndex: 1 }], yAxis: [{ ...value, gridIndex: 0 }, { ...value, gridIndex: 1, splitNumber: 3 }],
       // One scale is the wide pale line, so that the thin MODIS line stays visible where both run together.
@@ -57,23 +58,34 @@ export default function ScalePage({ selection, version, status }: PageProps) {
   const line = (label: string, monthlyScore: Scores | null | undefined, zoneScore: Scores | null | undefined) => <tr><th scope="row">{label}</th>
     <td>{percent(monthlyScore?.typical_error_percent)}</td><td>{signed(monthlyScore?.bias_percent, 1)}</td><td>{number(monthlyScore?.kge, 2)}</td><td>{percent(zoneScore?.typical_error_percent)}</td></tr>;
   const silent = Object.entries(model.silent_days ?? {});
+  // Under every dash stands the reason, from the days that are stored, NASA's record of the satellite and the state of the answer.
+  const country = selection.region ? status.regions.find(item => item.code === selection.region)?.name ?? 'this place' : status.whole_world ? 'the world' : 'the loaded countries';
+  const known = (satellite: Mission): Known => { const record = status.records.find(item => item.satellite === satellite); return { satellite, place: country, record, stored: record && storedDays(status, record.source, selection.region), loading: !single.data && !single.error, failed: Boolean(single.error) }; };
+  const pair = () => whyNoPair(known('Terra'), known('Aqua'), { terra: sumOf('Terra', since) > 0, aqua: sumOf('Aqua', since) > 0 });
+  const modis = storedDays(status, 'MODIS', null), noScale = () => whyNoScale(name, facts, storedDays(status, satellite === 'snpp' ? 'SNPP' : 'NOAA20', null), modis);
+  const here = { modis: storedDays(status, 'MODIS', selection.region), viirs: [storedDays(status, 'SNPP', selection.region), storedDays(status, 'NOAA20', selection.region)].filter(item => item != null) };
+  const viirs = here.viirs.length ? { ...here.viirs[0], first: here.viirs.map(item => item.first).sort()[0], last: here.viirs.map(item => item.last).sort().reverse()[0] } : undefined;
+  const begins = (sensor: 'MODIS' | 'VIIRS') => status.records.filter(item => item.sensor === sensor).map(item => item.first).sort()[0];
+  const noMonth = { modis: (month: string) => whyNoMonth(month, begins('MODIS'), null, here.modis), viirs: (month: string) => whyNoMonth(month, begins('VIIRS'), null, viirs) };
+  const gaps = (['modis', 'viirs'] as const).map(sensor => ({ sensor: sensor.toUpperCase(), parts: gapsOf(rows.map(row => ({ month: row.period_start, missing: row[sensor] == null })), noMonth[sensor]) })).filter(item => item.parts.length);
+  const weak = check ? ([['Fire Atlas', 'fire_atlas'], ['One ratio everywhere', 'single_ratio'], ['No conversion', 'no_conversion']] as const).filter(([, method]) => [check.monthly[method], check.zone_monthly[method]].some(score => !score) || check.monthly[method]?.kge == null).map(([label]) => label) : [];
   return <>
     <div className="sat-choice" role="group" aria-label="Satellite">{(['MODIS', 'VIIRS'] as const).map(camera => <div key={camera}><span><i style={{ background: SERIES[camera === 'MODIS' ? 'modis' : 'viirs'] }} />{camera}</span>
       <div>{MISSIONS.filter(item => item.camera === camera).map(item => <button key={item.name} aria-pressed={wanted === item.name} onClick={() => setWanted(item.name)}><b>{item.name}</b><small>{item.about}</small>{item.ended && <small className="is-over">{item.ended}</small>}</button>)}</div></div>)}</div>
     {wanted === 'Suomi NPP' && <div className="notice"><p><b>Suomi NPP stopped sending data after 1 November 2026.</b> NASA <a href="https://www.earthdata.nasa.gov/news/blog/transitioning-from-suomi-npp-viirs-omps-what-firms-users-need-know" target="_blank" rel="noreferrer">ended its data</a> the next day, so no later data is available from it. NOAA-20 carries the same camera and goes on.</p></div>}
     {yardstick ? <div className="stats">
-      <Stat label={`Hot spots from ${wanted}`} color={SERIES.modis} value={mine ? number(mine.months.reduce((sum, item) => sum + item[1], 0)) : '–'} note={mine ? `On ${number(mine.days)} days since ${monthName(`${mine.months[0][0]}-01`)}` : undefined} />
-      <Stat label="Share of all MODIS hot spots" value={both ? `${number(sumOf(wanted, since) / both * 100)}%` : '–'} note="Since both MODIS satellites fly, July 2002" />
+      <Stat label={`Hot spots from ${wanted}`} color={SERIES.modis} value={mine ? number(mine.months.reduce((sum, item) => sum + item[1], 0)) : '–'} note={mine ? `On ${number(mine.days)} days since ${monthName(`${mine.months[0][0]}-01`)}` : whyNoCount(known(wanted))} />
+      <Stat label="Share of all MODIS hot spots" value={both ? `${number(sumOf(wanted, since) / both * 100)}%` : '–'} note={both ? 'Since both MODIS satellites fly, July 2002' : pair()} />
       <Stat label="One hot spot counts as" value="1" note="MODIS is the scale itself, so nothing is converted" />
       {wanted === 'Terra' ? <Stat label="Before Aqua, raised about" value={model.terra_only_scaled && model.terra_single_ratio ? `${number(model.terra_single_ratio, 1)} times` : 'Not yet'} note={`Until ${day(model.terra_only_until)} only Terra was flying${model.terra_only_scaled ? '' : '. This figure needs the years 2003 to 2007, which are not loaded yet'}`} />
-        : <Stat label="Hot spots per one from Terra" value={single.data ? number(single.data.aqua_per_terra, 1) : '–'} note="Aqua passes in the early afternoon, when more burns" />}
+        : <Stat label="Hot spots per one from Terra" value={number(single.data?.aqua_per_terra, 1)} note={single.data?.aqua_per_terra == null ? pair() : 'Aqua passes in the early afternoon, when more burns'} />}
     </div> : <div className="stats">
-      <Stat label={`${name} per MODIS detection`} value={facts.viirs_per_modis ? number(facts.viirs_per_modis, 1) : '–'} note="Before counting on one scale" />
-      <Stat label="Typical monthly error" value={percent(check?.monthly.fire_atlas?.typical_error_percent)} note={check ? 'All places together, on years that were left out' : 'Not tested yet'} />
-      <Stat label="Bias" value={signed(check?.monthly.fire_atlas?.bias_percent, 1)} note="All places together. 0% would be neither high nor low" />
-      <Stat label="Days seen by both" value={number(facts.overlap_days)} note={facts.calibration_years.length ? `${facts.calibration_years[0]} to ${facts.calibration_years[facts.calibration_years.length - 1]}` : 'None yet'} />
+      <Stat label={`${name} per MODIS detection`} value={facts.viirs_per_modis ? number(facts.viirs_per_modis, 1) : '–'} note={facts.viirs_per_modis ? 'Before counting on one scale' : noScale()} />
+      <Stat label="Typical monthly error" value={percent(check?.monthly.fire_atlas?.typical_error_percent)} note={check?.monthly.fire_atlas ? 'All places together, on years that were left out' : noScale()} />
+      <Stat label="Bias" value={signed(check?.monthly.fire_atlas?.bias_percent, 1)} note={check?.monthly.fire_atlas ? 'All places together. 0% would be neither high nor low' : noScale()} />
+      <Stat label="Days seen by both" value={number(facts.overlap_days)} note={facts.calibration_years.length ? `${facts.calibration_years[0]} to ${facts.calibration_years[facts.calibration_years.length - 1]}` : noScale()} />
     </div>}
-    {single.data && <Satellites data={single.data} chosen={wanted} partly={Boolean(selection.state || selection.bbox || selection.polygon)} />}
+    {single.data && <Satellites data={single.data} chosen={wanted} why={(satellite, count) => whyNoYear(known(satellite), count)} partly={Boolean(selection.state || selection.bbox || selection.polygon)} />}
     {!model.calibrated && <div className="notice">The two sensors do not share enough days in the store, so VIIRS counts cannot be converted yet. The scale is worked out once 2018 to 2022 is loaded.</div>}
     {model.drift_years_used && <div className="notice">These factors use years after 2022, when the MODIS satellites were drifting. They become steadier once 2018 to 2022 is loaded.</div>}
     {status.synthetic && <div className="notice">These results test the method on made-up data. They say nothing about its accuracy on real NASA data.</div>}
@@ -81,9 +93,10 @@ export default function ScalePage({ selection, version, status }: PageProps) {
     <Panel title="When each instrument began, and when its fire record begins" note="The ring is the launch, and the dot is the camera’s first picture. The bar is NASA’s fire record, which starts some months later. Its bright part is stored here."><Records status={status} region={selection.region ?? status.regions[0]?.code ?? null} />
       {silent.length > 0 && <p className="after-table">Left out because the satellite was silent while others saw fire: {silent.map(([name, days]) => `${name} on ${number(days)} days`).join(', ')}. Silence is not counted as “no fire”.</p>}</Panel>
     <Panel picture title="What the sensors report, and the single record made from them" note="Complete months. MODIS and one scale on top, VIIRS below on its own height, because it reports several times as many"
-      table={{ columns: ['Month', 'One scale', 'MODIS', 'VIIRS'], rows: rows.map(row => [monthName(row.period_start), number(row.harmonized), number(row.modis), number(row.viirs)]) }}>
+      table={{ columns: ['Month', 'One scale', 'MODIS', 'VIIRS'], rows: rows.map(row => [monthName(row.period_start), row.harmonized == null ? 'not on one scale yet' : number(row.harmonized), row.modis == null ? noMonth.modis(row.period_start) : number(row.modis), row.viirs == null ? noMonth.viirs(row.period_start) : number(row.viirs)]) }}>
       {rows.length ? <Chart option={recordOption} height={388} label="MODIS, VIIRS and the merged record per month" /> : <Waiting resource={monthly} />}
       <Legend items={[{ color: '#b3b0ff', label: 'MODIS, Terra and Aqua together', kind: 'line' }, { color: SERIES.harmonized, label: 'One scale', kind: 'band' }, { color: SERIES.viirs, label: 'VIIRS, Suomi NPP and NOAA-20 together', kind: 'line' }]} />
+      {gaps.length > 0 && <p className="after-table">Months without a figure. {gaps.map(({ sensor, parts }) => `${sensor}, ${parts.slice(0, 4).join('; ')}${parts.length > 4 ? `; and ${parts.length - 4} more, in the table` : ''}.`).join(' ')}</p>}
     </Panel>
     {check && <div className="pair">
       <Panel picture="" title="The test" note={`Each year was left out, then worked out from ${name} alone`}
@@ -97,7 +110,8 @@ export default function ScalePage({ selection, version, status }: PageProps) {
           {line('One ratio everywhere', check.monthly.single_ratio, check.zone_monthly.single_ratio)}
           {line('No conversion', check.monthly.no_conversion, check.zone_monthly.no_conversion)}
         </tbody></table>
-        <p className="after-table">In nine months out of ten, the monthly total was within {percent(check.monthly_error_p90 == null ? undefined : check.monthly_error_p90 * 100)} of what MODIS reported.</p>
+        {weak.length > 0 && <p className="after-table">A dash in the row {weak.join(', ')}: MODIS saw too little fire in the tested months to work it out.</p>}
+        {check.monthly_error_p90 != null && <p className="after-table">In nine months out of ten, the monthly total was within {percent(check.monthly_error_p90 * 100)} of what MODIS reported.</p>}
       </Panel>
     </div>}
     <Panel title="How it works">
