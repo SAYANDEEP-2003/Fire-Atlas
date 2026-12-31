@@ -162,11 +162,11 @@ The automatic tests run this on the made-up data, where the right answer is know
 
 ## What "usual" means
 
-A month is compared with the same month in earlier years, by the median and the middle half (25th to 75th percentile).
+A month is compared with the same month in all other years, by the median and the middle half (25th to 75th percentile).
 
 - Only complete months count as history.
-- When the month is still running, its first days are compared with the same first days of earlier years.
-- With fewer than five earlier years, Fire Atlas says that it needs more history.
+- When the month is still running, its first days are compared with the same first days of the other years.
+- With fewer than five other years, Fire Atlas says that it needs more history.
 
 ## Fire seasons
 
@@ -185,7 +185,7 @@ For each year, the season starts when a tenth of its fire has happened, ends whe
 | A day | A page to read: the rating of the day, where it burned and at what hours, how it compares with other years, likely reasons, the weather, the news, and [a flame that explains the page](#the-flame-on-the-page-of-a-day-optional) |
 | Compare | Two months, years, date ranges or places side by side, or a month against its usual |
 | One scale | How MODIS and VIIRS become one record, how exact that is, and when each satellite was launched and began its fire record |
-| Downloads | The numbers as CSV files, and a [region report](#the-region-report): an illustrated PDF of about 12 pages. All five files are prepared while you read and open together, each with its size |
+| Downloads | The numbers as CSV files, and a [region report](#the-region-report): an illustrated PDF of about 12 pages. All six files, one of them with the meaning of every column and the way to cite NASA, are prepared while you read and open together, each with its size |
 
 Every list can be typed into as well as picked from, dates too: "Ind" finds India, and "5 Mar 2024" is a date. The area that you study goes with you from page to page, also one that you drew.
 

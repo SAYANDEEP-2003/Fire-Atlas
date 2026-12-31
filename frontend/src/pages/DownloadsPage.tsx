@@ -34,6 +34,7 @@ export default function DownloadsPage({ selection, version, regions }: PageProps
     { title: 'Hot spots', type: 'CSV', about: 'Every single detection, with what it counts for on the common scale. Can be large', to: link('/reports/hotspots.csv', query), name: 'fire-atlas-hotspots.csv', long: true },
     { title: 'Region report', type: 'PDF', about: 'An illustrated report of the chosen place, in plain words: maps, seasons, days, months and all years, with MODIS, VIIRS and one scale side by side. It covers up to twelve months, and takes the last twelve of a longer period', to: link('/reports/summary.pdf', query), name: 'fire-atlas-report.pdf' },
   ];
+  files.push({ title: 'About these files', type: 'TXT', about: 'What each column means, its unit, how exact it is, and how to name NASA as the source', to: link('/reports/about.txt', query), name: 'fire-atlas-about.txt' });
   const prepared = usePrepared(files, turn), ready = Array.isArray(prepared) ? prepared : null, going = prepared === 'going';
   const state = <p className={`files-state ${ready ? 'is-ready' : 'is-going'}`} role="status">{ready ? <><i aria-hidden="true" />Ready to download</> : going ? 'Preparing the files for download' : <>The files could not be prepared. <button className="link" onClick={() => setTurn(turn + 1)}>Try again</button></>}</p>;
   return <div className="pair wide-left">
