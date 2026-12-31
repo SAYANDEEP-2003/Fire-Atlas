@@ -8,7 +8,7 @@ import numpy as np
 from fireatlas.analysis.maps import SATELLITE_NAMES, cell_sums, found_spots, map_blocks
 from fireatlas.analysis.series import regions_for
 from fireatlas.areas import Area
-from fireatlas.database import WORLD, Store, cell_bounds, to_day
+from fireatlas.database import WORLD, Store, cell_bounds, from_day, to_day
 from fireatlas.harmonization.model import read_model
 from fireatlas.harmonization.seen import read_seen
 from fireatlas.spots import NO_POWER, STEPS
@@ -65,17 +65,22 @@ def day_detail(db: Store, area: Area, day: date) -> dict:
 
 def satellites(db: Store, area: Area) -> dict:
     """What each satellite counted in every month, on how many days, and how Aqua compares with Terra on the days of both."""
-    regions = regions_for(db, area) if area.region else [row[0] for row in db.execute("SELECT id FROM region")]
+    regions = regions_for(db, area) if area.region else None
+    # The whole world is millions of rows. They are added up once, and without a list of countries, so that it stays quick.
+    where = "WHERE region_id = ANY(%s)" if regions is not None else ""
+    counts: dict[str, dict[int, int]] = {}
+    for satellite, day, n in db.execute(f"SELECT satellite, day, sum(n) FROM day_count {where} GROUP BY 1, 2 ORDER BY 2", (regions,) if where else ()):
+        counts.setdefault(satellite, {})[day] = int(n)
     result = []
     for code, name, camera in (("T", "Terra", "MODIS"), ("A", "Aqua", "MODIS"), ("NPP", "Suomi NPP", "VIIRS"), ("N20", "NOAA-20", "VIIRS")):
-        rows = db.execute("""SELECT year, month, sum(n), count(DISTINCT d.day) FROM day_count d JOIN calendar c ON c.day = d.day
-                             WHERE satellite = %s AND region_id = ANY(%s) GROUP BY 1, 2 ORDER BY 1, 2""", (code, regions)).fetchall()
-        if rows:
-            result.append({"name": name, "camera": camera, "days": sum(row[3] for row in rows),
-                           "months": [[f"{row[0]}-{row[1]:02d}", int(row[2])] for row in rows]})
-    both = db.execute("""SELECT sum(terra), sum(aqua) FROM (
-                             SELECT day, sum(n) FILTER (WHERE satellite = 'T') AS terra, sum(n) FILTER (WHERE satellite = 'A') AS aqua
-                             FROM day_count WHERE region_id = ANY(%s) AND day >= %s AND satellite IN ('T', 'A') GROUP BY day) days
-                         WHERE terra > 0 AND aqua > 0""", (regions, to_day(date(2002, 7, 4)))).fetchone()
-    return {"satellites": result, "aqua_per_terra": round(float(both[1]) / float(both[0]), 3) if both[0] else None}
+        if days := counts.get(code):
+            months: dict[str, int] = {}
+            for day, n in days.items():
+                month = from_day(day).isoformat()[:7]
+                months[month] = months.get(month, 0) + n
+            result.append({"name": name, "camera": camera, "days": len(days), "months": [[month, n] for month, n in months.items()]})
+    terra, aqua = counts.get("T", {}), counts.get("A", {})
+    shared = [day for day in terra if day >= to_day(date(2002, 7, 4)) and terra[day] > 0 and aqua.get(day, 0) > 0]
+    both = sum(terra[day] for day in shared), sum(aqua[day] for day in shared)
+    return {"satellites": result, "aqua_per_terra": round(both[1] / both[0], 3) if both[0] else None}
 

@@ -59,7 +59,7 @@ async def wrong_area(_: Request, error: Exception) -> JSONResponse:
 
 async def store_problem(_: Request, error: Exception) -> JSONResponse:
     if isinstance(error, psycopg.errors.QueryCanceled):
-        return JSONResponse({"detail": "That would take too long. Choose a smaller area or fewer days."}, 422)
+        return JSONResponse({"detail": "That would take too long. Choose a smaller area or fewer days."}, 504)
     log.error("Store: %s", error)
     return JSONResponse({"detail": "The data store cannot be read right now. Try again in a moment."}, 503, {"Retry-After": "5"})
 

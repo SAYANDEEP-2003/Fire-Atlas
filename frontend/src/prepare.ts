@@ -14,7 +14,7 @@ export const sizeOf = (bytes: number) => bytes < 1e6 ? `${Math.max(1, Math.round
 /** A short file is kept in the page. A long one stays with the server, which has read all of it and says how large it is. */
 async function prepare(file: Wanted, signal: AbortSignal, ask: typeof patient, keep: (file: Blob) => string): Promise<Made> {
   const response = await ask(file.long ? `${file.to}${file.to.includes('?') ? '&' : '?'}check=true` : file.to, signal);
-  if (file.long && response.status === 422) return { why: (await response.json()).detail };
+  if (file.long && (response.status === 422 || response.status === 504)) return { why: (await response.json()).detail };
   if (!response.ok) throw new Error();
   if (file.long && response.status === 204) return { url: file.to, size: `About ${sizeOf(Number(response.headers.get('X-File-Size')))}` };
   const body = await response.blob(), name = /filename="([\w.-]+)"/.exec(response.headers.get('Content-Disposition') ?? '')?.[1];       // it says so when the data is made up

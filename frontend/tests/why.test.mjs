@@ -10,10 +10,10 @@ const known = (of, stored, more = {}) => ({ satellite: of.satellite, place: 'Ind
 
 test('each satellite says why it has no figure', () => {
   for (const of of [TERRA, AQUA, SNPP, NOAA]) {
-    assert.match(whyNoCount(known(of)), new RegExp(`^No data of ${of.satellite} is loaded for India yet`));
+    assert.equal(whyNoCount(known(of)), 'No data available.');
     assert.match(whyNoCount(known(of, days('2019-01-01', '2020-12-31'))), new RegExp(`^${of.satellite} saw no fire in India on the loaded days, 1 Jan 2019 to 31 Dec 2020`));
-    assert.match(whyNoCount(known(of, undefined, { loading: true })), /in a moment/);
-    assert.match(whyNoCount(known(of, undefined, { failed: true, loading: true })), /did not answer/);
+    assert.match(whyNoCount(known(of, undefined, { loading: true })), /^Loading$/);
+    assert.equal(whyNoCount(known(of, days('2019-01-01', '2020-12-31'), { failed: true })), 'No data available.');
   }
   assert.equal(whyNoCount(known(AQUA, days('2000-11-01', '2001-12-31'))), 'Aqua was not measuring yet: its record begins on 4 Jul 2002, and the loaded days end on 31 Dec 2001.');
   assert.equal(whyNoCount(known(SNPP, days('2026-11-05', '2026-12-29'))), 'Suomi NPP had stopped: its record ends on 1 Nov 2026, and the loaded days begin on 5 Nov 2026.');
@@ -25,12 +25,12 @@ test('a comparison names the satellite that is missing', () => {
   assert.match(whyNoPair(known(TERRA, early), known(AQUA, early), { terra: true, aqua: false }), /^Aqua was not measuring yet/);
   assert.match(whyNoPair(known(TERRA, both), known(AQUA, both), { terra: false, aqua: true }), /^Terra saw no fire/);
   assert.match(whyNoPair(known(TERRA, both), known(AQUA, both), { terra: true, aqua: true }), /did both Terra and Aqua see fire/);
-  assert.match(whyNoPair(known(TERRA), known(AQUA), { terra: false, aqua: false }), /^No data of Aqua is loaded/);
+  assert.match(whyNoPair(known(TERRA), known(AQUA), { terra: false, aqua: false }), /^No data available\.$/);
 });
 
 test('the scale says what is still missing for it', () => {
   const none = { overlap_days: 0, calibrated: false, calibration_years: [], viirs_per_modis: null, validation: null }, some = days('2018-04-01', '2026-12-29');
-  assert.equal(whyNoScale('Suomi NPP', none, undefined, some), 'No data of Suomi NPP is loaded yet, so there is nothing to compare.');
+  assert.equal(whyNoScale('Suomi NPP', none, undefined, some), 'No data available.');
   assert.match(whyNoScale('NOAA-20', none, some, some), /No day is loaded yet that both NOAA-20 and MODIS saw/);
   assert.match(whyNoScale('NOAA-20', { ...none, overlap_days: 200, viirs_per_modis: 4 }, some, some), /^Only 200 loaded days were seen by both .* at least 330/);
   assert.match(whyNoScale('NOAA-20', { ...none, overlap_days: 365, viirs_per_modis: 4, calibration_years: [2019] }, some, some), /Only 2019 is loaded/);
@@ -44,7 +44,8 @@ test('months and years without a figure have their reason', () => {
   assert.equal(whyNoMonth('2026-12-01', '2012-01-20', '2026-11-01', undefined), 'has stopped');
   assert.deepEqual(gapsOf(['2011-11-01', '2011-12-01', '2012-02-01', '2016-02-01'].map((month, i) => ({ month, missing: i < 3 })), why), ['Nov 2011 to Dec 2011: not measuring yet', 'Feb 2012: not loaded yet']);
   assert.match(whyNoYear(known(NOAA, days('2026-03-01', '2026-12-29')), 300), /^NOAA-20 has no full year .* 1 Mar 2026 to 29 Dec 2026\.$/);
-  assert.match(whyNoYear(known(NOAA), 0), /^No data of NOAA-20/);
+  assert.equal(whyNoYear(known(NOAA), 0), 'No data available.');
+  assert.doesNotMatch(readFileSync(new URL('../src/why.ts', import.meta.url), 'utf8'), /server/i);
 });
 
 test('the stored days of the world reach over all countries', () => {

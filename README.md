@@ -445,6 +445,8 @@ The newest day comes first.
 - **Changed:** the rule for news is stricter: no small fire, no fire that went down, no lack of gas, no cooking with wood, no money. Burning landfills, harmed wildlife, smoke of wildfires and their link to the climate are in, and large fires that harm nature come first
 - **Fixed:** a headline made from an address no longer shows a number that lost its decimal point
 - **Changed:** on Downloads, one line beside Files says that the files are being prepared, and then that they are ready. Until then all five stay closed, and after it each shows its size. A new place or new dates prepare them again
+- **Changed:** on One scale, a figure that is on its way says Loading and comes by itself, also after a break in the connection. Where nothing is stored, it says No data available
+- **Fixed:** the counts of each satellite for the whole world are added up about sixteen times faster, so One scale no longer runs out of time. With a state or a drawn area it shows the whole country, where it had failed
 - **Fixed:** a very large drawn area shows an even part of its hot spots, where it showed an error
 - **Fixed:** the waiting line for many visitors also keeps its limit on Python 3.10 and 3.11
 - **Added:** a button that saves a chart, or the calendar of all days, as a picture with its title, place, colours and source

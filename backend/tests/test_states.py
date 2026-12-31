@@ -66,6 +66,11 @@ def test_each_satellite_by_itself(world):
     assert [s["name"] for s in result["satellites"]] == ["Terra", "Aqua", "Suomi NPP", "NOAA-20"]
     assert sum(n for s in result["satellites"] for _, n in s["months"]) == count_detections(db, INDIA, None, None, "ALL")
     assert result["satellites"][3]["months"][0][0] == "2018-04" and 0.5 < result["aqua_per_terra"] < 2
+    everywhere = satellites(db, Area())
+    for one, all_of_it in zip(result["satellites"], everywhere["satellites"], strict=True):
+        assert sum(n for _, n in all_of_it["months"]) == db.execute("SELECT sum(n) FROM day_count WHERE satellite = %s", (
+            {"Terra": "T", "Aqua": "A", "Suomi NPP": "NPP", "NOAA-20": "N20"}[one["name"]],)).fetchone()[0] >= sum(n for _, n in one["months"])
+        assert all_of_it["days"] >= one["days"] and [month for month, _ in all_of_it["months"]] == sorted(month for month, _ in all_of_it["months"])
 
 
 def test_a_state_needs_its_country(world, monkeypatch):

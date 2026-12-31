@@ -1,4 +1,4 @@
-import { patient } from './patient';
+import { laterOf, mayPass, patient } from './patient';
 import { SERVER } from './server';
 import { useEffect, useState } from 'react';
 import { waiting } from './loading';
@@ -126,7 +126,7 @@ async function read<T>(response: Response): Promise<T> {
   const body = await response.json().catch(() => null);
   if (!response.ok) {
     const detail = body?.detail;
-    throw new Error(typeof detail === 'string' ? detail : 'Fire Atlas could not answer this request.');
+    throw Object.assign(new Error(typeof detail === 'string' ? detail : 'Fire Atlas could not answer this request.'), { status: response.status });
   }
   return body as T;
 }
@@ -147,22 +147,24 @@ export interface Resource<T> { data: T | null; error: string | null; loading: bo
 /** Loads answers that will probably be needed next, so that they are here when the page opens. The server keeps them for the next visitor too. */
 export const askAhead = (addresses: string[], refresh = 0) => memory.ahead(addresses, refresh);
 
-/** Loads an address and keeps the last answer on screen while the next one is on its way. */
-export function useApi<T>(address: string | null, refresh = 0): Resource<T> {
+/** Loads an address and keeps the last answer on screen while the next one is on its way. With `lasting`, a page that got no answer goes on loading and asks again by itself. */
+export function useApi<T>(address: string | null, refresh = 0, lasting = false): Resource<T> {
+  const [turn, setTurn] = useState(0);
   const [state, setState] = useState<Resource<T>>(() => { const known = memory.known(address, refresh) as T | undefined; return { data: known ?? null, error: null, loading: Boolean(address) && known === undefined }; });
   useEffect(() => {
     if (!address) { setState({ data: null, error: null, loading: false }); return; }
     const show = (data: unknown) => setState(now => now.data === data && !now.loading && !now.error ? now : { data: data as T, error: null, loading: false });
     const asked = memory.ask(address, refresh, show);
     if (!asked.going) { show(asked.data); return asked.leave; }
-    let open = true;
+    let open = true, later: number | undefined;
     const done = () => { if (open) { open = false; waiting(-1); } };
     waiting(1);
     setState(previous => ({ ...previous, loading: true, error: null }));
-    asked.going.then(data => { if (open) show(data); }).catch((error: Error) => {
+    asked.going.then(data => { if (open) { show(data); setTurn(0); } }).catch((error: Error) => {
+      if (open && lasting && mayPass(error)) { later = window.setTimeout(() => setTurn(turn + 1), laterOf(turn)); return; }
       if (open && error.name !== 'AbortError') setState({ data: null, error: error instanceof TypeError ? NO_ANSWER : error.message, loading: false });
     }).finally(done);
-    return () => { done(); asked.leave(); };
-  }, [address, refresh]);
+    return () => { clearTimeout(later); done(); asked.leave(); };
+  }, [address, refresh, turn]);
   return state;
 }

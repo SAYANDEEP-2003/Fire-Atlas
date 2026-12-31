@@ -13,11 +13,11 @@ import type { PageProps } from './types';
 const percent = (value: number | undefined) => value == null ? '–' : `${number(value, 1)}%`;
 
 export default function ScalePage({ selection, version, status }: PageProps) {
-  const resource = useApi<{ model: Model | null }>(link('/harmonization'), version);
-  const monthly = useApi<Series>(link('/series', `${areaQuery(selection, false)}&period=month`), version);
+  const resource = useApi<{ model: Model | null }>(link('/harmonization'), version, true);
+  const monthly = useApi<Series>(link('/series', `${areaQuery(selection, false)}&period=month`), version, true);
   const model = resource.data?.model;
   const [wanted, setWanted] = useState<Mission>('Terra');
-  const single = useApi<SatelliteCounts>(link('/satellites', areaQuery(selection, false)), version);
+  const single = useApi<SatelliteCounts>(link('/satellites', selection.region ? `region=${selection.region}` : ''), version, true)      // each satellite is counted for whole countries;
   const yardstick = wanted === 'Terra' || wanted === 'Aqua', satellite = wanted === 'Suomi NPP' ? 'snpp' : 'noaa20';
   const facts = model?.sources[satellite];
   const check = facts?.validation;
