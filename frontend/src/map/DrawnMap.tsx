@@ -54,16 +54,16 @@ export default function DrawnMap(props: MapProps) {
   const box = useRef<HTMLDivElement>(null), engine = useRef<Engine | null>(null), popup = useRef<Popup | null>(null), pieces = useRef<Pieces | null>(null);
   const latest = useRef(props); latest.current = props;
   const corners = useRef<[number, number][]>([]);
-  const [ready, setReady] = useState(false), [problem, setProblem] = useState(''), [trouble, setTrouble] = useState(''), [open, setOpen] = useState(0), [sharp, setSharp] = useState(false), [closeUp, setCloseUp] = useState(false);
+  const [ready, setReady] = useState(false), [drawn, setDrawn] = useState(false), [problem, setProblem] = useState(''), [trouble, setTrouble] = useState(''), [open, setOpen] = useState(0), [sharp, setSharp] = useState(false), [closeUp, setCloseUp] = useState(false);
   // The place of the "i" button, under plus and minus, and what the map is made of at this zoom.
   const [corner] = useState(() => { const made = document.createElement('div'); made.className = 'maplibregl-ctrl map-source'; return made; }), [height, setHeight] = useState(0);
   const [fire, setFire] = useState<Fire>(NONE);
   const [close, setClose] = useState(false);           // whether the honeycomb is, or soon will be, in view
 
-  const top = useApi<Record<Measure, Top>>(mode === 'density' ? link('/map/brightest', bright?.query ?? query) : null);
-  const compared = useApi<{ years: number[]; cells: DifferenceCell[] }>(mode === 'difference' && month ? link('/map/difference', month) : null);
+  const top = useApi<Record<Measure, Top>>(mode === 'density' ? link('/map/brightest', bright?.query ?? query) : null, 0, true);
+  const compared = useApi<{ years: number[]; cells: DifferenceCell[] }>(mode === 'difference' && month ? link('/map/difference', month) : null, 0, true);
   // From far away, single hot spots are an even sample of the whole choice.
-  const sample = useApi<{ points: Point[]; shown_of: number; exact?: boolean }>(mode === 'points' && !nothing ? link('/map/hotspots', query) : null);
+  const sample = useApi<{ points: Point[]; shown_of: number; exact?: boolean }>(mode === 'points' && !nothing ? link('/map/hotspots', query) : null, 0, true);
   const points = useMemo<Point[]>(() => {
     if (nothing) return [];
     const near = fire.spots.map(pointOf), all = mode === 'points' && !close ? sample.data?.points ?? [] : near;
@@ -91,6 +91,7 @@ export default function DrawnMap(props: MapProps) {
       map.setProjection({ type: ['interpolate', ['linear'], ['zoom'], 3.4, 'vertical-perspective', 4.6, 'mercator'] as any });
       map.setSky({ 'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, .9, 4, .5, 5, 0] as any });
       setReady(true);
+      map.once('idle', () => setDrawn(true));
       void countryMap().then(land => { if (engine.current === map) (map.getSource('land') as GeoJSONSource).setData(land as Features); }).catch(() => undefined);
     });
     map.on('zoom', () => { setCloseUp(map.getZoom() >= SHARP_FROM); setHeight(Math.floor(map.getZoom())); latest.current.onZoom?.(map.getZoom()); setClose(map.getZoom() >= (latest.current.mode === 'points' ? SPOTS_FROM : NEAR_FROM)); });
@@ -263,6 +264,6 @@ export default function DrawnMap(props: MapProps) {
     {sharp && closeUp && <div className="map-maptiler"><a href="https://www.maptiler.com" target="_blank" rel="noreferrer"><img src="https://api.maptiler.com/resources/logo.svg" alt="MapTiler" height={20} /></a>
       <span><a href="https://www.maptiler.com/copyright/" target="_blank" rel="noreferrer">© MapTiler</a> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a></span></div>}
     {createPortal(<MapSource sources={sourcesOf(view, height, sharp && closeUp)} credit={height >= 3 && !(sharp && closeUp)} />, corner)}
-    {(problem || wrong || busy) && <div className="map-note" role="status">{problem || wrong || 'Loading…'}</div>}
+    {(problem || wrong || busy || !drawn) && <div className="map-note" role="status">{problem || wrong || (drawn ? 'Loading…' : 'Loading the map…')}</div>}
   </div>;
 }

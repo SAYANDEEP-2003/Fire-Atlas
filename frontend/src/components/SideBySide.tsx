@@ -13,7 +13,7 @@ import { isLate, lateText } from '../late';
 export type What = 'months' | 'years' | 'dates' | 'places';
 interface Side { place: Place; start: string; end: string; name: string }
 type Row = [modis: number | null, viirs: number | null, one: number | null];
-const RECORDS = [{ name: 'Harmonized', about: 'both sensors on one scale', color: SERIES.harmonized, at: 2 }, { name: 'MODIS', about: 'raw detections', color: SERIES.modis, at: 0 }, { name: 'VIIRS', about: 'raw detections', color: SERIES.viirs, at: 1 }] as const;
+const RECORDS = [{ name: 'One scale', about: 'both sensors on one scale', color: SERIES.harmonized, at: 2 }, { name: 'MODIS', about: 'raw detections', color: SERIES.modis, at: 0 }, { name: 'VIIRS', about: 'raw detections', color: SERIES.viirs, at: 1 }] as const;
 const OTHER = '#9fb4c7';
 const length = (side: Side) => daysBetween(side.start, side.end);
 const monthEnd = (year: number, month: number) => addDays(month === 12 ? `${year + 1}-01-01` : `${year}-${String(month + 1).padStart(2, '0')}-01`, -1);
@@ -69,7 +69,7 @@ export default function SideBySide({ what, status, selection, sketch }: { what: 
   // The region that is chosen for A also moves B along, until B has a place of its own.
   const [apart, setApart] = useKept(`apart ${key}`, what === 'places');
   const setA = (next: Place) => setPlaces([next, apart ? places[1] : next]), setB = (next: Place) => { setApart(true); setPlaces([places[0], next]); };
-  const [record, setRecord] = useState<'Harmonized' | 'MODIS' | 'VIIRS'>('Harmonized');
+  const [record, setRecord] = useState<'One scale' | 'MODIS' | 'VIIRS'>('One scale');
   const change = <T,>(list: T[], i: number, value: T) => list.map((item, k) => k === i ? value : item);
 
   const nameOf = (item: Place) => isDrawn(item) ? 'Drawn area' : item.state ?? areaName(item, regions, status.whole_world);
@@ -92,7 +92,8 @@ export default function SideBySide({ what, status, selection, sketch }: { what: 
   const amounts = RECORDS.map(item => ({ ...item, values: rows.map((list, i) => { const sum = total(list, item.at); return sum == null ? null : perDay ? sum / length(sides[i]) : sum; }) }));
   const change100 = (values: (number | null)[]) => values[0] == null || !values[1] ? null : (values[0] / values[1] - 1) * 100;
   const [one, modis, viirs] = amounts.map(item => change100(item.values));
-  const says = (value: number | null) => value == null ? 'cannot say' : Math.abs(value) < 1 ? 'no real change' : `${number(Math.abs(value))}% ${value > 0 ? 'more' : 'less'}`;
+  const alone = (name: string, value: number | null) => value == null ? `${name} alone cannot say, because it did not see both sides` : `${name} alone says ${says(value)}`;
+  const says = (value: number | null) => value == null ? 'nothing' : Math.abs(value) < 1 ? 'no real change' : `${number(Math.abs(value))}% ${value > 0 ? 'more' : 'less'}`;
   const title = one == null ? 'These two cannot be compared' : Math.abs(one) < 1 ? `${sides[0].name} and ${sides[1].name} had about the same fire` : `${sides[0].name} had ${says(one)} fire ${perDay ? 'per day ' : ''}than ${sides[1].name}`;
 
   // A difference counts as clear when it is more than twice what the scale is usually off by. The server says the same of a month against usual.
@@ -136,7 +137,7 @@ export default function SideBySide({ what, status, selection, sketch }: { what: 
     {loaded && <>
     <section className="versus">
       <div className="versus-words"><h2>{title}</h2>
-        <p>That is the harmonized record. MODIS alone says {says(modis)}, and VIIRS alone says {says(viirs)}. VIIRS sees smaller fires, so it always counts more, and raw counts move when a satellite starts or stops. The harmonized record corrects for both.</p>
+        <p>That is counted on one scale. {alone('MODIS', modis)}. {alone('VIIRS', viirs)}. VIIRS sees smaller fires, so it usually counts more, and raw counts move when a satellite starts or stops. One scale corrects for both.</p>
         {sure != null && <p>{sure ? `The scale itself is off by about ${number(off, 1)}% in a typical month for a place of this size, so this difference is clear.` : `The scale itself is off by about ${number(off, 1)}% in a typical month for a place of this size, so a difference this small may come from the scale and not from the fire.`}</p>}
         {late >= 0 && <p className="versus-note">{sides[late].name}: {lateText(total(rows[late], 0)!, total(rows[late], 2)!)}</p>}
         {perDay && <p className="versus-note">The two spans are not equally long ({length(sides[0])} and {length(sides[1])} days), so these are averages per day.</p>}
@@ -148,7 +149,7 @@ export default function SideBySide({ what, status, selection, sketch }: { what: 
       </div>; })}</div>
     </section>
     <div className="pair">{sides.map((side, i) => <Panel key={i} picture="" title={`${'AB'[i]}. ${side.name}`} note={`${side.name.startsWith(nameOf(side.place)) ? '' : `${nameOf(side.place)}, `}${unit}. Both sides use the same height`}
-      table={{ columns: ['From', 'Harmonized', 'MODIS', 'VIIRS'], rows: lines[i][0].map((_, k) => [label(i, k), ...lines[i].map(line => number(line[k]))]) }}>
+      table={{ columns: ['From', 'One scale', 'MODIS', 'VIIRS'], rows: lines[i][0].map((_, k) => [label(i, k), ...lines[i].map(line => number(line[k]))]) }}>
       <Chart option={sideOption(i)} height={240} label={`MODIS, VIIRS and harmonized fire, ${side.name}`} />
       <Legend items={RECORDS.map(item => ({ color: item.color, label: item.name, kind: 'line' as const }))} /></Panel>)}</div>
     <Panel picture={`${record}. ${[...new Set(sides.map(side => nameOf(side.place)))].join(' and ')}`} title="Laid over each other" note={`One record at a time, ${unit}`} action={<Choice label="Record" value={record} options={RECORDS.map(item => ({ value: item.name, label: item.name }))} onChange={setRecord} />}>

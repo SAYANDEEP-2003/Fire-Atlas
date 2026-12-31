@@ -430,6 +430,10 @@ The newest day comes first.
 - **Fixed:** what you chose in Compare is still there when you come back from another page
 - **Fixed:** the microphone of the flame says Connecting first, and Listening only when the browser takes in sound. An end without a word is tried once more and then explained, and a short pause no longer cuts off a question on a computer
 - **Fixed:** on a phone, the choices of Compare no longer lie over each other, both dates fit on the screen, and the two buttons of the map in Overview keep apart
+- **Fixed:** the number beside the dates on the map is of the chosen place. It was of the whole world while the globe showed all fire
+- **Changed:** who chooses ten years or more on Overview reads the trend beside the answer for the last month
+- **Changed:** plainer words where a number could mislead: how many VIIRS hot spots go with one of MODIS, which month the summary judges, what VIIRS alone can say, and why the hours of a day can add up to a little more than its count
+- **Changed:** a map says that it is loading until it is drawn, and asks again by itself when the server is busy
 - **Added:** a sixth file on Downloads with the meaning and the unit of every column, the error, the limits, and how to cite NASA's data and Fire Atlas
 - **Changed:** the names of the downloaded files hold the place and the dates, and the table by day says how many days each satellite saw
 - **Added:** a note that the mean fire power mixes both sensors, and a link from One scale to the full method

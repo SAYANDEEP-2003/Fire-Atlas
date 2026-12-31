@@ -66,6 +66,8 @@ def test_the_report_warns_where_fires_may_have_burned_after_viirs_had_passed(wor
     facts.modis = 9 * int(facts.one)
     assert len(region_report(facts)) > len(plain)
     month = {"period_start": "2026-11-01", "modis": 5444, "viirs": 2600, "harmonized": 777.0, "frp_sum_mw": 0, "frp_observation_count": 0}
-    compared = {"available": True, "difference_percent": -86.0, "month": 11, "year": 2026, "complete": True, "baseline": {"n": 25}, "label": "Lowest on record"}
+    compared = {"available": True, "difference_percent": -86.0, "month": 11, "year": 2026, "complete": True, "baseline": {"n": 25}, "level": "record_low", "label": "Lowest on record"}
     said = [" ".join(summary_lines("Punjab", None, None, [month], {**compared, "later_fires": late}, None, False)) for late in (None, {"modis": 5444, "times": 7.0})]
+    near = " ".join(summary_lines("Punjab", None, None, [month], {**compared, "difference_percent": -25.0, "level": "normal", "label": "Near normal"}, None, False))
+    assert "The last month of these dates, November 2026" in near and "middle half" in near
     assert "5,444 hot spots in November 2026" not in said[0] and "5,444 hot spots in November 2026" in said[1]
