@@ -582,6 +582,8 @@ table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nu
 .talk-said.is-thinking { color: var(--quiet); animation: think 1.2s ease-in-out infinite alternate; }
 .talk-first { display: flex; flex-wrap: wrap; gap: 8px; }
 .talk-box { margin-top: 12px; display: flex; gap: 8px; } .talk-box input { flex: 1; min-width: 0; height: 44px; padding: 0 14px; } .talk-box .button { flex: none; width: 46px; height: 44px; padding: 0; display: grid; place-items: center; }
+/* On the way to the microphone the button only breathes. It is filled when the flame really hears. */
+.talk-mic.is-connecting { color: #ffb27d !important; animation: wait-mic .9s ease-in-out infinite alternate; } @keyframes wait-mic { to { opacity: .45; } } .talk-note.is-hearing { color: #ffd9b8; }
 .talk-mic.is-on { background: #c4501a !important; color: #fff !important; animation: hear 1.1s ease-in-out infinite alternate; } @keyframes hear { to { box-shadow: 0 0 0 7px rgba(232, 105, 42, .22); } } .talk-note { margin-top: 8px; font-size: 13px; color: #ffb4a6; }
 .flame { display: block; width: 100%; height: auto; overflow: visible; pointer-events: none; }
 .flame-spark { fill: #ff9a3c; } .flame-stone { fill: #1f2a36; stroke: #45362d; stroke-width: 2; }

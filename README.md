@@ -428,6 +428,7 @@ The newest day comes first.
 - **Added:** the trend over the full years, below the chart of the years on Overview: how much the count changes in a year, and whether that is more than chance (Theil-Sen slope and Mann-Kendall test)
 - **Added:** Compare says how sure a difference between two sides is, from the known error of one scale
 - **Fixed:** what you chose in Compare is still there when you come back from another page
+- **Fixed:** the microphone of the flame says Connecting first, and Listening only when the browser takes in sound. An end without a word is tried once more and then explained, and a short pause no longer cuts off a question on a computer
 - **Added:** a sixth file on Downloads with the meaning and the unit of every column, the error, the limits, and how to cite NASA's data and Fire Atlas
 - **Changed:** the names of the downloaded files hold the place and the dates, and the table by day says how many days each satellite saw
 - **Added:** a note that the mean fire power mixes both sensors, and a link from One scale to the full method
