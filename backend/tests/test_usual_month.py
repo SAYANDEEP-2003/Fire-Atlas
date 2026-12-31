@@ -1,4 +1,5 @@
-from fireatlas.analysis.climatology import compare_month, describe, quantile
+from fireatlas.analysis.climatology import compare_month, describe, later_fires, quantile
+from fireatlas.analysis.maps import difference_grid
 from fireatlas.analysis.series import time_series
 from fireatlas.areas import Area
 
@@ -35,3 +36,27 @@ def test_words_match_the_numbers():
 
 def test_a_place_outside_the_imported_countries_has_no_usual_month(world):
     assert compare_month(world[0], Area(bbox=(-60, -10, -55, -5)))["available"] is False
+
+
+def test_a_past_month_is_compared_with_the_later_years_too(world):
+    """Otherwise 2018 could be called the highest on record although 2021 had more."""
+    past = compare_month(world[0], INDIA, 2018, 3)
+    assert [item["year"] for item in past["history"]] == [2016, 2017, 2019, 2020, 2021, 2022, 2023]
+    assert past["years_below"] == sum(item["value"] < past["value"] for item in past["history"])
+    narrow = compare_month(world[0], INDIA, 2021, 3, last_year=2020)
+    assert [item["year"] for item in narrow["history"]] == [2016, 2017, 2018, 2019, 2020]
+    grid = difference_grid(world[0], INDIA, 2017, 3)
+    assert 2023 in grid["years"] and 2017 not in grid["years"] and grid["cells"]
+
+
+def test_modis_far_above_the_scale_is_told_after_2022_only():
+    assert later_fires(2026, 5444, 777) == {"modis": 5444, "times": 7.0}
+    assert later_fires(2026, 60, 0) == {"modis": 60, "times": None}
+    for year, modis, one in ((2022, 5444, 777), (2026, 49, 1), (2026, 5444, 2800), (2026, None, 5), (2026, 60, None)):
+        assert later_fires(year, modis, one) is None
+
+
+def test_the_series_says_how_far_the_scale_can_be_trusted(world):
+    whole = time_series(world[0], INDIA, period="year")["scale_error_percent"]
+    small = time_series(world[0], Area(bbox=(75, 30, 76, 31)), period="year")["scale_error_percent"]
+    assert 0 < whole < small

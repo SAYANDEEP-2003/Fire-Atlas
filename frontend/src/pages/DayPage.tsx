@@ -9,6 +9,7 @@ import { Icon, Panel, Waiting } from '../components/ui';
 import { MONTHS, addDays, compact, dateName, day as dayName, daysBetween, number, rankName } from '../format';
 import { countryMap, type CountryMap } from '../loading';
 import { holds, middleOf, newsSearch } from '../middle';
+import { isLate, lateText } from '../late';
 import { askAgain, whyNoNews } from '../news';
 import { reasonsOf } from '../reasons';
 import { dayNeeds } from '../needs';
@@ -176,6 +177,7 @@ export default function DayPage({ selection, version, regions, status, outline, 
         <span><i style={{ background: row.color }} />{row.name}</span><strong>{row.value == null ? '–' : amount(row.value)}</strong>
         <div className="day-seen-bar"><i style={{ width: `${(row.value ?? 0) / most * 100}%`, background: row.color }} /></div><small>{row.value == null ? row.none : row.says}</small></div>)}</div>
       {!!seen.modis && !!seen.viirs && <p className="after-table">On this day VIIRS counted {number(seen.viirs / seen.modis, 1)} hot spots for each one from MODIS. That comes from its sharper camera and does not mean more fire.</p>}
+      {isLate(day, seen.modis, value) && <p className="after-table">{lateText(seen.modis!, value!)}</p>}
     </Panel>
     {facts.length > 0 && <Panel title="Why this day stands out" note="Counted on one scale. Number 1 is the day with the most fire."><p className="day-lead">{value === 0 ? 'No fire was seen on this day.' : stands.length ? stands.join(' ') : 'It does not stand out. It was an ordinary day for the time of year.'}</p><dl className="day-facts">{facts.map(([name, text]) => <div key={name}><dt>{name}</dt><dd>{text}</dd></div>)}</dl></Panel>}
     {looks.length > 0 && <Panel picture={`${whereName[0].toUpperCase()}${whereName.slice(1)}, ${dayName(day)}`} title="When the satellites saw it" note={`Hot spots by time of day, in ${zoneName(clock.zone)} time`}>

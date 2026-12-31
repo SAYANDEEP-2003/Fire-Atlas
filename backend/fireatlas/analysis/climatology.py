@@ -1,4 +1,4 @@
-"""How does a month compare with the same month in earlier years?"""
+"""How does a month compare with the same month in all other years?"""
 from __future__ import annotations
 
 import calendar as months
@@ -7,8 +7,8 @@ from datetime import date
 
 from fireatlas.analysis.series import daily_counts, known_days, regions_for
 from fireatlas.areas import Area
-from fireatlas.database import Store, from_day
-from fireatlas.harmonization.model import read_model
+from fireatlas.database import Store, from_day, to_day
+from fireatlas.harmonization.model import STABLE_UNTIL, read_model
 from fireatlas.harmonization.scorecard import expected_error
 
 MIN_YEARS = 5
@@ -36,7 +36,7 @@ def usual(values: list[float]) -> dict | None:
 
 
 def describe(value: float, baseline: list[float]) -> dict:
-    """Place a value among the same month of earlier years, in plain terms."""
+    """Place a value among the same month of other years, in plain terms."""
     stats = spread(baseline)
     if not stats or stats["n"] < MIN_YEARS:
         return {"level": "unknown", "label": "More history needed", "difference_percent": None, "years_below": None}
@@ -74,12 +74,25 @@ def beyond_error(value: float, median: float, error_percent: float | None) -> di
             "clear": abs(value - median) > 2 * error_percent / 100 * max(value, median)}
 
 
+def later_fires(year: int, modis: float | None, one: float | None) -> dict | None:
+    """MODIS saw at least twice as much as the common scale says, in a year in which the scale follows VIIRS.
+
+    Since 2023 the two pass at different hours. Where people burn after the early afternoon pass of VIIRS, as in
+    Punjab, the common scale is too low, and a fall of it is no proof that less burned. A few hot spots prove nothing.
+    """
+    if year <= STABLE_UNTIL.year or modis is None or one is None or modis < 50 or modis < 2 * one:
+        return None
+    return {"modis": modis, "times": round(modis / one, 1) if one else None}
+
+
 def compare_month(db: Store, area: Area, year: int | None = None, month: int | None = None,
                   measure: str = "harmonized", first_year: int | None = None, last_year: int | None = None) -> dict:
     """One month against its history, plus the same for all twelve months of that year.
 
     When the month is not complete yet, only its first days are compared, with the
-    same first days of every earlier year. Years with missing days are left out.
+    same first days of every other year. Years with missing days are left out. All
+    other years count, also later ones: "the most on record" has to be true of the whole
+    record. ``first_year`` and ``last_year`` narrow them.
     """
     regions = regions_for(db, area)
     known, counts = known_days(db, regions), daily_counts(db, area, regions)
@@ -111,7 +124,7 @@ def compare_month(db: Store, area: Area, year: int | None = None, month: int | N
         return sum(rows[d] for d in range(1, wanted + 1)) if all(d in rows for d in range(1, wanted + 1)) else None
 
     years = sorted({y for y, _ in seen})
-    baseline_years = [y for y in years if y != year and (first_year or 0) <= y <= (last_year or year - 1)]
+    baseline_years = [y for y in years if y != year and (first_year or 0) <= y <= (last_year or 9999)]
     history = [{"year": y, "value": round(v, 2)} for y in baseline_years
                if (v := total(y, month, None if complete else through)) is not None] if through else []
     values = [row["value"] for row in history]
@@ -147,4 +160,7 @@ def compare_month(db: Store, area: Area, year: int | None = None, month: int | N
         result.update(describe(current, values))
         error = expected_error(model, None if area.is_whole else len(area.cells())) if measure == "harmonized" else None
         result.update(beyond_error(current, result["baseline"]["median"], error) if result["baseline"] else {})
+        if measure == "harmonized":
+            first = to_day(date(year, month, 1))
+            result["later_fires"] = later_fires(year, sum(counts[d][0] for d in range(first, first + through) if d in counts), current)
     return result

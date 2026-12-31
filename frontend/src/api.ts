@@ -39,7 +39,7 @@ export interface Bucket {
   frp_mean_mw: number | null; frp_sum_mw: number; frp_observation_count: number;
   covered_days: number; modis_days: number; viirs_days: number; complete: boolean;
 }
-export interface Series { period: Period; calibrated: boolean; series: Bucket[]; covered_days: number; data_available: boolean }
+export interface Series { period: Period; calibrated: boolean; series: Bucket[]; scale_error_percent?: number | null; covered_days: number; data_available: boolean }
 export interface Spread { n: number; min: number; p25: number; median: number; p75: number; max: number }
 export type Level = 'record_high' | 'well_above' | 'above' | 'normal' | 'below' | 'well_below' | 'record_low' | 'unknown';
 export interface Comparison {
@@ -47,6 +47,8 @@ export interface Comparison {
   history: { year: number; value: number }[]; baseline: Spread | null; level: Level; label: string;
   difference_percent: number | null; years_below: number | null;
   conversion_error_percent?: number | null; clear?: boolean | null;
+  /** MODIS saw at least twice what one scale says, in a year in which one scale follows VIIRS. */
+  later_fires?: { modis: number; times: number | null } | null;
   months: (Partial<Spread> & { month: number; n: number; current: number | null })[];
   running: { day: string; median: number | null; p25: number | null; p75: number | null; current: number | null }[];
 }

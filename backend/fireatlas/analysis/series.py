@@ -9,6 +9,7 @@ from fireatlas.areas import Area, countries, region_ids
 from fireatlas.database import COLUMNS, GRID, WORLD, Store, from_day, to_day
 from fireatlas.harmonization.merging import CELL_YEAR, unpack_record
 from fireatlas.harmonization.model import read_model
+from fireatlas.harmonization.scorecard import expected_error
 from fireatlas.harmonization.seen import read_seen
 from fireatlas.places import country_numbers
 
@@ -123,4 +124,5 @@ def time_series(db: Store, area: Area, start: date | None = None, end: date | No
             "complete": days == bucket_length(begin, period),
         })
     return {"period": period, "calibrated": calibrated, "series": series,
+            "scale_error_percent": expected_error(model, None if area.is_whole else len(area.cells())) if calibrated else None,
             "covered_days": sum(row["covered_days"] for row in series), "data_available": bool(series)}

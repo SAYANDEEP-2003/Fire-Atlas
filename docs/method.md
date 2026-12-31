@@ -68,11 +68,17 @@ python -m fireatlas.cli accuracy India --write ..\docs\accuracy.md
 
 ## What "usual" means
 
-A month is compared with the same month in earlier years, by the median and the middle half (25th to 75th percentile). Only complete months count. When the month is still running, its first days are compared with the same first days of earlier years. With fewer than five earlier years the app says that it needs more history.
+A month is compared with the same month in all other years, by the median and the middle half (25th to 75th percentile). Only complete months count. When the month is still running, its first days are compared with the same first days of the other years. With fewer than five other years the app says that it needs more history.
 
 A difference is called clear when it is more than twice the typical error of the scale for an area of that size. This is a rule of thumb and not a statistical test. A small area needs a larger difference than a country.
 
 In the day-by-day calendar, the 15 days around a day are placed among the same 15 days of all other years, from 0 (all others had more) to 100 (all others had less).
+
+When MODIS reports at least twice what the common scale says for a month after 2022, the app says so beside the comparison. See [the hour of burning](#the-hour-of-burning).
+
+## The hour of burning
+
+Since 2023 the common scale follows VIIRS, which passes in the early afternoon and at night. That is a good time to see most fires, but not all. In Punjab, farmers have come to burn after 4 PM in recent years, when VIIRS has passed and the late MODIS satellites still look ([Jethva 2026](https://www.mdpi.com/2072-4292/18/10/1506), [NASA](https://science.nasa.gov/earth/earth-observatory/aqua-satellite-eyes-punjab-fires/)). There the common scale is too low, and its fall is no proof that less burned. Fire Atlas does not correct for this, because no satellite in this record sees that hour steadily in all years. It marks the months and places where the two disagree by a factor of two or more.
 
 ## Fire seasons
 
@@ -92,6 +98,7 @@ Factories, gas flares and volcanoes are hot in every season. FIRMS labels them o
 
 ## Limits
 
+- The satellites look a few times a day. Where the hour of burning has moved, the count moves too, although the same amount burns.
 - A detection is a satellite observation, not a separate fire, and it does not measure the burned area.
 - Clouds and thick smoke hide fires from both sensors. Days without a satellite pass are not corrected.
 - Fires too small for MODIS and seen only by VIIRS are part of the ratio, not a separate class. Where small fires became more or less common over the years, the scale carries that change into the MODIS-equivalent count.

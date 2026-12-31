@@ -7,6 +7,7 @@ import { areaOf, inArea, inRegion, isDrawn, placeOf, samePlace, type Place, type
 import { AreaPick, RegionPick, areaName, type Extent } from './Controls';
 import Pick, { DateField, monthOptions, yearOptions } from './Pick';
 import { Choice, Legend, Panel, Waiting } from './ui';
+import { isLate, lateText } from '../late';
 
 export type What = 'months' | 'years' | 'dates' | 'places';
 interface Side { place: Place; start: string; end: string; name: string }
@@ -91,6 +92,11 @@ export default function SideBySide({ what, status, selection, sketch }: { what: 
   const says = (value: number | null) => value == null ? 'cannot say' : Math.abs(value) < 1 ? 'no real change' : `${number(Math.abs(value))}% ${value > 0 ? 'more' : 'less'}`;
   const title = one == null ? 'These two cannot be compared' : Math.abs(one) < 1 ? `${sides[0].name} and ${sides[1].name} had about the same fire` : `${sides[0].name} had ${says(one)} fire ${perDay ? 'per day ' : ''}than ${sides[1].name}`;
 
+  // A difference counts as clear when it is more than twice what the scale is usually off by. The server says the same of a month against usual.
+  const off = Math.max(left.data?.scale_error_percent ?? 0, right.data?.scale_error_percent ?? 0), [a, b] = amounts[0].values;
+  const sure = off && a != null && b != null && Math.max(a, b) > 0 ? Math.abs(a - b) > 2 * off / 100 * Math.max(a, b) : null;
+  const late = sides.findIndex((side, i) => isLate(side.start, total(rows[i], 0), total(rows[i], 2)));
+
   const step = Math.max(...sides.map(length)) > 500 ? 30 : Math.max(...sides.map(length)) > 100 ? 7 : 1;
   const unit = step === 1 ? 'per day' : step === 7 ? 'per week' : 'per 30 days';
   const lines = useMemo(() => sides.map((_, i) => RECORDS.map(item => steps(rows[i], item.at, step))), [rows, step]);
@@ -128,6 +134,8 @@ export default function SideBySide({ what, status, selection, sketch }: { what: 
     <section className="versus">
       <div className="versus-words"><h2>{title}</h2>
         <p>That is the harmonized record. MODIS alone says {says(modis)}, and VIIRS alone says {says(viirs)}. VIIRS sees smaller fires, so it always counts more, and raw counts move when a satellite starts or stops. The harmonized record corrects for both.</p>
+        {sure != null && <p>{sure ? `The scale itself is off by about ${number(off, 1)}% in a typical month for a place of this size, so this difference is clear.` : `The scale itself is off by about ${number(off, 1)}% in a typical month for a place of this size, so a difference this small may come from the scale and not from the fire.`}</p>}
+        {late >= 0 && <p className="versus-note">{sides[late].name}: {lateText(total(rows[late], 0)!, total(rows[late], 2)!)}</p>}
         {perDay && <p className="versus-note">The two spans are not equally long ({length(sides[0])} and {length(sides[1])} days), so these are averages per day.</p>}
         {cut && <p className="versus-note">{lastYear} is stored up to {day(LAST)}, so both years count from 1 January to that date.</p>}
       </div>

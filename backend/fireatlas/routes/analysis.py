@@ -45,7 +45,7 @@ def compare(db: Db, area: AreaQuery, year: Year = None,
             month: Month = None, measure: Measure = "harmonized",
             first_year: Year = None,
             last_year: Year = None) -> dict:
-    """A month against the median of the same month in earlier years."""
+    """A month against the median of the same month in all other years, or in those from ``first_year`` to ``last_year``."""
     if (year is None) != (month is None):
         raise AreaError("Give both a year and a month, or neither.")
     return {**compare_month(db, area, year, month, measure, first_year, last_year), "synthetic": is_synthetic(db)}
