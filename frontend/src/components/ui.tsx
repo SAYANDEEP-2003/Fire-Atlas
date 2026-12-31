@@ -34,15 +34,15 @@ export interface TableView { columns: string[]; rows: (string | number)[][] }
 export const Shown = createContext({ place: '', made_up: false });
 
 /** A titled box. With `table`, the reader can switch the chart to its numbers. With `picture`, the chart can be saved as a picture. When it shows another place than the chosen one, `picture` names it. */
-export function Panel({ title, note, action, table, picture, children, className = '' }: {
-  title: string; note?: ReactNode; action?: ReactNode; table?: TableView; picture?: boolean | string; children: ReactNode; className?: string;
+export function Panel({ title, beside, note, action, table, picture, children, className = '' }: {
+  title: string; beside?: ReactNode; note?: ReactNode; action?: ReactNode; table?: TableView; picture?: boolean | string; children: ReactNode; className?: string;
 }) {
   const [asTable, setAsTable] = useState(false), [failed, setFailed] = useState(false);
   const box = useRef<HTMLElement>(null), shown = useContext(Shown);
   const save = () => { setFailed(false); savePicture(box.current!, typeof picture === 'string' ? picture : shown.place, shown.made_up).catch(() => setFailed(true)); };
   return <section className={`panel ${className}`} ref={box}>
     <header className="panel-head">
-      <div><h2>{title}</h2>{note && <p>{note}</p>}</div>
+      <div>{beside ? <div className="head-line"><h2>{title}</h2>{beside}</div> : <h2>{title}</h2>}{note && <p>{note}</p>}</div>
       <div className="panel-actions">{action}
         {picture !== undefined && picture !== false && !asTable && <button className="icon-button" title="Save as a picture" onClick={save}><Icon name="picture" size={16} /><span className="sr-only">Save as a picture</span></button>}
         {table && table.rows.length > 0 && <button className="icon-button" aria-pressed={asTable} title={asTable ? 'Show the chart' : 'Show the numbers'} onClick={() => setAsTable(!asTable)}><Icon name="table" size={16} /><span className="sr-only">{asTable ? 'Show the chart' : 'Show the numbers'}</span></button>}</div>

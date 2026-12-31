@@ -13,7 +13,7 @@ from fireatlas.analysis.climatology import compare_month
 from fireatlas.analysis.series import regions_for, time_series
 from fireatlas.areas import Area
 from fireatlas.asking import Remembered
-from fireatlas.crowd import FILES, busy
+from fireatlas.crowd import CHECKS, FILES, busy
 from fireatlas.reading import reading
 from fireatlas.report import Facts, NothingToTell, region_report
 from fireatlas.routes.common import (
@@ -33,6 +33,8 @@ ONE_REPORT = Lock()                # a report takes a few seconds and some memor
 IN_LINE = BoundedSemaphore(5)      # requests that may wait for theirs
 _reports = Remembered(6, .5)       # the last ones, for whoever wants the same place and dates, about 2 MB each
 
+SHORT = 20_000                     # hot spots in a file that a page may keep, about 2 MB
+
 router = APIRouter()
 
 
@@ -43,11 +45,29 @@ def _csv(rows, columns: list[str], name: str, synthetic: bool) -> StreamingRespo
 
 
 @router.get("/reports/hotspots.csv", tags=["Downloads"])
-def hotspots_csv(area: AreaQuery, dates: Range, sensor: Sensor = "ALL") -> StreamingResponse:
-    """Every detection of the selection, each with its MODIS-equivalent weight."""
+def hotspots_csv(area: AreaQuery, dates: Range, sensor: Sensor = "ALL", check: bool = False) -> Response:
+    """Every detection of the selection, each with its MODIS-equivalent weight.
+
+    With ``check``, a page asks whether the file is ready. It gets a list of up to 20,000 as it is. Of a longer one, which can be
+    larger than the memory of a page, it gets the size alone in the header ``X-File-Size``, measured on an even part of its rows.
+    """
     with reading() as db:
         synthetic = is_synthetic(db)
         regions_for(db, area)
+    if check:
+        if not CHECKS.acquire(timeout=8):
+            raise busy(5)
+        try:
+            with reading() as db:
+                many = maps.count_detections(db, area, *dates, sensor)
+                every = -(-many // SHORT) or 1
+                part = list(maps.detections(db, area, *dates, sensor, every))
+        finally:
+            CHECKS.release()
+        if every == 1:
+            return _csv(part, reports.DETECTION_COLUMNS, "fire-atlas-hotspots.csv", synthetic)
+        head, whole = (sum(map(len, reports.csv_lines(reports.DETECTION_COLUMNS, rows, synthetic))) for rows in ([], part))
+        return Response(status_code=204, headers={"X-File-Size": str(round(head + (whole - head) / max(1, len(part)) * many))})
 
     def rows():
         if not FILES.acquire(blocking=False):

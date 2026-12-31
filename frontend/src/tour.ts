@@ -57,7 +57,7 @@ export const CHAPTERS: { name: string; stops: Stop[] }[] = [
     { page: 'scale', at: ['.sat-choice'], title: 'The four satellites', text: 'Click Terra, Aqua, Suomi NPP or NOAA-20 to see what each one adds, and which one has stopped.' },
     { page: 'scale', at: ['panel:How it works', '.steps'], title: 'How it works', text: 'Four steps turn different counts into one. The page also shows how far off the result can be, tested on years that were left out.' }] },
   { name: 'Downloads', stops: [
-    { page: 'downloads', at: ['.files'], title: 'Take it with you', text: 'Tables of months, days and hot spots for Excel, and an illustrated report of your region as a PDF. The page prepares the report while you read, and says when it is ready.' },
+    { page: 'downloads', at: ['.files'], title: 'Take it with you', text: 'Tables of months, days and hot spots for Excel, and an illustrated report of your region as a PDF. The page prepares all five files for your place and dates. When Ready to download stands beside Files, you can save them.' },
     { page: 'home', at: ['.home-tour', '.home-ask'], title: 'That is all', text: 'You can take the tour again here whenever you like. Now choose a place and a time.' }] },
 ];
 
