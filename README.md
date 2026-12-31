@@ -6,6 +6,29 @@
 [![Checks](https://github.com/SAYANDEEP-2003/Fire-Atlas/actions/workflows/ci.yml/badge.svg)](https://github.com/SAYANDEEP-2003/Fire-Atlas/actions/workflows/ci.yml)
 [![Data: NASA FIRMS](https://img.shields.io/badge/data-NASA%20FIRMS-0b3d91)](https://firms.modaps.eosdis.nasa.gov/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f)](LICENSE)
+[![Python](docs/images/badges/python.svg)](#tech-stack)
+[![TypeScript](docs/images/badges/typescript.svg)](#tech-stack)
+[![CSS](docs/images/badges/css.svg)](#tech-stack)
+[![FastAPI](docs/images/badges/fastapi.svg)](#tech-stack)
+[![PostgreSQL](docs/images/badges/postgresql.svg)](#tech-stack)
+[![Redis](docs/images/badges/redis.svg)](#tech-stack)
+[![NumPy](docs/images/badges/numpy.svg)](#tech-stack)
+[![H3](docs/images/badges/h3.svg)](#tech-stack)
+[![ReportLab](docs/images/badges/reportlab.svg)](#tech-stack)
+[![React](docs/images/badges/react.svg)](#tech-stack)
+[![Vite](docs/images/badges/vite.svg)](#tech-stack)
+[![MapLibre](docs/images/badges/maplibre.svg)](#tech-stack)
+[![Apache ECharts](docs/images/badges/apacheecharts.svg)](#tech-stack)
+[![OpenStreetMap](docs/images/badges/openstreetmap.svg)](#tech-stack)
+[![MapTiler](docs/images/badges/maptiler.svg)](#tech-stack)
+[![Groq](docs/images/badges/groq.svg)](#tech-stack)
+[![Ubuntu](docs/images/badges/ubuntu.svg)](#tech-stack)
+[![Caddy](docs/images/badges/caddy.svg)](#tech-stack)
+[![Azure](docs/images/badges/azure.svg)](#tech-stack)
+[![Vercel](docs/images/badges/vercel.svg)](#tech-stack)
+[![pytest](docs/images/badges/pytest.svg)](#tech-stack)
+[![Ruff](docs/images/badges/ruff.svg)](#tech-stack)
+[![GitHub Actions](docs/images/badges/githubactions.svg)](#tech-stack)
 
 ![Home of Fire Atlas: the Earth, and the words Fire seen from space, counted on one scale](docs/images/home.webp)
 
@@ -453,11 +476,12 @@ Figures alone do not tell what happened. So the page of a day adds three things,
 | Sums and packing | NumPy, and H3 for the honeycomb |
 | Views in use | Redis, optional |
 | Web API | FastAPI, uvicorn |
-| Pages | React 18, TypeScript, Vite 7 |
+| Pages | React 18, TypeScript, CSS, Vite 7 |
 | Region report | ReportLab |
 | Charts and map | Apache ECharts 6, MapLibre GL JS 5, H3 |
 | Street map | OpenStreetMap through OpenFreeMap |
 | Satellite pictures | NASA Blue Marble, Sentinel-2 cloudless by EOX, and MapTiler close by |
+| Answers of the flame | an open language model at Groq, optional |
 | Country outlines | Natural Earth 1:10m, simplified |
 | Data server | Ubuntu on Azure, Caddy, systemd |
 | Website | Vercel |
@@ -704,6 +728,7 @@ The newest day comes first.
 ### December 31, 2026
 
 - **Added:** the [Fire Atlas Encyclopedia](Report/Fire%20Atlas%20Encyclopedia.pdf), a guidebook of 166 pages with a glossary, references and an index
+- **Added:** the tech stack as badges with icons at the top of this README
 - **Added:** pictures of the live website, with NASA's data
 - **Changed:** this README is written anew around the pages: what each one shows, the flame, the tour, what makes Fire Atlas different, and questions with answers
 - **Fixed:** the flame gives every figure on one scale as an estimate with "about", also for the days before and after and for other years, and never says that it was counted
@@ -911,6 +936,7 @@ The newest day comes first.
 - **Satellite map:** [Sentinel-2 cloudless 2016](https://s2maps.eu) by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016 and 2017), CC BY 4.0, and NASA's Blue Marble from far away. Close by, © [MapTiler](https://www.maptiler.com/copyright/) © OpenStreetMap contributors.
 - **Charts and maps:** [Apache ECharts](https://echarts.apache.org/), Apache License 2.0, and [MapLibre GL JS](https://maplibre.org/), BSD licence.
 - **Region report:** [ReportLab](https://www.reportlab.com/opensource/), BSD licence.
+- **Icons of the badges:** [Simple Icons](https://simpleicons.org/), CC0. The names and marks belong to their owners. The icons for Azure, Groq and ReportLab are plain drawings of our own.
 - **Letters:** [Archivo](https://github.com/Omnibus-Type/Archivo) and [Caladea](https://github.com/huertatipografica/Caladea), SIL Open Font License 1.1.
 - **Names of towns and districts,** to tell where a news story is about: [GeoNames](https://www.geonames.org/) (CC BY 4.0), and [DataMeet](https://datameet.org/) (CC BY 2.5 India) for the districts of India.
 - **Outlines of countries and states:** [Natural Earth](https://www.naturalearthdata.com/), public domain, India's point of view.
