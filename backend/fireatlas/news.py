@@ -41,7 +41,7 @@ log = logging.getLogger("fireatlas")
 GDELT = "https://api.gdeltproject.org/api/v2/doc/doc"
 FILES = "https://data.gdeltproject.org/events/"
 FIRST_SEARCH, FIRST_FILE = date(2017, 1, 1), date(2013, 4, 1)
-FIRES = '(wildfire OR wildfires OR "forest fire" OR "forest fires" OR bushfire OR "crop fire" OR "stubble burning" OR "farm fires" OR "killed in fire" OR "fire kills")'
+FIRES = '(wildfire OR wildfires OR "forest fire" OR "forest fires" OR bushfire OR "crop fire" OR "stubble burning" OR "farm fires" OR "landfill fire" OR "killed in fire" OR "fire kills")'
 BEFORE, AFTER = 1, 5                # days around the day from which stories are taken
 BETWEEN = 6                         # seconds between two questions to the search, which asks for at least five
 PATIENCE = 45                       # seconds for one answer of the search, which is often slow
@@ -250,7 +250,10 @@ def _from_files(place: Place, day: date) -> dict:
 def _spelled(url: str) -> str | None:
     """The words of an address, when they read like a headline: /news/forest-fire-in-odisha-123.html."""
     parts = [re.sub(r"\.(?:html?|php|aspx?|cms|ece|amp)$", "", part) for part in urllib.parse.unquote(urllib.parse.urlsplit(url).path).split("/")]
+    # "1.62 lakh litres" is 1-62-lakh-litres in an address, and nobody can tell what stood between them: such a number is left out.
+    parts = [re.sub(r"(?<![^-_+ ])\d+(?:[-_+ ]+\d+[a-z]?)+(?:[-_+ ]+(?:lakh|crore|million|thousand|k|l))?(?![^-_+ ])", "", part) for part in parts]
     words = max(([word for word in re.split(r"[-_+ ]+", part) if re.fullmatch(r"[A-Za-z']+|\d{1,3}", word)] for part in parts), key=len, default=[])
+    words = [word for word, after in zip(words, [*words[1:], ""], strict=True) if not (word == "1" and re.fullmatch(r"lit(?:re|er)s|hectares|acres|people|homes|villages", after, re.I))]
     while words and words[-1].isdigit():
         words.pop()
     return " ".join(words)[:1].upper() + " ".join(words)[1:] if len(words) >= 5 else None
