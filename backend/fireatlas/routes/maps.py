@@ -68,7 +68,7 @@ def map_brightest(db: Db, area: AreaQuery, dates: Range) -> dict:
 @router.get("/map/difference", tags=["Map"])
 def map_difference(db: Db, area: PlaceQuery, year: Annotated[int, Query(ge=2000, le=2100)],
                    month: Annotated[int, Query(ge=1, le=12)]) -> dict:
-    """Each cell's month against the median of the same month in earlier years."""
+    """Each cell's month against the median of the same month in all other years."""
     return {"resolution": 0.25, **maps.difference_grid(db, area, year, month)}
 
 

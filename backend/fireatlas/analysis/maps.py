@@ -141,20 +141,21 @@ def grid(db: Store, area: Area, start: date, end: date) -> list[dict]:
 
 
 def difference_grid(db: Store, area: Area, year: int, month: int) -> dict:
-    """Each cell's month minus the median of the same month in earlier complete years."""
+    """Each cell's month minus the median of the same month in all other complete years."""
     regions = regions_for(db, area)
     if not regions:
         return {"years": [], "cells": []}
     complete = read_seen(db, regions).complete(month)
-    years = [y for y in complete if y < year]
+    years = [y for y in complete if y != year]
     if len(years) < 5 or year not in complete:
         return {"years": years, "cells": []}
-    rows = monthly_cells(db, area, regions, (years[0], year), month)
-    rows = rows[np.isin(rows["year"], [*years, year])]
+    every = sorted([*years, year])
+    rows = monthly_cells(db, area, regions, (every[0], every[-1]), month)
+    rows = rows[np.isin(rows["year"], every)]
     found, at = np.unique(rows["cell"], return_inverse=True)
-    table = np.zeros((len(found), len(years) + 1))
-    np.add.at(table, (at, np.searchsorted([*years, year], rows["year"])), rows["one"])
-    now, median = table[:, -1], np.median(table[:, :-1], axis=1)
+    table, own = np.zeros((len(found), len(every))), every.index(year)
+    np.add.at(table, (at, np.searchsorted(every, rows["year"])), rows["one"])
+    now, median = table[:, own], np.median(np.delete(table, own, axis=1), axis=1)
     cells = []
     for cell, value, usual in zip(found.tolist(), now.tolist(), median.tolist(), strict=True):
         if value or usual:
