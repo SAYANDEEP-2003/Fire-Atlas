@@ -47,6 +47,7 @@ QUIET = 30                         # seconds without Redis after it did not answ
 VERSION = "fireatlas:version"
 ASKED = "fireatlas:asked"          # the addresses of the last views, with the time of each
 MOST = 80                          # views that are kept fresh before anybody asks
+ALWAYS = ("/api/v1/days?measure=harmonized",)      # every day of the whole world, for the ring on Home, which every visitor sees first
 RECENT = 6 * 3600                  # seconds: a view that nobody asked for longer than this is not kept fresh
 AGAIN = 60                         # seconds until an older view may be worked out once more
 LOOK = 30                          # seconds between two looks at whether there is new data
@@ -203,7 +204,7 @@ async def keep_fresh(app: FastAPI) -> None:
     while True:
         found = await run_in_threadpool(_older_views)
         if found and found[0] != done:
-            for view in found[1]:
+            for view in dict.fromkeys((*ALWAYS, *found[1])):
                 if await run_in_threadpool(_is_older, view, found[0]):
                     await _work_out_again(inside, {"type": "http", "app": app, "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "GET", "scheme": "http", "root_path": "",
                                                 "client": ("127.0.0.1", 0), "server": ("127.0.0.1", 80)}, view)

@@ -69,6 +69,10 @@ def sources(monkeypatch, tmp_path):
     with TestClient(outside.create_app()) as client:
         here.get = lambda place="Odisha", within="India", ask=ASK: client.get(ask, params={"place": place, **({"within": within} if within else {})}).json()
         yield here
+        # A question that still goes on by itself would ask the pretend sources of the next test.
+        monkeypatch.setattr(news, "TRIES", 0)
+        for question in list(news._questions.values()):
+            question.over.wait(10)
 
 
 def test_the_landslide_in_poonch_is_not_shown_for_odisha(sources):

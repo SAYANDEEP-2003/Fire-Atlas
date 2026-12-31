@@ -92,16 +92,33 @@ The pages help too. As soon as a country, a month or a day is chosen, the figure
 
 ## News of a day
 
-The news comes from the [GDELT Project](https://www.gdeltproject.org/), which allows any use of its data if it is named and linked. Fire Atlas asks two sources of it, both free and without a key:
+The news of a day is only about large fires in the chosen place, from the day before until five days after. It comes from space agencies and from newspapers. All of the sources are free and need no key.
+
+### Space agencies
+
+| List | What it holds | Since |
+|---|---|---|
+| [NASA EONET](https://eonet.gsfc.nasa.gov/) | Wildfires all over the world with the day, the spot, often the burned area, and the report behind each: NASA's Earth Observatory, GDACS (United Nations and European Commission), or the fire services of the United States | 2015, with a few fires before. Until 2024 it has few fires outside North America |
+| [Copernicus rapid mapping](https://mapping.emergency.copernicus.eu/) | Fires that the satellites of the European Union's Earth observation programme mapped for fire services, mostly in Europe | March 2023 |
+
+A fire counts when its spot lies inside the borders of the place. A fire that began up to thirty days before still counts while the list has it as open. Planned burns are left out, and so is a fire with less than 100 hectares. At most three are shown, the largest first. NASA describes its list as a general reference and not as an exact record. No open list of fires by date was found from ISRO, so it is not a source here.
+
+### Newspapers
+
+The stories come from the [GDELT Project](https://www.gdeltproject.org/), which allows any use of its data if it is named and linked. Fire Atlas asks two sources of it:
 
 - **Its search**, for stories since 2017 in 65 languages. It takes one question every few seconds and does not answer every time, so the question goes on in the background, up to eight times, also when nobody waits for it.
-- **Its daily files**, since April 2013. Each lists the events of one day with their place and the address of a story. Fire Atlas keeps only the stories with a word of fire, heat, drought or smoke in their address, and reads the headline from the page. When a page cannot be opened, the words of its address stand for the headline, and the page of the day says so.
+- **Its daily files**, since April 2013. Each lists the events of one day with their place and the address of a story. Fire Atlas keeps only the stories that may be about a large fire by the words of their address, and reads the headline from the page. When a page cannot be opened, the words of its address stand for the headline, and the page of the day says so.
 
-A search finds words anywhere in a page, also in its menu. So every story is judged by its headline and its publisher's short description, after translation if it is in another language:
+A search finds words anywhere in a page, also in its menu. So every story is judged by its headline and its publisher's short description, after translation if it is in another language. Two kinds of fire pass:
 
-1. It has to be about fire, heat, drought or smoke. "Ceasefire", "open fire", a fired manager, films, sport and politics are not. Fires on the land come first, and a fire in a building comes last.
-2. It has to name the place, or a state, district or town inside it. Places with the same name are kept apart: a story about Lahore is not about India's Punjab.
+1. **A large fire on the land:** a forest, bush, grass, crop or peat fire. When the story gives the burned area, that decides: at least 100 hectares, which is one square kilometre, the size of one MODIS pixel. When it gives none, the story has to speak of many fires, or say that the fire was massive, spread, drove people out, killed, or needed the army.
+2. **A fire in buildings in which at least ten people died,** by the number in the story.
 
-What does not pass is left out. When nothing is left, the page says that no news is available for this place and date. It shows no story from another place. When a source gave no answer, the page says that instead.
+Politics, crime, war, films and sport never pass, also when a fire is the reason. Heat, drought and smoke alone do not pass either.
 
-What was found stays in a small file on the server, so a restart forgets nothing.
+The fire also has to be in the place. The place, or a state, district or town inside it, has to be named, and it has to stand closer to the fire than any other country or state in the headline. A town counts only where the words around it speak of a place, because many towns are also names of people. Places with the same name are kept apart: a story about Lahore is not about India's Punjab.
+
+What does not pass is left out. When nothing is left, the page says that no news was reported for this place and date regarding fires. It shows no story from another place. When a source gave no answer, the page says that instead.
+
+What was found stays in a small file on the server, so a restart forgets nothing. When the rule changes, everything kept before is thrown away.

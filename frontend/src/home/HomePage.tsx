@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { areaQuery, link, useApi, type DayRecord } from '../api';
+import { link, useApi, type DayRecord } from '../api';
 import type { Extent } from '../components/Controls';
 import { Icon } from '../components/ui';
 import { addDays, day, number } from '../format';
@@ -45,11 +45,11 @@ function Grow({ to }: { to: number }) {
   return <strong ref={box}>{number(shown)}</strong>;
 }
 
-export default function HomePage({ selection, regions, status, version, open, extent, answers, onAnswers, states, onRun, onTour }: PageProps & {
+export default function HomePage({ regions, status, version, open, extent, answers, onAnswers, states, onRun, onTour }: PageProps & {
   extent: Extent; answers: Answers; onAnswers: (answers: Answers) => void; states: string[]; onRun: () => void; onTour: () => void;
 }) {
-  const place = areaQuery({ ...selection, state: undefined, bbox: undefined, polygon: undefined, region: selection.region ?? regions[0].code }, false);
-  const days = useApi<DayRecord>(link('/days', `${place}&measure=harmonized`), version);
+  // The ring always shows the whole world, whatever place and time the reader chose on another page.
+  const days = useApi<DayRecord>(link('/days', 'measure=harmonized'), version);
   const countries = useApi<{ code: string; name: string }[]>(link('/countries'), version);
   const [outlines, setOutlines] = useState<Ring[]>([]);
   useEffect(() => { let wanted = true; countryMap().then(map => { if (wanted) setOutlines(map.features.flatMap(item => item.geometry.coordinates.map(polygon => polygon[0]))); }).catch(() => undefined); return () => { wanted = false; }; }, []);
@@ -139,12 +139,12 @@ export default function HomePage({ selection, regions, status, version, open, ex
   }, []);
 
   const record = days.data?.available ? days.data : null, known = record ? record.values.findIndex(value => value != null) : -1;
-  const firstDay = record && known > 0 ? addDays(record.first, known) : record?.first ?? extent.first;
+  const firstDay = record && known > 0 ? addDays(record.first, known) : record?.first ?? extent.first, lastDay = record?.last ?? extent.last;
   // A satellite lights up on its first day in the picture. The text says when its record really begins, also while the older years are still loading.
   const since = (text: string) => String(Date.parse(text < firstDay ? firstDay : text) / 86400000);
-  const joined = status.records.filter(record => record.first <= extent.last);
+  const joined = status.records.filter(record => record.first <= lastDay);
   // A satellite that has ended says so, wherever the page names it. The others go on.
-  const ended = joined.filter(record => record.last && record.last < extent.last);
+  const ended = joined.filter(record => record.last && record.last < lastDay);
   const land = status.whole_world ? 'the whole world' : regions.length === 1 ? regions[0].name : `${regions.length} countries`;
   return <div className="home" ref={page}>
     <div className={`film ${quiet ? 'is-still' : ''} ${endless() ? 'is-endless' : ''}`} ref={film} style={quiet ? undefined : { height: `${(WHOLE + 1) * 100}vh` }}>
@@ -156,7 +156,7 @@ export default function HomePage({ selection, regions, status, version, open, ex
         <div className="film-text"><span>How it works, 1</span><h2>Four satellites look for heat</h2><p>Terra and Aqua carry a camera called <b className="is-modis">MODIS</b>. Suomi NPP and NOAA-20 carry a newer one called <b className="is-viirs">VIIRS</b>. Ground that is much hotter than the ground around it is reported as a hot spot.</p>{ended.map(record => <p key={record.satellite} className="film-over"><b>{record.satellite}</b> stopped sending data after {day(record.last).replace(/ /g, '\u00a0')}.</p>)}</div>
         <div className="film-text"><span>How it works, 2</span><h2>One fire, two different counts</h2><p>MODIS sees squares of about 1 km. VIIRS sees much smaller ones, so it reports the same fire many more times. More hot spots do not mean more fire.</p></div>
         <div className="film-text"><span>How it works, 3</span><h2>So everything goes on one scale</h2><p>Fire Atlas compares the days that both cameras saw, place by place and month by month. Then each VIIRS hot spot counts for what it is worth in MODIS hot spots.</p></div>
-        <div className="film-text"><span>From when to when</span><h2>Every day from {day(firstDay).replace(/ /g, '\u00a0')} to {day(extent.last).replace(/ /g, '\u00a0')}</h2><p>Each ring is a year, and each light is a day. The brighter it is, the more fire.{firstDay > addDays(begin, 31) && ' The thin lines are older years that are not loaded yet.'}</p>
+        <div className="film-text"><span>From when to when</span><h2>Every day from {day(firstDay).replace(/ /g, '\u00a0')} to {day(lastDay).replace(/ /g, '\u00a0')}</h2><p>This is {land}. Each ring is a year, and each light is a day. The brighter it is, the more fire.{firstDay > addDays(begin, 31) && ' The thin lines are older years that are not loaded yet.'}</p>
           <ul>{joined.map(record => <li key={record.satellite} data-day={since(record.first)} className={record.sensor === 'MODIS' ? 'is-modis' : 'is-viirs'}><b>{record.satellite}</b> since {day(record.first)}{record.last && <em>, no data after {day(record.last).replace(/ /g, '\u00a0')}</em>}</li>)}</ul></div>
       </div>
     </div>
