@@ -113,7 +113,7 @@ The full details of this project are in the [Fire Atlas Encyclopedia](Report/Fir
 | ![Calendar: every day of the record](docs/images/calendar.webp) | ![A day, with the flame that answers questions](docs/images/flame.webp) |
 | **Calendar:** every day since 2000, one row per year | **A day:** with the flame that answers questions |
 
-All pictures here were taken from the live website on December 31, 2026, with NASA's data. Most of them show Punjab in India in the autumn of 2020, when MODIS and VIIRS still passed at nearly the same hour.
+All pictures here were taken from the live website on December 31, 2026, with NASA's data. Only the circle calendar under [Home](#home) is newer: it is taken again whenever a new day has joined it. Most of them show Punjab in India in the autumn of 2020, when MODIS and VIIRS still passed at nearly the same hour.
 
 ## The problem in one picture
 
@@ -170,6 +170,8 @@ Every list can be typed into as well as picked from, dates too: "Ind" finds Indi
 ### Home
 
 ![Home: every day of the record as one ring for each year](docs/images/home-ring.webp)
+
+This picture renews itself. It runs to **30 December 2026**. When NASA's data of the next day is on the website, GitHub takes it again.
 
 Home tells the story in six scenes that move as you scroll: four satellites, two cameras, one fire with two different counts, and how they become one scale. It ends in a ring that holds **every day of the whole world's record**. Each circle is a year and each small light is a day. The brighter it is, the more fire. New days join it as they arrive.
 
@@ -574,9 +576,10 @@ fire-atlas/
 │   └── images/                   the pictures of this README
 ├── Report/                       the Fire Atlas Encyclopedia, a guidebook of the whole project
 ├── scripts/
-│   └── build_reference.py        makes the outlines and the names of towns
+│   ├── build_reference.py        makes the outlines and the names of towns
+│   └── circle_calendar.mjs       takes the picture of the circle calendar again
 ├── .github/
-│   └── workflows/                automatic checks on every push
+│   └── workflows/                automatic checks on every push, and the daily picture of the circle calendar
 ├── start.bat, start.sh           start everything, on Windows or on macOS and Linux
 └── LICENSE
 ```
@@ -735,6 +738,7 @@ The newest day comes first.
 
 ### December 31, 2026
 
+- **Added:** the picture of the circle calendar in this README renews itself. Once a day GitHub opens the live website, and when a new day has joined the ring it takes the picture again, with its date
 - **Changed:** the tech stack at the top of this README is a set of logos, each with its name below, for a light and a dark page. HTML and JavaScript are named too
 - **Changed:** the words beside the flame are "Ask me anything", without an emoji. When its window opens, its greeting fits the hour
 - **Changed:** the flame puts no emoji behind its answers any more. Only when a visitor says hello or goodbye it uses one, and it fits what was said and is not always a smile
