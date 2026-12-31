@@ -1,6 +1,7 @@
 """News about large fires in one place on one day, from anywhere on Earth.
 
-Both sources belong to the GDELT Project, which reads papers all over the world. Its data may be used freely if it is named and linked. Neither needs a key.
+Fires that space agencies reported come first (see ``agencies``). The stories of newspapers come from two sources that both belong to
+the GDELT Project, which reads papers all over the world. Its data may be used freely if it is named and linked. Neither needs a key.
 
 - The search finds stories in 65 languages through their English translations, since 2017. It takes one
   question every few seconds and does not answer every time. So a question goes on by itself in the
@@ -30,7 +31,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Path, Query
 
-from fireatlas import shelf
+from fireatlas import agencies, shelf
 from fireatlas.about import Place, large_fire_in, may_be_large, news_names, place_of
 from fireatlas.asking import NoAnswer, Remembered, ask, get_file
 from fireatlas.summaries import stories
@@ -306,37 +307,42 @@ def choose(place: Place, day: date, candidates: list[Story]) -> tuple[list[Story
 _chosen = Remembered(1000, 24)
 
 
-def _answer(place: str, items: list[Story], why: str = "", unfinished: bool = False) -> dict:
-    return {"available": bool(items), "place": place, "source": "GDELT", "source_url": "https://www.gdeltproject.org/", "unfinished": unfinished, **({} if items else {"why": why}),
-            "items": [{"kind": "News", "title": story.title, "outlet": (urllib.parse.urlsplit(story.url).hostname or "").removeprefix("www."), "day": story.day.isoformat(), "url": story.url,
-                       "translated_from": None if story.language == "English" else story.language, "summary": story.summary, "from_address": story.from_address} for story in items]}
+def _answer(place: str, items: list[Story], seen: list[agencies.Report], why: str = "", unfinished: bool = False) -> dict:
+    none = {} if items or seen else {"why": why}
+    return {"available": not none, "place": place, "source": "GDELT", "source_url": "https://www.gdeltproject.org/", "unfinished": unfinished, **none,
+            "items": [{"kind": "Space agency", "title": report.title, "outlet": report.source, "day": report.day.isoformat(), "url": report.url, "translated_from": None, "summary": report.summary, "from_address": False} for report in seen]
+            + [{"kind": "News", "title": story.title, "outlet": (urllib.parse.urlsplit(story.url).hostname or "").removeprefix("www."), "day": story.day.isoformat(), "url": story.url,
+                "translated_from": None if story.language == "English" else story.language, "summary": story.summary, "from_address": story.from_address} for story in items]}
 
 
 def find_news(name: str, within: str | None, day: date) -> dict:
     """The stories about one place and nothing else. A place without any gets none of another place."""
     place = place_of(name, within)
-    with ThreadPoolExecutor(1) as helper:                       # both sources at the same time
-        listed = helper.submit(_listed.get, (name, within, day), lambda: _from_files(place, day))
+    if day < FIRST_FILE:
+        seen, silent = agencies.reports(place, within, day)
+        return _answer(name, [], seen, silent or "too old")
+    with ThreadPoolExecutor(2) as helper:                       # all sources at the same time
+        listed, seeing = helper.submit(_listed.get, (name, within, day), lambda: _from_files(place, day)), helper.submit(agencies.reports, place, within, day)
         articles, why = _search(name, day)
-        files = listed.result()
+        files, (seen, silent) = listed.result(), seeing.result()
     if files["why"]:                                            # a day is still missing, so the next question looks again
         _listed.kept.pop((name, within, day), None)
     unfinished = why == "asking" or bool(files["why"])
 
     def look() -> dict:
         items, reason = choose(place, day, _from_search(articles or []) + files["stories"])
-        if not items and (why or files["why"]):
-            reason = "busy" if unfinished else why or reason
-        return _answer(name, items, reason, unfinished)
-    return _chosen.get((name, within, day, unfinished, len(articles or []), len(files["stories"])), look)
+        if not items and (why or files["why"] or silent):
+            reason = "busy" if unfinished else why or silent or reason
+        return _answer(name, items, seen, reason, unfinished)
+    return _chosen.get((name, within, day, unfinished, len(articles or []), len(files["stories"]), len(seen), silent), look)
 
 
 @router.get("/day/{day}/news", tags=["One day"])
 def news(day: Annotated[date, Path()], place: Annotated[str, Query(min_length=2, max_length=80)],
          within: Annotated[str | None, Query(min_length=2, max_length=80)] = None) -> dict:
-    """News stories about large fires in the place, from the day before until five days after.
+    """Large fires in the place, from the day before until five days after: what space agencies reported, and news stories.
 
-    A story counts when it is about a large fire on the land, or about a fire in
+    ``kind`` is "Space agency" or "News". A story counts when it is about a large fire on the land, or about a fire in
     which at least ten people died.
 
     ``within`` is a larger place around it, such as the country of a state. It only helps to tell places of the same
@@ -353,6 +359,6 @@ def news(day: Annotated[date, Path()], place: Annotated[str, Query(min_length=2,
     some, but none is about a large fire in this place, "not in English" when no headline could be translated,
     "too old" before the archive begins, and "busy", "slow", "unclear" or "down" when it gave no answer.
     """
-    if not FIRST_FILE <= day <= date.today():
+    if not agencies.FIRST <= day <= date.today():
         return {"available": False, "items": [], "unfinished": False, "why": "too old" if day < FIRST_FILE else "no story"}
     return find_news(place, within, day)
