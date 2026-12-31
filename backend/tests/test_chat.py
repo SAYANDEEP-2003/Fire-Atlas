@@ -90,10 +90,48 @@ def test_a_rating_that_was_turned_around_is_put_right(site, groq, said, right):
     assert answer == (right or said)
 
 
+STRAW = """Fire rating: Very high. This day had more fire than 99 of every 100 days since 2000.
+MODIS: 1407 hot spots (hot spots seen from Terra and Aqua).
+One scale: an estimate of about 934 (every camera counted as MODIS would count). Fire Atlas works it out, and no satellite counted it.
+Likely reason, only a guess from the place and the month: rice straw burned after the harvest, in Punjab. All of the day's fire was in these places."""
+SAFE = "The likely reason for the fire is rice straw burned after the harvest."
+
+
+@pytest.mark.parametrize(("said", "right"), [
+    ("100\u202f% of the fire burned rice straw after harvest.", SAFE), ("100 percent of the day's fires came from rice straw burned after harvest.", SAFE),
+    ("69% of the fire burned rice straw after harvest.", "The likely reason for 69% of the fire is rice straw burned after the harvest."),
+    ("It was very high. 100 % of the fire burned rice straw after harvest, in Punjab. It was dry.", f"It was very high. {SAFE} It was dry."),
+    ("All of the fire was rice straw.", "Most likely, all of the fire was rice straw."), ("Farmers burned rice straw after the harvest.", "Most likely, farmers burned rice straw after the harvest."),
+    ("The smoke was due to burning fields.", "Most likely, the smoke was due to burning fields."), ("The fires were caused by farmers.", "Most likely, the fires were caused by farmers."),
+    ("MODIS saw 1407 hot spots from rice straw.", "MODIS saw 1407 hot spots from rice straw. The reason is only likely."),
+    ("Farmers likely burned rice straw.", None), (SAFE, None), ("Farmers often burn rice straw after the harvest.", None), ("Satellites cannot see the cause.", None),
+    ("VIIRS counts more due to its sharper camera.", None), ("A news story reports straw fires after the rice harvest.", None), ("30% of the fire was in Odisha.", None)])
+def test_a_likely_cause_is_never_told_as_certain(site, groq, said, right):
+    groq[1].append(said)
+    assert site.post(ADDRESS, json={"question": "Explain this day in three short sentences.", "facts": STRAW}).json()["answer"] == (right or said)
+
+
+@pytest.mark.parametrize(("said", "right"), [
+    ("The one-scale count was 933.5 hot spots.", "The one-scale count was about 934 (an estimate)."), ("On one scale there were 934 hot spots.", "On one scale there were about 934 (an estimate)."),
+    ("The harmonized count was 934 MODIS-equivalent detections, and MODIS saw 1407 hot spots.", "The harmonized count was about 934 (an estimate), and MODIS saw 1407 hot spots."),
+    ("There were 933.5 hot spots in Punjab.", "There were about 934 (an estimate) in Punjab."), ("Fire Atlas counts 933.5 on one scale.", "Fire Atlas counts about 934 on one scale."),
+    ("One scale gives an estimate of about 934.", None), ("MODIS saw 1407 hot spots at 31.5 °C.", None), ("The strongest hot spot had 934 megawatts.", None), ("One scale is 1.8 times the usual amount.", None)])
+def test_the_estimate_is_never_called_hot_spots(site, groq, said, right):
+    groq[1].append(said)
+    assert site.post(ADDRESS, json={"question": "How much?", "facts": STRAW}).json()["answer"] == (right or said)
+
+
+def test_a_page_that_was_open_before_the_change_is_put_right_too(site, groq):
+    groq[1].append("100 % of the fire burned rice straw after harvest. The one-scale count was 933.5 hot spots.")
+    old = "One scale: 933.5 hot spots (every camera counted as MODIS would count).\nLikely reason for 100% of the fire: Rice straw burned after the harvest, in Punjab. Farmers burn the straw."
+    assert site.post(ADDRESS, json={"question": "Explain this day", "facts": old}).json()["answer"] == f"{SAFE} The one-scale count was about 934 (an estimate)."
+
+
 def test_it_is_told_how_to_read_the_figures(site, groq):
     site.post(ADDRESS, json={**ASKED, "facts": RATED})
     rules = groq[0][0][2]["messages"][0]["content"]
     assert "It never means that there was fire on N of every 100 days" in rules and "It is not the sum of MODIS and VIIRS" in rules
+    assert 'must hold the word "likely"' in rules and "never call it hot spots" in rules
     assert "on how many of every 100 days" not in rules.split("<facts>")[0], "the old words, which the model turned around"
 
 

@@ -11,7 +11,7 @@ const DAY = {
 
 test('the facts say what the page shows and nothing that is missing', () => {
   const text = factsOf(DAY);
-  for (const part of ['Odisha, in India', 'High', 'This day had more fire than 88 of every 100 days since 2012', 'number 3 of 300 known days, so 2 of them had more fire', 'MODIS: 12 hot spots', 'VIIRS: VIIRS was not flying yet.', 'warmest 39 °C', 'rain that day 0 mm', 'Forest fires', 'no story is shown', '2026 12']) assert.ok(text.includes(part), part);
+  for (const part of ['Odisha, in India', 'High', 'This day had more fire than 88 of every 100 days since 2012', 'number 3 of 300 known days, so 2 of them had more fire', 'MODIS: 12 hot spots', 'VIIRS: VIIRS was not flying yet.', 'warmest 39 °C', 'rain that day 0 mm', 'forest fires, in Odisha', 'no story is shown', '2026 12']) assert.ok(text.includes(part), part);
   assert.ok(!text.includes('coolest') && !text.includes('MADE UP') && !text.includes('undefined') && !text.includes('null'));
   assert.match(factsOf({ ...DAY, made_up: true, weather: null, rating: null }), /MADE UP[\s\S]*Weather: not known/);
 });
@@ -19,6 +19,14 @@ test('the facts say what the page shows and nothing that is missing', () => {
 test('the rating cannot be read as a number of days with fire', () => {
   const line = factsOf({ ...DAY, rating: { name: 'Very high', share: 99.98 } }).split('\n').find(text => text.startsWith('Fire rating'));
   assert.equal(line, 'Fire rating: Very high. This day had more fire than 99 of every 100 days since 2012. That compares how much burned. It does not say on how many days there was fire.');
+});
+
+test('one scale is given as a rounded estimate, and a reason only as a guess', () => {
+  const rice = { key: 'rice', name: 'Rice straw burned after the harvest', text: 'Farmers burn the straw.', states: ['Punjab'], share: 100 };
+  const text = factsOf({ ...DAY, counts: [...DAY.counts, { name: 'One scale', value: 933.5, says: 'every camera counted as MODIS would count', none: '' }], reasons: [rice, { ...rice, key: 'unknown', name: 'No usual reason is known', share: .4 }] });
+  assert.match(text, /One scale: an estimate of about 934 \(/); assert.match(text, /MODIS: 12 hot spots/);
+  assert.match(text, /only a guess from the place and the month: rice straw burned after the harvest, in Punjab\. All of the day's fire was in these places\. Nobody saw/);
+  assert.ok(!/933\.5|100% of the fire|One scale: [^\n]*hot spots/.test(text)); assert.match(text, /Reason not known for the fire in Punjab/);
 });
 
 test('every place and share says what it is compared with', () => {
