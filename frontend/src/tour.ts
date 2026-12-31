@@ -48,7 +48,7 @@ export const CHAPTERS: { name: string; stops: Stop[] }[] = [
   { name: 'The flame', stops: [
     { page: 'day', at: [FLAME], first: [[FLAME, false]], title: 'Meet the flame', text: 'This little flame lives at the bottom of every day. Click it when you want to ask something.' },
     { page: 'day', at: ['.guide-window', FLAME], first: [[FLAME, true]], title: 'Ask it anything about fire', text: 'It explains the day in simple words, and it answers questions about Fire Atlas, NASA’s fire data, MODIS and VIIRS, in your own language. Click a question to begin.' },
-    { page: 'day', at: ['.talk-box', '.guide-window', FLAME], first: [[FLAME, true]], title: 'Type or speak', text: 'Write your question, or press the microphone and say it. Your words appear in the box, and nothing is sent before you press send. The flame is a chatbot and can make mistakes, so check its answers, and leave out anything personal.' }] },
+    { page: 'day', at: ['.talk-box', '.guide-window', FLAME], first: [[FLAME, true]], title: 'Type or speak', text: 'Write your question, or press the microphone, wait until it says Listening, and say it. Your words appear in the box, and nothing is sent before you press send. The flame is a chatbot and can make mistakes, so check its answers, and leave out anything personal.' }] },
   { name: 'Compare', stops: [
     { page: 'compare', at: ['.compare-what'], title: 'What do you want to compare?', text: 'Two months, two years, two date ranges, two places, or one month against what is usual.' },
     { page: 'compare', at: ['.side-picks'], title: 'Side A and side B', text: 'A begins with the place you study. Give B another date or another place, and the answer below follows at once.' },

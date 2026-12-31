@@ -9,6 +9,8 @@ const FIRST = ['Explain this day in simple words', 'Tell me about it in detail',
 const MOST = 400;
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/** What the box says while a question is spoken. "Listening" comes only when the browser takes in sound. */
+const HEARING = { off: '', connecting: 'Connecting… please wait', listening: 'Listening… speak now' };
 /** The flame at the bottom right of a day's page. A click opens a small window for questions about the day, about Fire Atlas and about NASA's fire data.
  *  It shows only where the server has an assistant. */
 export default function AskDay({ day, name, facts }: { day: string; name: string; facts: () => string }) {
@@ -103,10 +105,11 @@ export default function AskDay({ day, name, facts }: { day: string; name: string
       <p className="sr-only" aria-live="polite">{asking ? 'Looking it up' : last?.answer}</p>
       <form className="talk-box" onSubmit={submit}>
         <label className="sr-only" htmlFor="ask-day">Your question about this day or about Fire Atlas</label>
-        <input ref={input} id="ask-day" value={text} onChange={event => setText(event.target.value)} maxLength={MOST} placeholder={speech.listening ? 'Listening… speak now' : 'Ask about this day or Fire Atlas'} autoComplete="off" enterKeyHint="send" />
-        {speech.able && <button type="button" className={`button quiet talk-mic ${speech.listening ? 'is-on' : ''}`} aria-pressed={speech.listening} disabled={Boolean(asking)} title={speech.listening ? 'Stop listening' : 'Speak your question'} onClick={() => { speech.turn(); input.current?.focus({ preventScroll: true }); }}><Icon name="mic" size={18} /><span className="sr-only">{speech.listening ? 'Stop listening' : 'Speak your question. Your words appear in the box, and you send them yourself.'}</span></button>}
+        <input ref={input} id="ask-day" value={text} onChange={event => { speech.quiet(); setText(event.target.value); }} maxLength={MOST} placeholder={HEARING[speech.hearing] || 'Ask about this day or Fire Atlas'} autoComplete="off" enterKeyHint="send" />
+        {speech.able && <button type="button" className={`button quiet talk-mic ${{ off: '', connecting: 'is-connecting', listening: 'is-on' }[speech.hearing]}`} aria-pressed={speech.hearing !== 'off'} disabled={Boolean(asking)} title={{ off: 'Speak your question', connecting: 'Cancel', listening: 'Stop listening' }[speech.hearing]} onClick={speech.turn}><Icon name="mic" size={18} /><span className="sr-only">{{ off: 'Speak your question. Your words appear in the box, and you send them yourself.', connecting: 'Cancel', listening: 'Stop listening' }[speech.hearing]}</span></button>}
         <button className="button" type="submit" disabled={Boolean(asking) || text.trim().length < 2}><span className="sr-only">Ask</span><Icon name="send" size={18} /></button>
       </form>
+      <p className={speech.hearing !== 'off' && text ? 'talk-note is-hearing' : 'sr-only'} role="status">{HEARING[speech.hearing]}</p>
       {speech.trouble && <p className="talk-note" role="alert">{speech.trouble}</p>}
       <small>The flame is a chatbot and can make mistakes, so please check its answers.</small>
     </section>}
