@@ -66,7 +66,7 @@ Compare puts two months, years, date ranges or places side by side. One scale sh
 
 What the words on the page mean:
 - MODIS is the camera on the satellites Terra and Aqua, with squares of about 1 km. VIIRS is the sharper camera on Suomi NPP and NOAA-20, with squares of about 375 m, so it reports several times as many hot spots for the same fire.
-- One scale is Fire Atlas's own count. It turns VIIRS hot spots into the number that MODIS would have reported, so that all years can be compared. It is not the sum of MODIS and VIIRS. It is an estimate, so never call it hot spots, never say that a satellite saw it, and give it as a whole number with the word "about", like "about 300 on one scale".
+- One scale is Fire Atlas's own count. It turns VIIRS hot spots into the number that MODIS would have reported, so that all years can be compared. It is not the sum of MODIS and VIIRS. It is an estimate, so never call it hot spots, never say that a satellite saw it, and give it as a whole number with the word "about", like "about 300 on one scale". This holds for every day: also for the day before, the days around it, the same date in other years, and every average or usual value. Never say that one of these was counted, recorded, detected or seen.
 - After 2022 One scale follows VIIRS, which looks in the early afternoon and at night. Where MODIS is far above One scale after 2022, fires may have been lit after VIIRS had passed. Then a low One scale does not prove that there was little fire.
 - The fire rating compares how much burned on this day with how much burned on every other day of the record. Tell it in this form, with the number of the facts: "more fire than N of every 100 days". It never means that there was fire on N of every 100 days, or for N percent of the time.
 - "3 times as much" is not "3 times more", and "40% of the usual amount" is not "40% less". Keep the form that the facts have.
@@ -118,7 +118,17 @@ TURNED = re.compile(r"\b(?:(more|less|fewer) )?fires?(?: was| were)?(?: seen| fo
 
 SENTENCE = re.compile(r"[^.!?\n]*(?:\.(?=\d)[^.!?\n]*)*(?:[.!?]+|\n|$)")       # a point inside a number does not end it
 SHARED = re.compile(r"one[- ]scale|(?:common|shared|single|same) scale|harmoni[sz]ed", re.IGNORECASE)
-SPOTS = r"(?: (?:MODIS[- ]equivalent|estimated|satellite))?(?: (?:hot ?spots?|detections?|fires))\b"
+SPOTS = r"(?: (?:MODIS[- ]equivalent|estimated|satellite|active|fire|heat|thermal))*(?: (?:hot[- ]?spots?|detections?|fires|anomalies))\b"
+SAW = r"(?:recorded|counted|registered|logged|detected|reported|observed|spotted|found|saw|seen|measured|showed|captured|tallied)"
+MONTH = r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)"
+NUMBER = r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
+CAMERA = re.compile(r"\b(?:MODIS|VIIRS|Terra|Aqua|Suomi|NOAA)\b(?!-equivalent)")
+ENGLISH = re.compile(r"\b(?:the|had|were|from|to|of|and|than|with|compared|it|day|there|has|are|scale|spots)\b", re.IGNORECASE)
+# A number with the words around it that would make a count out of an estimate: who saw it, "hot spots", "were counted".
+TOLD = re.compile(rf"(?:(?P<who>(?:(?:the|NASA's|both|all) )*(?:(?:satellites?|cameras?|sensors?|instruments?|MODIS|VIIRS)(?: and |, )?)+(?:together )?) ?(?=(?:had )?{SAW} |counts? |sees? ))?"
+                  rf"(?P<verb>\b(?:Fire Atlas )?(?:had )?{SAW} |\b(?:Fire Atlas )?counts? )?(?P<near>\b(?:the |an? )?(?:about |around |roughly |approximately |nearly |only |just |some )*)(?<![\d.,])(?P<number>{NUMBER})"
+                  rf"(?![\d%]|,\d|\.\d| ?(?:%|percent|megawatts?|MW|days?|years?|months?|weeks?|times|hours?|°|degrees|km|kilomet|met(?:re|er)s?|m\b|mm\b|out of|of every|{MONTH})\b| ?[%°]|(?:st|nd|rd|th)\b)"
+                  rf"(?P<spots>{SPOTS})?(?P<passive> (?:were|was|had been|are|is) {SAW}\b)?(?P<seen> (?:(?:that|which) (?:were|was) )?{SAW}\b(?! by\b))?", re.IGNORECASE)
 UNSURE = re.compile(r"\b(?:likely|probabl[ey]|possibl[ey]|perhaps|maybe|(?-i:may)|might|could|guess\w*|suggest\w*|often|usually|typical(?:ly)?|commonly|in general|generally"
                     r"|not (?:known|certain|clear|sure)|unknown|cannot|can't|do(?:es)? not|don't|doesn't|no one|nobody)\b", re.IGNORECASE)
 CAUSED = re.compile(r"\b(?:because (?:farmers|people)|caused by|due to|(?:reason|cause) (?:is|was|for)|result of|(?:farmers|people) (?:burn|burned|burnt|were burning|lit|set|cleared))\b", re.IGNORECASE)
@@ -136,19 +146,69 @@ def _reasons(facts: str) -> list[str]:
     return [name[0].lower() + name[1:] for name in re.findall(r"^Likely reason[^:\n]*: ([^,.\n]+)", facts, re.MULTILINE)]
 
 
-def _estimate(sentence: str, about: int | None) -> str:
-    """The count on one scale is an estimate: a whole number, and never hot spots that somebody counted."""
-    if about is None:
-        return sentence
+def _numbers(text: str) -> set[float]:
+    return {float(number.replace(",", "")) for number in re.findall(NUMBER, text)}
+
+
+def _estimates(facts: str) -> tuple[set[float], set[float]]:
+    """The figures on one scale that the page gives, for this day and for others, and all its other numbers."""
+    scale, real = set(), set()
+    for line in facts.splitlines():
+        if re.match(r"One scale: (?:an estimate of )?(?:about )?\d", line):
+            scale |= _numbers(line.split("(")[0])
+        elif re.match(r"The (?:days around it|same date in every year), on one scale", line):
+            for pair in line.split(": ", 1)[-1].rstrip(".").split(", "):          # "November 3 about 546", and "2019 1,204" on a page from before
+                name, _, value = pair.removesuffix(" of them").rpartition(" ")
+                scale |= _numbers(value)
+                real |= _numbers(name)
+        elif found := re.search(rf"fire on this day: \D*({NUMBER}) on one scale, (?:and|against) \D*({NUMBER})", line):
+            scale |= _numbers(" ".join(found.groups()))
+        else:
+            real |= _numbers(line)
+    return scale, real
+
+
+def _estimate(sentence: str, scale: set[float], real: set[float]) -> str:
+    """A figure on one scale is an estimate: a whole number with "about", and never hot spots that somebody counted. This holds for every day."""
+    if not scale or not ENGLISH.search(sentence):
+        return sentence                 # an "about" in the middle of another language would help nobody
+    shared = SHARED.search(sentence)
+
     def whole(found: re.Match) -> str:
-        words, number, spots = found.groups()
-        value = float(number.replace(",", ""))
-        # A part of one can only be the estimate. A whole number is the estimate when the sentence speaks of one scale.
-        if abs(value - about) > .5 or not (SHARED.search(sentence) or value % 1 and spots):
+        spots, start = found["spots"], found.start("number")
+        value = float(found["number"].replace(",", ""))
+        if re.search(rf"(?:\b{MONTH}|\bnumber|\d of(?: the)?)\s$", sentence[:start], re.IGNORECASE):
+            return found[0]             # a date, or a place in a row
+        part = re.split(r"[,;:]\s|\b(?:while|but|and|whereas)\b", sentence[:start])[-1] + re.split(r"[,;:]\s|\b(?:while|but|and|whereas)\b", sentence[start:])[0]
+        known, camera = any(abs(value - one) <= .5 for one in scale), CAMERA.search(part)
+        if value in real:               # the same number stands for something else too, so the words beside it decide
+            ours = SHARED.search(part) and not camera
+        elif value % 1:                 # nobody counts a part of a hot spot
+            ours = known and (shared or spots) or spots
+        else:
+            ours = known and (shared or spots or value >= 20) or spots and shared and not CAMERA.search(sentence)
+        if not ours:
             return found[0]
-        shown = f"{about:,}" if "," in number else str(about)
-        return f"about {shown}" + (" (an estimate)" if spots and "estimate" not in sentence.lower() else "")
-    return re.sub(rf"((?:about|around|roughly|approximately|nearly) )?(?<![\d.,])(\d[\d,]*(?:\.\d+)?)(?![\d%]|,\d|\.\d| ?%)({SPOTS})?", whole, sentence, flags=re.IGNORECASE)
+        amount = int(value + .5)
+        text = ("less than 1" if value < 1 else f"about {amount:,}" if "," in found["number"] else f"about {amount}")
+        verb = found["verb"] or ""
+        if found["passive"]:
+            text = f"the estimate was {text}"
+        elif spots and "estimate" not in sentence.lower():
+            text += " (an estimate)"
+        if found["who"]:
+            text = f"one scale gives {text}"
+        elif verb.lower().startswith("fire atlas"):
+            text = f"{verb[:10]} estimates {text}"
+        elif verb:
+            text = f"had {text}"
+        return text[0].upper() + text[1:] if found[0][0].isupper() or not sentence[:found.start()].strip() else text
+    right = TOLD.sub(whole, sentence)
+    right = re.sub(r"(one scale gives (?:less than|about) [\d,]+(?: \(an estimate\))?) on (?:one|the (?:one|common|same|single|shared)) scale", r"\1", right, flags=re.IGNORECASE)
+    if not re.search(r"MODIS|VIIRS", right):
+        right = re.sub(r"\b(?:estimated )?(?:total |estimated )?(?:number|count|total) of (?:estimated )?hot[- ]?spots (?=(?:counted )?on (?:one|the (?:one|common|same|single|shared)) scale)(?:counted )?", "estimate ", right, flags=re.IGNORECASE)
+        right = re.sub(r"\b(one[- ]scale) hot[- ]?spot (?:count|number|total)", r"\1 estimate", right, flags=re.IGNORECASE)
+    return right
 
 
 def _unsure(sentence: str, reasons: list[str]) -> str:
@@ -173,7 +233,7 @@ def set_right(answer: str, facts: str) -> str:
     """Puts right what a model has got wrong with facts that were clear.
 
     - "Fire on 99 of every 100 days" is wrong. The page says that the day had more fire than 99 of every 100 days.
-    - "933.5 hot spots on one scale" is wrong. That is an estimate, and nobody counted it.
+    - "933.5 hot spots on one scale" and "the 546 counted the day before" are wrong. Those are estimates, and nobody counted them.
     - "100% of the fire burned rice straw" is wrong. The page says that this is likely.
     """
     def rating(found: re.Match) -> str:
@@ -182,9 +242,8 @@ def set_right(answer: str, facts: str) -> str:
             return found[0]
         starts = found.start() == 0 or answer[:found.start()].rstrip(" ")[-1:] in ".!?\n"
         return f"{'It had m' if starts else 'm'}ore fire than on {number} of every 100 days"
-    told = re.search(r"^One scale: (?:an estimate of about )?(\d+(?:\.\d+)?)", facts, re.MULTILINE)
-    about, reasons = int(float(told[1]) + .5) if told else None, _reasons(facts)
-    return SENTENCE.sub(lambda found: _unsure(_estimate(found[0], about), reasons), TURNED.sub(rating, answer))
+    (scale, real), reasons = _estimates(facts), _reasons(facts)
+    return SENTENCE.sub(lambda found: _unsure(_estimate(found[0], scale, real), reasons), TURNED.sub(rating, answer))
 
 
 def _ask(model: str, messages: list[dict], key: str) -> str:
