@@ -92,7 +92,7 @@ The pages help too. As soon as a country, a month or a day is chosen, the figure
 
 ## News of a day
 
-The news of a day is only about large fires in the chosen place, from the day before until five days after. It comes from space agencies and from newspapers. All of the sources are free and need no key.
+The news of a day is only about large fires in the chosen place and what they do to the climate, the air and wildlife, from the day before until five days after. It comes from space agencies and from newspapers. All of the sources are free and need no key.
 
 ### Space agencies
 
@@ -108,14 +108,17 @@ A fire counts when its spot lies inside the borders of the place. A fire that be
 The stories come from the [GDELT Project](https://www.gdeltproject.org/), which allows any use of its data if it is named and linked. Fire Atlas asks two sources of it:
 
 - **Its search**, for stories since 2017 in 65 languages. It takes one question every few seconds and does not answer every time, so the question goes on in the background, up to eight times, also when nobody waits for it.
-- **Its daily files**, since April 2013. Each lists the events of one day with their place and the address of a story. Fire Atlas keeps only the stories that may be about a large fire by the words of their address, and reads the headline from the page. When a page cannot be opened, the words of its address stand for the headline, and the page of the day says so.
+- **Its daily files**, since April 2013. Each lists the events of one day with their place and the address of a story. Fire Atlas keeps only the stories that may be about a large fire by the words of their address, and reads the headline from the page. When a page cannot be opened, the words of its address stand for the headline, and the page of the day says so. A number that lost its decimal point in the address is left out.
 
-A search finds words anywhere in a page, also in its menu. So every story is judged by its headline and its publisher's short description, after translation if it is in another language. Two kinds of fire pass:
+A search finds words anywhere in a page, also in its menu. So every story is judged by its headline and its publisher's short description, after translation if it is in another language. Three kinds of story pass:
 
-1. **A large fire on the land:** a forest, bush, grass, crop or peat fire. When the story gives the burned area, that decides: at least 100 hectares, which is one square kilometre, the size of one MODIS pixel. When it gives none, the story has to speak of many fires, or say that the fire was massive, spread, drove people out, killed, or needed the army.
+1. **A large fire on the land:** a forest, bush, grass, crop or peat fire, or a burning landfill. When the story gives the burned area, that decides: at least 100 hectares, which is one square kilometre, the size of one MODIS pixel. When it gives none, the story has to speak of many fires, or say that the fire was massive, spread, drove people out, killed at least three, or needed the army.
 2. **A fire in buildings in which at least ten people died,** by the number in the story.
+3. **Fires on the land together with the climate, the air or wildlife:** smoke that worsens the air, animals that lose their home, or a warmer climate that brings more wildfires.
 
-Politics, crime, war, films and sport never pass, also when a fire is the reason. Heat, drought and smoke alone do not pass either.
+A large fire that also harmed the climate, the air or wildlife comes first.
+
+These never pass: small fires, fires that became fewer, a lack of gas or fuel, cooking with wood, money and schemes, politics, crime, war, films and sport. Heat, drought and smoke do not pass without a fire.
 
 The fire also has to be in the place. The place, or a state, district or town inside it, has to be named, and it has to stand closer to the fire than any other country or state in the headline. A town counts only where the words around it speak of a place, because many towns are also names of people. Places with the same name are kept apart: a story about Lahore is not about India's Punjab.
 
