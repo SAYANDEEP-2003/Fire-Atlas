@@ -30,6 +30,7 @@ GROQ = "https://api.groq.com/openai/v1/chat/completions"
 MODELS = ("openai/gpt-oss-120b", "openai/gpt-oss-20b")
 LONGEST = 3000                      # characters of one answer
 ADDRESS = re.compile(r"/api/v1/day/\d{4}-\d\d-\d\d/chat")
+NARROW = re.compile(r"[\u00a0\u2000-\u200a\u202f\u205f]")          # spaces that a model puts beside numbers. They look like others, and are not
 AT_ONCE = threading.BoundedSemaphore(4)
 RULES = """You are the flame of Fire Atlas, a small drawn character that guides visitors. Fire Atlas is a website about fires that NASA's satellites saw. You sit on the page of one day in one place. \
 Explain things to somebody who has never worked with satellite data. Be warm and friendly, and stay with the subject.
@@ -103,6 +104,7 @@ def messages_for(day: date, asked: Question) -> list[dict]:
 
 def tidy(text: str) -> str:
     """Plain sentences: no marks of a layout, and no addresses, because nobody has checked them."""
+    text = NARROW.sub(" ", text).replace("\u200b", "")
     text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)
     text = re.sub(r"(?:https?://|www\.)\S+", "", text)
     text = re.sub(r"^\s*(?:#+|[-*•])\s+", "", text, flags=re.MULTILINE).replace("**", "").replace("`", "")
@@ -110,7 +112,8 @@ def tidy(text: str) -> str:
     return text if len(text) <= LONGEST else text[:LONGEST - 2].rsplit(" ", 1)[0] + " …"
 
 
-TURNED = re.compile(r"\b(?:(more|less|fewer)\s+)?fires?(?: was| were)?(?: seen| found| detected| recorded)? on (?:about |around )?(\d{1,2}) (?:out )?of (?:every )?100 days", re.IGNORECASE)
+TURNED = re.compile(r"\b(?:(more|less|fewer) )?fires?(?: was| were)?(?: seen| found| detected| recorded)? on (?:about |around )?(\d{1,2})"
+                    r"(?:(?: out)? of (?:every )?(?:100|a hundred|one hundred)| in (?:every )?100| ?%(?: of)?(?: all)?(?: the)?| percent of(?: all)?(?: the)?) days", re.IGNORECASE)
 
 
 def set_right(answer: str, facts: str) -> str:
