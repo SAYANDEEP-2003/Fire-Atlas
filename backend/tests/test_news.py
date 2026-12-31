@@ -1,5 +1,7 @@
 """The news of a day, with pretend sources in place of the real ones."""
 import io
+import sqlite3
+import threading
 import time
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
@@ -123,6 +125,27 @@ def test_fires_that_space_agencies_list_stand_before_the_papers(sources):
         raise asking.NoAnswer("down")
     sources.agency, sources.search = silent, []
     assert sources.get("Bihar")["why"] == "down"                                                     # not known is not the same as none
+
+
+def test_two_first_questions_do_not_throw_away_each_others_answers(sources, monkeypatch):
+    """The slow one has seen that the file is new, and clears it only after the quick one has kept its answer."""
+    seen, kept, plain = threading.Event(), threading.Event(), sqlite3.connect
+
+    class Slow(sqlite3.Connection):
+        def execute(self, text, *values):
+            if threading.current_thread().name == "slow" and text.startswith(("BEGIN", "DELETE")):
+                seen.set()
+                kept.wait(5)
+            return super().execute(text, *values)
+
+    monkeypatch.setattr(shelf.sqlite3, "connect", lambda path, **more: plain(path, factory=Slow, **more))
+    slow = threading.Thread(target=shelf.take, args=("day", "2026-06-13"), name="slow")
+    slow.start()
+    assert seen.wait(5)
+    shelf.put("search", "Odisha", [1])
+    kept.set()
+    slow.join()
+    assert shelf.take("search", "Odisha") == [1]
 
 
 def test_answers_from_before_a_new_rule_are_thrown_away(sources, monkeypatch):
