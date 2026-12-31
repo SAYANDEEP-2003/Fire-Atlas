@@ -69,7 +69,7 @@ export default function CalendarPage({ selection, status, frame, outline, versio
   }), [byMonth, year, measure]);
 
   return <>
-    <Panel picture title="Every day of the record" note={view === 'amount' ? `Fire activity ${LABEL[measure]}. One row per year. Click a year to open it below.` : 'The two weeks around each day, against the same two weeks of every other year.'}
+    <Panel picture title="Every day of the record" note={view === 'amount' ? `Fire activity ${LABEL[measure]}. One row per year. Click a year to open it below.${measure === 'harmonized' ? ' Since 2012 VIIRS also finds small fires, so more days have a little fire. The totals stay on one scale.' : ''}` : 'The two weeks around each day, against the same two weeks of every other year.'}
       action={<div className="row-controls">{colours}{count}</div>}>
       {days.data?.available ? <DayGrid record={days.data} view={view} unit={UNIT[measure]} picked={year} from={selection.start} until={selection.end} onPick={openYear} /> : <Waiting resource={days} />}
     </Panel>

@@ -73,7 +73,8 @@ export default function MapPage({ selection, setSelection, regions, status, vers
   const byMonth = mode !== 'difference' && month != null, monthText = `${year}-${String(shownMonth).padStart(2, '0')}`;
   const dates = byMonth ? `start=${monthText}-01&end=${monthText}-${new Date(Date.UTC(year, shownMonth, 0)).getUTCDate()}` : `start=${selection.start}&end=${selection.end}`;
   const query = world ? dates : `${place}&${dates}`;
-  const counts = useApi<Series>(mode === 'density' ? link('/series', `${query}&period=year`) : null, version).data?.series;
+  // The number beside the dates is of the chosen place, also while the map shows the fire of the whole world.
+  const counts = useApi<Series>(mode === 'density' ? link('/series', `${place ? `${place}&` : ''}${dates}&period=year`) : null, version).data?.series;
   const total = counts?.length ? counts.reduce((sum, row) => sum + (row[measure] ?? 0), 0) : null;
   const steady = useApi<Steady>(showSteady ? link('/map/steady', place) : null, version);
 
@@ -95,6 +96,7 @@ export default function MapPage({ selection, setSelection, regions, status, vers
   const when = mode === 'difference' || byMonth ? `${MONTHS[shownMonth - 1]} ${year}` : `${day(selection.start)} to ${day(selection.end)}`;
 
   const far = drawing === 'none' && mode === 'density' && zoom < 2.6, zoomIn = 'Zoom in to reach the single hot spots';
+  const tap = window.matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click';
 
   return <><div className={`map-stage ${wide ? 'is-wide' : ''}`} ref={stage}>
     <FireMap mode={mode} measure={measure} ramp={ramp} query={query} inside={world ? null : frame} unusual={`${place}&year=${year}&month=${shownMonth}`} onZoom={setZoom} onSeen={setSeen} onBusy={setBusy}
@@ -103,7 +105,7 @@ export default function MapPage({ selection, setSelection, regions, status, vers
       onStudy={useBox} onRemove={removeDrawing} onStudyArea={() => openPage('calendar')}
       onDrawn={shape => { setDrawing('none'); draw(shape); }} />
     <div className="map-top">
-      <p className="map-title"><b>{when}</b>{mode === 'density' && total != null && <span>{number(total)} {measure === 'harmonized' ? 'on one scale' : `${measure.toUpperCase()} detections`}{world ? ' in the world' : ''}</span>}</p>
+      <p className="map-title"><b>{when}</b>{mode === 'density' && total != null && <span>{number(total)} {measure === 'harmonized' ? 'on one scale' : `${measure.toUpperCase()} detections`}{` in ${drawn ? 'the drawn area' : selection.state ?? regions.find(item => item.code === country)?.name ?? (status.whole_world ? 'the world' : 'all countries')}`}</span>}</p>
       <Choice label="What to show" value={mode} onChange={pick} options={[
         { value: 'density', label: 'Density' }, { value: 'difference', label: 'Against usual' }, { value: 'points', label: 'Hot spots' }]} />
       {mode !== 'difference' && <MapSwitch measure={measure} onMeasure={setMeasure} points={mode === 'points'} />}
@@ -140,7 +142,7 @@ export default function MapPage({ selection, setSelection, regions, status, vers
     {!waits && <Timeline years={years} year={year} month={mode === 'difference' ? shownMonth : month} playing={playing} whole={mode !== 'difference'}
       onYear={next => { setYear(next); if (month == null && mode !== 'difference') setMonth(1); }} onMonth={next => { setMonth(next); setPlaying(false); }} onPlay={play} />}
     {far && <div className="map-hint is-zoom">{zoomIn}</div>}
-    {drawing !== 'none' && <div className="map-hint">{drawing === 'rectangle' ? 'Click two opposite corners' : 'Click the corners, then click the first one again to finish'}<button onClick={() => setDrawing('none')}>Cancel</button></div>}
+    {drawing !== 'none' && <div className="map-hint">{drawing === 'rectangle' ? `${tap} two opposite corners` : `${tap} the corners, then ${tap.toLowerCase()} the first one again to finish`}<button onClick={() => setDrawing('none')}>Cancel</button></div>}
   </div>
     {/* A narrow screen has no free place on the map, so the hint stands below it. The line keeps its place, so that the map never changes its size. */}
     <p className={`map-line ${far ? '' : 'is-off'}`} aria-hidden={!far}>{zoomIn}</p></>;

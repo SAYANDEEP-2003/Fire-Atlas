@@ -14,6 +14,7 @@ import { askAgain, whyNoNews } from '../news';
 import { reasonsOf } from '../reasons';
 import { dayNeeds } from '../needs';
 import { ahead, clockName, minutesOf, utcHour, zoneName } from '../zone';
+import { isDrawn } from '../place';
 import type { PageProps } from './types';
 
 /** The rating says where a day stands among all days of the record, on one scale: the share of days that had less fire. */
@@ -183,7 +184,7 @@ export default function DayPage({ selection, version, regions, status, outline, 
     {looks.length > 0 && <Panel picture={`${whereName[0].toUpperCase()}${whereName.slice(1)}, ${dayName(day)}`} title="When the satellites saw it" note={`Hot spots by time of day, in ${zoneName(clock.zone)} time`}>
       {near && <p className="day-lead">You asked about <b>{clockName(minutesOf(clock.time))}</b>. {near.far === 0 ? 'Satellites saw fire in that hour' : 'The nearest look that saw fire was'} <b>between {clockName(near.start)} and {clockName(near.start + 60)}</b>, with {number(near.count)} {near.count === 1 ? 'hot spot' : 'hot spots'}.</p>}
       <Chart option={hoursOption} height={200} label="Hot spots by time of day" />
-      <p className="after-table">The satellites pass over only a few times a day, so an empty hour does not mean that nothing burned.</p></Panel>}
+      <p className="after-table">The satellites pass over only a few times a day, so an empty hour does not mean that nothing burned.{(selection.state || isDrawn(selection)) && ' Along the border, this chart takes every single hot spot, and the counts above take whole small squares. So the two can differ a little.'}</p></Panel>}
     <div className="pair">
       <Panel title={`Weather in ${whereName}`} note={`${dayName(day)}${moment ? `, ${moment}` : ''}`}>
         {hour && <><div className="day-weather"><strong>{number(hour.temperature_c!)} °C</strong><span>at {clockName(minutesOf(clock.time))}</span></div>

@@ -29,7 +29,7 @@ def summary_lines(name: str, start: date | None, end: date | None, monthly: list
     if model and model["calibrated"] and merged:
         used = {k: f for k, f in model["sources"].items() if f["calibrated"]}
         lines.append(f"On one scale that is {sum(merged):,.0f} MODIS-equivalent detections. "
-                     + " and ".join(f"VIIRS on {NAMES[k]} reports {f['viirs_per_modis']:.1f}" for k, f in used.items())
+                     + "Over all places, " + " and ".join(f"VIIRS on {NAMES[k]} reports {f['viirs_per_modis']:.1f}" for k, f in used.items())
                      + " detections for each MODIS one.")
         for key, facts in used.items():
             check = ((facts["validation"] or {}).get("monthly") or {}).get("fire_atlas")
@@ -51,8 +51,9 @@ def summary_lines(name: str, start: date | None, end: date | None, monthly: list
     if comparison.get("available") and comparison.get("difference_percent") is not None:
         month = f"{months.month_name[comparison['month']]} {comparison['year']}"
         span = "" if comparison["complete"] else f" (first {comparison['through_day']} days)"
-        lines.append(f"{month}{span} is {comparison['difference_percent']:+.0f} % against the median of the same "
-                     f"period in {comparison['baseline']['n']} other years: {comparison['label'].lower()}.")
+        lines.append(f"The last month of these dates, {month}{span}, is {comparison['difference_percent']:+.0f} % against the median of the same "
+                     f"period in {comparison['baseline']['n']} other years: {comparison['label'].lower()}"
+                     + (", because it lies within the middle half of those years." if comparison["level"] == "normal" else "."))
         if late := comparison.get("later_fires"):
             lines.append(f"MODIS alone reported {late['modis']:,.0f} hot spots in {month}, far more than one scale says. Since 2023 one scale follows VIIRS, "
                          "which looks in the early afternoon and at night. Where people burn later in the day, a low count does not prove that less burned.")

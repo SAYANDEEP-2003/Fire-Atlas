@@ -36,6 +36,9 @@ export default function Overview({ selection, regions, status, version, open, ou
   const trend = useMemo(() => trendOf(years.filter(row => row.harmonized != null).map(row => ({ year: Number(row.period_start.slice(0, 4)), value: row.harmonized! }))), [years]);
   const late = [...years].reverse().find(row => isLate(row.period_start, row.modis, row.harmonized));
 
+  // Who chooses many years asks how they change, so that answer stands beside the one about the last month.
+  const many = Number(selection.end.slice(0, 4)) - Number(selection.start.slice(0, 4)) >= 9;
+
   // Mark the year in which a new satellite joins the ones that are there already.
   const chosen = regions.filter(region => !selection.region || region.code === selection.region);
   const joined = arrivals(status.records.slice(2).filter(record => chosen.some(region => region.sensors[record.source])), years.map(row => row.period_start.slice(0, 4)));
@@ -74,6 +77,7 @@ export default function Overview({ selection, regions, status, version, open, ou
       <div className="scene-text">
         {now?.available ? <>{selection.state && <span className="scene-place">{selection.state}</span>}<h1>{headline(now)}</h1>
           <VerdictText comparison={now} />
+          {trend && many && <p className="scene-trend"><b>Over the years.</b> {trendText(trend)}</p>}
           {season && <p className="scene-season">The main fire season usually runs from {dateName(season.start.usual)} to {dateName(season.end.usual)} and is busiest around {dateName(season.peak.usual)}.{season.open_now && !needs.earlier ? ' Its dates are open now.' : ''}</p>}
           <div className="scene-actions"><button className="button" onClick={() => open('map')}>Open the map<Icon name="right" size={15} /></button>
             <button className="button quiet" onClick={() => open('calendar')}>See every day since {years[0]?.period_start.slice(0, 4) ?? 'the start'}</button></div></>
@@ -84,7 +88,7 @@ export default function Overview({ selection, regions, status, version, open, ou
     <div className="stats">
       <Stat label="On one scale" color={SERIES.harmonized} value={rows.length ? number(sum(rows, row => row.harmonized)) : '–'} note={`${day(selection.start)} to ${day(selection.end)}`} />
       <Stat label="MODIS, as reported" color={SERIES.modis} value={rows.length ? number(sum(rows, row => row.modis)) : '–'} note={selection.start > '2026-11-30' ? 'Aqua alone, 1 km. Terra stopped on 1 December 2026' : selection.end > '2026-11-30' ? 'Terra and Aqua, 1 km. Aqua alone since 1 December 2026' : 'Terra and Aqua, 1 km'} />
-      <Stat label="VIIRS, as reported" color={SERIES.viirs} value={rows.length ? number(sum(rows, row => row.viirs)) : '–'} note={ratios.length ? `${ratios.length > 1 ? 'Each satellite reports about' : 'About'} ${(ratios.reduce((a, b) => a + b) / ratios.length).toFixed(1)} per MODIS detection` : 'Suomi NPP and NOAA-20, 375 m'} />
+      <Stat label="VIIRS, as reported" color={SERIES.viirs} value={rows.length ? number(sum(rows, row => row.viirs)) : '–'} note={ratios.length ? `Suomi NPP and NOAA-20, 375 m. Over all places, one of them reports about ${(ratios.reduce((a, b) => a + b) / ratios.length).toFixed(1)} for each one of MODIS. Here it can be different` : 'Suomi NPP and NOAA-20, 375 m'} />
       <Stat label="Mean fire power" value={rows.length && frp ? `${number(frp, 1)} MW` : '–'} note="Per detection, both sensors mixed. Not made for comparing years" />
     </div>
     <Panel title={`Where it burned in ${name}`} note="The brighter, the more fire. Zoom in, and the colour becomes a honeycomb and then single hot spots, with rivers, towns, streets and buildings around them.">
@@ -95,7 +99,7 @@ export default function Overview({ selection, regions, status, version, open, ou
         action={<Choice label="How to count" value={view} onChange={setView} options={[{ value: 'one', label: 'One scale' }, { value: 'raw', label: 'As reported' }]} />}
         table={{ columns: ['Year', 'One scale', 'MODIS', 'VIIRS'], rows: years.map(row => [row.period_start.slice(0, 4), number(row.harmonized), number(row.modis), number(row.viirs)]) }}>
         {years.length ? <Chart option={yearsOption} height={230} label="Detections per year" /> : <Waiting resource={history} empty="No complete year is stored yet." />}
-        {view === 'one' && trend && <p className="after-table">{trendText(trend)}{late && ` In ${late.period_start.slice(0, 4)} ${lateText(late.modis!, late.harmonized!)}`}</p>}
+        {view === 'one' && trend && (!many || late) && <p className="after-table">{!many && trendText(trend)}{late && ` In ${late.period_start.slice(0, 4)} ${lateText(late.modis!, late.harmonized!)}`}</p>}
         {view === 'raw' && <Legend items={[{ color: SERIES.modis, label: 'MODIS' }, { color: SERIES.viirs, label: 'VIIRS' }]} />}
       </Panel>
       <Panel picture title={short ? 'Day by day' : 'Month by month'} note={`${day(selection.start)} to ${day(selection.end)}, on one scale`}
