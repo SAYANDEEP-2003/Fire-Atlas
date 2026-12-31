@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useKept } from '../kept';
 import { areaQuery, link, useApi, type Bucket, type Selection, type Series, type Shapes, type Status } from '../api';
 import { SERIES } from '../colors';
 import { MONTHS, SHORT_MONTHS, addDays, compact, day, daysBetween, number } from '../format';
@@ -53,18 +54,20 @@ export default function SideBySide({ what, status, selection, sketch }: { what: 
   const extent = useMemo<Extent>(() => { const all = regions.flatMap(region => Object.values(region.sensors)); return { first: all.map(item => item!.first).sort()[0], last: all.map(item => item!.last).sort().reverse()[0] }; }, [regions]);
   const { first: FIRST, last: LAST } = extent, lastYear = Number(LAST.slice(0, 4)), mine = placeOf(selection), [endYear, endMonth] = [Number(selection.end.slice(0, 4)), Number(selection.end.slice(5, 7))];
   const yearOk = (year: number) => Math.max(Number(FIRST.slice(0, 4)), year);
-  const [months, setMonths] = useState<[number, number][]>([[endYear, endMonth], `${endYear - 1}-${String(endMonth).padStart(2, '0')}` < FIRST.slice(0, 7) ? [Number(FIRST.slice(0, 4)), Number(FIRST.slice(5, 7))] : [endYear - 1, endMonth]]);
-  const [years, setYears] = useState([endYear, yearOk(endYear - 1)]);
-  const [ranges, setRanges] = useState<[string, string][]>([[selection.start, selection.end], [later(FIRST, yearBefore(selection.start)), later(FIRST, yearBefore(selection.end))]]);
+  // What was chosen here stays while the reader looks at other pages, until the place or the dates of the study change.
+  const key = `${what} ${JSON.stringify(selection)}`;
+  const [months, setMonths] = useKept<[number, number][]>(`months ${key}`, [[endYear, endMonth], `${endYear - 1}-${String(endMonth).padStart(2, '0')}` < FIRST.slice(0, 7) ? [Number(FIRST.slice(0, 4)), Number(FIRST.slice(5, 7))] : [endYear - 1, endMonth]]);
+  const [years, setYears] = useKept(`years ${key}`, [endYear, yearOk(endYear - 1)]);
+  const [ranges, setRanges] = useKept<[string, string][]>(`dates ${key}`, [[selection.start, selection.end], [later(FIRST, yearBefore(selection.start)), later(FIRST, yearBefore(selection.end))]]);
   // Side B begins with the same place, and in "Two places" with another one: the neighbour in the list, or the next country.
-  const [places, setPlaces] = useState<Place[]>(() => {
+  const [places, setPlaces] = useKept<Place[]>(`places ${key}`, () => {
     if (what !== 'places') return [mine, mine];
     const area = areaOf(mine);
     if (area === 'IND') return [mine, inRegion(mine, mine.state === 'Punjab' ? 'Haryana' : 'Punjab')];
     return [mine, isDrawn(mine) || mine.state ? inRegion(mine, '') : inArea(mine, (regions.find(region => region.code !== area) ?? regions[0]).code)];
   });
   // The region that is chosen for A also moves B along, until B has a place of its own.
-  const [apart, setApart] = useState(what === 'places');
+  const [apart, setApart] = useKept(`apart ${key}`, what === 'places');
   const setA = (next: Place) => setPlaces([next, apart ? places[1] : next]), setB = (next: Place) => { setApart(true); setPlaces([places[0], next]); };
   const [record, setRecord] = useState<'Harmonized' | 'MODIS' | 'VIIRS'>('Harmonized');
   const change = <T,>(list: T[], i: number, value: T) => list.map((item, k) => k === i ? value : item);

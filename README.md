@@ -427,6 +427,7 @@ The newest day comes first.
 - **Added:** a note where MODIS counts far more fire than one scale since 2023. There, many fires may burn after VIIRS has passed, so a low count does not prove less fire. It stands on Overview, in Compare, on the page of a day and in the region report
 - **Added:** the trend over the full years, below the chart of the years on Overview: how much the count changes in a year, and whether that is more than chance (Theil-Sen slope and Mann-Kendall test)
 - **Added:** Compare says how sure a difference between two sides is, from the known error of one scale
+- **Fixed:** what you chose in Compare is still there when you come back from another page
 - **Added:** a sixth file on Downloads with the meaning and the unit of every column, the error, the limits, and how to cite NASA's data and Fire Atlas
 - **Changed:** the names of the downloaded files hold the place and the dates, and the table by day says how many days each satellite saw
 - **Added:** a note that the mean fire power mixes both sensors, and a link from One scale to the full method
