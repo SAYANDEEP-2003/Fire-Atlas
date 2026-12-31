@@ -17,8 +17,7 @@ export const CHAPTERS: { name: string; stops: Stop[] }[] = [
   { name: 'Start', stops: [
     { page: 'home', at: ['.film-text.is-hero', '.film-stage'], title: 'Welcome to Fire Atlas', text: 'Satellites look for heat on the ground every day. Fire Atlas puts more than 20 years of what they saw into one map and one calendar. Scroll down on this page to see how it works.' },
     { page: 'home', at: ['.top nav'], title: 'The tabs', text: 'Each tab opens one page. Your place and your dates stay the same when you go from one page to the next.' },
-    { page: 'home', at: ['.ask-start', '.home-ask'], title: 'Choose where and when', text: 'Click a box to pick from its list, or just type, for example “Ind” or “March”. Then click Run Fire Atlas. A region, a day and a time are extra.' },
-    { page: 'overview', at: ['.top-actions'], title: 'Share what you see', text: 'Copy link gives you an address that opens this page with the same place and the same dates.' }] },
+    { page: 'home', at: ['.ask-start', '.home-ask'], title: 'Choose where and when', text: 'Click a box to pick from its list, or just type, for example “Ind” or “March”. Then click Run Fire Atlas. A region, a day and a time are extra.' }] },
   { name: 'Overview', stops: [
     { page: 'overview', at: ['.controls'], title: 'Change the place or the dates', text: 'These boxes are on most pages. Area is the country, and Region is a state or province in it. You can pick or type in every box, dates too.' },
     { page: 'overview', at: ['.scene-text', '.scene'], title: 'The answer in one sentence', text: 'Read this first. It says whether this month has more fire than usual, or less.' },
