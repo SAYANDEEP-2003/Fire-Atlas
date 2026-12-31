@@ -57,3 +57,15 @@ def test_every_kind_of_area_becomes_a_pdf(world, india):
 def test_a_place_without_fire_has_nothing_to_tell(world):
     with pytest.raises(NothingToTell):
         Facts(world[0], Area("IND", (60., 0., 61., 1.)), "Selected rectangle", *SPAN, True)
+
+
+def test_the_report_warns_where_fires_may_have_burned_after_viirs_had_passed(world):
+    from fireatlas.analysis.summary import summary_lines
+    facts = Facts(world[0], Area("IND"), "India", *SPAN, True)
+    plain = region_report(facts)
+    facts.modis = 9 * int(facts.one)
+    assert len(region_report(facts)) > len(plain)
+    month = {"period_start": "2026-11-01", "modis": 5444, "viirs": 2600, "harmonized": 777.0, "frp_sum_mw": 0, "frp_observation_count": 0}
+    compared = {"available": True, "difference_percent": -86.0, "month": 11, "year": 2026, "complete": True, "baseline": {"n": 25}, "label": "Lowest on record"}
+    said = [" ".join(summary_lines("Punjab", None, None, [month], {**compared, "later_fires": late}, None, False)) for late in (None, {"modis": 5444, "times": 7.0})]
+    assert "5,444 hot spots in November 2026" not in said[0] and "5,444 hot spots in November 2026" in said[1]

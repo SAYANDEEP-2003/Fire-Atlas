@@ -53,6 +53,9 @@ def summary_lines(name: str, start: date | None, end: date | None, monthly: list
         span = "" if comparison["complete"] else f" (first {comparison['through_day']} days)"
         lines.append(f"{month}{span} is {comparison['difference_percent']:+.0f} % against the median of the same "
                      f"period in {comparison['baseline']['n']} other years: {comparison['label'].lower()}.")
+        if late := comparison.get("later_fires"):
+            lines.append(f"MODIS alone reported {late['modis']:,.0f} hot spots in {month}, far more than one scale says. Since 2023 one scale follows VIIRS, "
+                         "which looks in the early afternoon and at night. Where people burn later in the day, a low count does not prove that less burned.")
     lines.append("A detection is a satellite observation, not a separate fire, and says nothing about damage.")
     return lines
 
