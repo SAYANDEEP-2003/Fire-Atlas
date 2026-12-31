@@ -422,6 +422,14 @@ The newest day comes first.
 - **Fixed:** a turned fire rating is now also put right when the flame writes it with narrow spaces or as a percentage
 - **Fixed:** on a phone, the hint to zoom in has a line of its own below the map and covers nothing any more
 - **Fixed:** on a phone, the hint while you draw an area fits on the screen, with its Cancel button
+- **Fixed:** NASA's Terra took its last fire data on 1 December 2026. The site says so now on Overview, One scale and the page of a day, and its silence since then no longer hides the figures of MODIS
+- **Fixed:** a past month is compared with all other years, not only with the years before it. So "the most on record" is true for the whole record
+- **Added:** a note where MODIS counts far more fire than one scale since 2023. There, many fires may burn after VIIRS has passed, so a low count does not prove less fire. It stands on Overview, in Compare, on the page of a day and in the region report
+- **Added:** the trend over the full years, below the chart of the years on Overview: how much the count changes in a year, and whether that is more than chance (Theil-Sen slope and Mann-Kendall test)
+- **Added:** Compare says how sure a difference between two sides is, from the known error of one scale
+- **Added:** a sixth file on Downloads with the meaning and the unit of every column, the error, the limits, and how to cite NASA's data and Fire Atlas
+- **Changed:** the names of the downloaded files hold the place and the dates, and the table by day says how many days each satellite saw
+- **Added:** a note that the mean fire power mixes both sensors, and a link from One scale to the full method
 - **Fixed:** the flame turned the fire rating around and spoke of "fire on 99 of every 100 days". It now says that a day had more fire than 99 of every 100 days, and the other comparisons reach it in full sentences too
 - **Added:** every list can be typed into as well as picked from, and dates can be typed
 - **Added:** the area of your study goes with you to Calendar, Compare and Downloads, also one that you drew. In Compare, each side chooses its own region and dates
@@ -448,7 +456,7 @@ The newest day comes first.
 - **Fixed:** fires in Scotland, America and Australia passed as news from India, because a district of Sikkim is called South and a town in Karnataka is called Hassan
 - **Changed:** the rule for news is stricter: no small fire, no fire that went down, no lack of gas, no cooking with wood, no money. Burning landfills, harmed wildlife, smoke of wildfires and their link to the climate are in, and large fires that harm nature come first
 - **Fixed:** a headline made from an address no longer shows a number that lost its decimal point
-- **Changed:** on Downloads, one line beside Files says that the files are being prepared, and then that they are ready. Until then all five stay closed, and after it each shows its size. A new place or new dates prepare them again
+- **Changed:** on Downloads, one line beside Files says that the files are being prepared, and then that they are ready. Until then all the files stay closed, and after it each shows its size. A new place or new dates prepare them again
 - **Changed:** on One scale, a figure that is on its way says Loading and comes by itself, also after a break in the connection. Where nothing is stored, it says No data available
 - **Fixed:** the counts of each satellite for the whole world are added up about sixteen times faster, so One scale no longer runs out of time. With a state or a drawn area it shows the whole country, where it had failed
 - **Fixed:** a very large drawn area shows an even part of its hot spots, where it showed an error
