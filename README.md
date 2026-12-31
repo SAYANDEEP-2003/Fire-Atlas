@@ -736,6 +736,10 @@ The pages hold no secret, and the server behind them can only read. The database
 
 The newest day comes first.
 
+### January 1, 2027
+
+- **Fixed:** when two visitors asked for news right after the server started, one could throw away the answer that was just kept for the other, and the archive was asked again. This could also make one of the checks on GitHub fail now and then
+
 ### December 31, 2026
 
 - **Added:** the picture of the circle calendar in this README renews itself. Once a day GitHub opens the live website, and when a new day has joined the ring it takes the picture again, with its date
