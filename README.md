@@ -6,29 +6,36 @@
 [![Checks](https://github.com/SAYANDEEP-2003/Fire-Atlas/actions/workflows/ci.yml/badge.svg)](https://github.com/SAYANDEEP-2003/Fire-Atlas/actions/workflows/ci.yml)
 [![Data: NASA FIRMS](https://img.shields.io/badge/data-NASA%20FIRMS-0b3d91)](https://firms.modaps.eosdis.nasa.gov/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f)](LICENSE)
-[![Python](docs/images/badges/python.svg)](#tech-stack)
-[![TypeScript](docs/images/badges/typescript.svg)](#tech-stack)
-[![CSS](docs/images/badges/css.svg)](#tech-stack)
-[![FastAPI](docs/images/badges/fastapi.svg)](#tech-stack)
-[![PostgreSQL](docs/images/badges/postgresql.svg)](#tech-stack)
-[![Redis](docs/images/badges/redis.svg)](#tech-stack)
-[![NumPy](docs/images/badges/numpy.svg)](#tech-stack)
-[![H3](docs/images/badges/h3.svg)](#tech-stack)
-[![ReportLab](docs/images/badges/reportlab.svg)](#tech-stack)
-[![React](docs/images/badges/react.svg)](#tech-stack)
-[![Vite](docs/images/badges/vite.svg)](#tech-stack)
-[![MapLibre](docs/images/badges/maplibre.svg)](#tech-stack)
-[![Apache ECharts](docs/images/badges/apacheecharts.svg)](#tech-stack)
-[![OpenStreetMap](docs/images/badges/openstreetmap.svg)](#tech-stack)
-[![MapTiler](docs/images/badges/maptiler.svg)](#tech-stack)
-[![Groq](docs/images/badges/groq.svg)](#tech-stack)
-[![Ubuntu](docs/images/badges/ubuntu.svg)](#tech-stack)
-[![Caddy](docs/images/badges/caddy.svg)](#tech-stack)
-[![Azure](docs/images/badges/azure.svg)](#tech-stack)
-[![Vercel](docs/images/badges/vercel.svg)](#tech-stack)
-[![pytest](docs/images/badges/pytest.svg)](#tech-stack)
-[![Ruff](docs/images/badges/ruff.svg)](#tech-stack)
-[![GitHub Actions](docs/images/badges/githubactions.svg)](#tech-stack)
+
+<h2 align="center">Tech Stack</h2>
+
+<p align="center">
+<a href="#what-each-part-is-built-with"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/tech/python-dark.svg"><img src="docs/images/tech/python.svg" width="84" alt="Python"></picture></a>
+<a href="#what-each-part-is-built-with"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/tech/typescript-dark.svg"><img src="docs/images/tech/typescript.svg" width="84" alt="TypeScript"></picture></a>
+<a href="#what-each-part-is-built-with"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/tech/javascript-dark.svg"><img src="docs/images/tech/javascript.svg" width="84" alt="JavaScript"></picture></a>
+<a href="#what-each-part-is-built-with"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/tech/html-dark.svg"><img src="docs/images/tech/html.svg" width="84" alt="HTML"></picture></a>
+<a href="#what-each-part-is-built-with"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/tech/css-dark.svg"><img src="docs/images/tech/css.svg" width="84" alt="CSS"></picture></a>
+<a href="#what-each-part-is-built-with"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/tech/react-dark.svg"><img src="docs/images/tech/react.svg" width="84" alt="React"></picture></a>
+<a href="#what-each-part-is-built-with"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/tech/vite-dark.svg"><img src="docs/images/tech/vite.svg" width="84" alt="Vite"></picture></a>
+<a href="#what-each-part-is-built-with"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/tech/fastapi-dark.svg"><img src="docs/images/tech/fastapi.svg" width="84" alt="FastAPI"></picture></a>
+<a href="#what-each-part-is-built-with"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/tech/postgresql-dark.svg"><img src="docs/images/tech/postgresql.svg" width="84" alt="PostgreSQL"></picture></a>
+<a href="#what-each-part-is-built-with"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/tech/redis-dark.svg"><img src="docs/images/tech/redis.svg" width="84" alt="Redis"></picture></a>
+<a href="#what-each-part-is-built-with"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/tech/numpy-dark.svg"><img src="docs/images/tech/numpy.svg" width="84" alt="NumPy"></picture></a>
+<a href="#what-each-part-is-built-with"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/tech/h3-dark.svg"><img src="docs/images/tech/h3.svg" width="84" alt="H3"></picture></a>
+<a href="#what-each-part-is-built-with"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/tech/reportlab-dark.svg"><img src="docs/images/tech/reportlab.svg" width="84" alt="ReportLab"></picture></a>
+<a href="#what-each-part-is-built-with"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/tech/maplibre-dark.svg"><img src="docs/images/tech/maplibre.svg" width="84" alt="MapLibre"></picture></a>
+<a href="#what-each-part-is-built-with"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/tech/apacheecharts-dark.svg"><img src="docs/images/tech/apacheecharts.svg" width="84" alt="Apache ECharts"></picture></a>
+<a href="#what-each-part-is-built-with"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/tech/openstreetmap-dark.svg"><img src="docs/images/tech/openstreetmap.svg" width="84" alt="OpenStreetMap"></picture></a>
+<a href="#what-each-part-is-built-with"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/tech/maptiler-dark.svg"><img src="docs/images/tech/maptiler.svg" width="84" alt="MapTiler"></picture></a>
+<a href="#what-each-part-is-built-with"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/tech/groq-dark.svg"><img src="docs/images/tech/groq.svg" width="84" alt="Groq"></picture></a>
+<a href="#what-each-part-is-built-with"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/tech/ubuntu-dark.svg"><img src="docs/images/tech/ubuntu.svg" width="84" alt="Ubuntu"></picture></a>
+<a href="#what-each-part-is-built-with"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/tech/caddy-dark.svg"><img src="docs/images/tech/caddy.svg" width="84" alt="Caddy"></picture></a>
+<a href="#what-each-part-is-built-with"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/tech/azure-dark.svg"><img src="docs/images/tech/azure.svg" width="84" alt="Azure"></picture></a>
+<a href="#what-each-part-is-built-with"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/tech/vercel-dark.svg"><img src="docs/images/tech/vercel.svg" width="84" alt="Vercel"></picture></a>
+<a href="#what-each-part-is-built-with"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/tech/pytest-dark.svg"><img src="docs/images/tech/pytest.svg" width="84" alt="pytest"></picture></a>
+<a href="#what-each-part-is-built-with"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/tech/ruff-dark.svg"><img src="docs/images/tech/ruff.svg" width="84" alt="Ruff"></picture></a>
+<a href="#what-each-part-is-built-with"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/tech/githubactions-dark.svg"><img src="docs/images/tech/githubactions.svg" width="84" alt="GitHub Actions"></picture></a>
+</p>
 
 ![Home of Fire Atlas: the Earth, and the words Fire seen from space, counted on one scale](docs/images/home.webp)
 
@@ -71,7 +78,7 @@ The full details of this project are in the [Fire Atlas Encyclopedia](Report/Fir
 
 **Build it**
 
-17. [Tech stack](#tech-stack)
+17. [What each part is built with](#what-each-part-is-built-with)
 18. [Architecture of the live website](#architecture-of-the-live-website)
 19. [Folder structure](#folder-structure)
 20. [Run it locally](#run-it-locally)
@@ -468,7 +475,7 @@ Figures alone do not tell what happened. So the page of a day adds three things,
 
 ---
 
-## Tech stack
+## What each part is built with
 
 | Part | Tools |
 |---|---|
@@ -728,6 +735,7 @@ The newest day comes first.
 
 ### December 31, 2026
 
+- **Changed:** the tech stack at the top of this README is a set of logos, each with its name below, for a light and a dark page. HTML and JavaScript are named too
 - **Changed:** the words beside the flame are "Ask me anything", without an emoji. When its window opens, its greeting fits the hour
 - **Changed:** the flame puts no emoji behind its answers any more. Only when a visitor says hello or goodbye it uses one, and it fits what was said and is not always a smile
 - **Added:** the [Fire Atlas Encyclopedia](Report/Fire%20Atlas%20Encyclopedia.pdf), a guidebook of 166 pages with a glossary, references and an index
@@ -940,7 +948,7 @@ The newest day comes first.
 - **Satellite map:** [Sentinel-2 cloudless 2016](https://s2maps.eu) by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016 and 2017), CC BY 4.0, and NASA's Blue Marble from far away. Close by, © [MapTiler](https://www.maptiler.com/copyright/) © OpenStreetMap contributors.
 - **Charts and maps:** [Apache ECharts](https://echarts.apache.org/), Apache License 2.0, and [MapLibre GL JS](https://maplibre.org/), BSD licence.
 - **Region report:** [ReportLab](https://www.reportlab.com/opensource/), BSD licence.
-- **Icons of the badges:** [Simple Icons](https://simpleicons.org/), CC0. The names and marks belong to their owners. The icons for Azure, Groq and ReportLab are plain drawings of our own.
+- **Logos of the tech stack:** the shapes come from [Simple Icons](https://simpleicons.org/) (CC0), [Devicon](https://devicon.dev/) (MIT, © 2015 konpa) and [Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT, © LobeHub). The sign for ReportLab is a plain drawing of our own. The names and logos belong to their owners. The letters below them are [Inter](https://github.com/rsms/inter), SIL Open Font License 1.1.
 - **Letters:** [Archivo](https://github.com/Omnibus-Type/Archivo) and [Caladea](https://github.com/huertatipografica/Caladea), SIL Open Font License 1.1.
 - **Names of towns and districts,** to tell where a news story is about: [GeoNames](https://www.geonames.org/) (CC BY 4.0), and [DataMeet](https://datameet.org/) (CC BY 2.5 India) for the districts of India.
 - **Outlines of countries and states:** [Natural Earth](https://www.naturalearthdata.com/), public domain, India's point of view.
