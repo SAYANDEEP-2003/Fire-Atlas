@@ -27,8 +27,11 @@ def _open() -> sqlite3.Connection:
     file.execute("CREATE TABLE IF NOT EXISTS kept (kind TEXT, name TEXT, read_at INTEGER NOT NULL, value BLOB NOT NULL, PRIMARY KEY (kind, name)) WITHOUT ROWID")
     if file.execute("PRAGMA user_version").fetchone()[0] != RULE:
         with file:
-            file.execute("DELETE FROM kept")
-            file.execute(f"PRAGMA user_version = {RULE}")
+            file.execute("BEGIN IMMEDIATE")
+            # Two questions can come here at the same time. The second one looks again, or it would throw away what the first one just kept.
+            if file.execute("PRAGMA user_version").fetchone()[0] != RULE:
+                file.execute("DELETE FROM kept")
+                file.execute(f"PRAGMA user_version = {RULE}")
     return file
 
 
