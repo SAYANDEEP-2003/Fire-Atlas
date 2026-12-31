@@ -703,6 +703,7 @@ The newest day comes first.
 
 ### December 31, 2026
 
+- **Added:** the [Fire Atlas Encyclopedia](Report/Fire%20Atlas%20Encyclopedia.pdf), a guidebook of 166 pages with a glossary, references and an index
 - **Added:** pictures of the live website, with NASA's data
 - **Changed:** this README is written anew around the pages: what each one shows, the flame, the tour, what makes Fire Atlas different, and questions with answers
 - **Fixed:** the flame gives every figure on one scale as an estimate with "about", also for the days before and after and for other years, and never says that it was counted
