@@ -14,6 +14,6 @@ export default function MapLegend({ mode, measure, ramp, seen, zoom = 0 }: { mod
   return <div className="map-legend">
     <div className="ramp" style={{ background: `linear-gradient(90deg, ${colors.join(',')})` }} />
     <div className="ramp-ends">{mode === 'density' ? <><span>Little fire</span><span>Much fire</span></> : <><span>Less than usual</span><span>More</span></>}</div>
-    <small>{mode === 'density' ? `${measure === 'harmonized' ? 'Fire on the common scale' : `${measure.toUpperCase()} detections`}${zoom < 5.2 ? '. The brighter, the more' : ', per honeycomb cell'}` : 'Against the median of earlier years'}</small>
+    <small>{mode === 'density' ? `${measure === 'harmonized' ? 'Fire on the common scale' : `${measure.toUpperCase()} detections`}${zoom < 5.2 ? '. The brighter, the more' : ', per honeycomb cell'}` : 'Against the median of other years'}</small>
   </div>;
 }

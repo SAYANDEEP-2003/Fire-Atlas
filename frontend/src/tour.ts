@@ -21,7 +21,7 @@ export const CHAPTERS: { name: string; stops: Stop[] }[] = [
   { name: 'Overview', stops: [
     { page: 'overview', at: ['.controls'], title: 'Change the place or the dates', text: 'These boxes are on most pages. Area is the country, and Region is a state or province in it. You can pick or type in every box, dates too.' },
     { page: 'overview', at: ['.scene-text', '.scene'], title: 'The answer in one sentence', text: 'Read this first. It says whether this month has more fire than usual, or less.' },
-    { page: 'overview', at: ['.scene-strip'], title: 'This month in other years', text: 'Each dot is the same month in an earlier year, and the large dot is now. Point at a dot to read its year.' },
+    { page: 'overview', at: ['.scene-strip'], title: 'This month in other years', text: 'Each dot is the same month in another year, and the large dot is now. Point at a dot to read its year.' },
     { page: 'overview', at: ['.stats'], title: 'MODIS, VIIRS and one scale', text: 'Two kinds of cameras count the same fire differently: the newer VIIRS sees much smaller fires than MODIS. So Fire Atlas also counts both on one scale, which is fair for comparing years.' }] },
   { name: 'Map', stops: [
     { page: 'map', at: ['.map-top .choice'], first: [[MODE(1), true]], title: 'Three ways to look', text: 'Density shows how much fire there was. Against usual shows where there was more or less than in other years. Hot spots shows every single one in an area that you draw.' },
@@ -57,7 +57,7 @@ export const CHAPTERS: { name: string; stops: Stop[] }[] = [
     { page: 'scale', at: ['.sat-choice'], title: 'The four satellites', text: 'Click Terra, Aqua, Suomi NPP or NOAA-20 to see what each one adds, and which one has stopped.' },
     { page: 'scale', at: ['panel:How it works', '.steps'], title: 'How it works', text: 'Four steps turn different counts into one. The page also shows how far off the result can be, tested on years that were left out.' }] },
   { name: 'Downloads', stops: [
-    { page: 'downloads', at: ['.files'], title: 'Take it with you', text: 'Tables of months, days and hot spots for Excel, and an illustrated report of your region as a PDF. The page prepares all five files for your place and dates. When Ready to download stands beside Files, you can save them.' },
+    { page: 'downloads', at: ['.files'], title: 'Take it with you', text: 'Tables of months, days and hot spots for Excel, and an illustrated report of your region as a PDF. The page prepares all the files for your place and dates. When Ready to download stands beside Files, you can save them.' },
     { page: 'home', at: ['.home-tour', '.home-ask'], title: 'That is all', text: 'You can take the tour again here whenever you like. Now choose a place and a time.' }] },
 ];
 
