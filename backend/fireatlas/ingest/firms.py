@@ -29,6 +29,9 @@ FIRST_DAY = {"MODIS": date(2000, 11, 1), "SNPP": date(2012, 1, 20), "NOAA20": da
 # Suomi NPP stopped on 2 November 2026 at 13:00 UTC, so that day is not whole and is not counted as seen:
 # https://www.earthdata.nasa.gov/news/blog/transitioning-from-suomi-npp-viirs-omps-what-firms-users-need-know
 LAST_DAY = {"SNPP": date(2026, 11, 1)}
+# Terra stopped on 1 December 2026 at about 15:50 UTC. Aqua goes on, so the record of MODIS does not end:
+# https://mcst.gsfc.nasa.gov/news/terra-modis-end-science
+TERRA_LAST = date(2026, 11, 30)
 # The yearly country files do not include Suomi NPP, so its record needs the map key.
 ARCHIVE_NAME = {"MODIS": "modis", "NOAA20": "viirs-jpss1"}
 API_SOURCES = {"MODIS": ("MODIS_SP", "MODIS_NRT"), "SNPP": ("VIIRS_SNPP_SP", "VIIRS_SNPP_NRT"),
@@ -38,7 +41,7 @@ API_SOURCES = {"MODIS": ("MODIS_SP", "MODIS_NRT"), "SNPP": ("VIIRS_SNPP_SP", "VI
 # and https://www.earthdata.nasa.gov/data/tools/firms/faq
 RECORDS = [
     {"source": "MODIS", "sensor": "MODIS", "satellite": "Terra", "launched": "1999-12-18", "first_picture": "2000-02-24",
-     "first": "2000-11-01", "last": None, "needs_key": False},
+     "first": "2000-11-01", "last": TERRA_LAST.isoformat(), "needs_key": False},
     {"source": "MODIS", "sensor": "MODIS", "satellite": "Aqua", "launched": "2002-05-04", "first_picture": "2002-06-24",
      "first": "2002-07-04", "last": None, "needs_key": False},
     {"source": "SNPP", "sensor": "VIIRS", "satellite": "Suomi NPP", "launched": "2011-10-28", "first_picture": "2011-11-21",
