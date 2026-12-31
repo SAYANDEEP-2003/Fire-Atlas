@@ -3,15 +3,18 @@
 A news archive finds words anywhere in a page: in a menu, in a list of other stories, in an
 advertisement. So a search for fires in Odisha also brings a landslide in Kashmir. Here a story
 is judged by what its publisher says of it, the headline and the short description, and by nothing
-else. Two kinds of fire pass:
+else. These pass:
 
-- A large fire on the land: a forest, bush, grass, crop or peat fire. When the story gives the burned area, that
-  decides: at least 100 hectares, which is one square kilometre, the size of one MODIS pixel. When it gives none, the
-  story has to speak of many fires, or say that the fire was massive, spread, drove people out, killed, or needed the army.
+- A large fire on the land: a forest, bush, grass, crop or peat fire, or a burning landfill. When the story gives the burned
+  area, that decides: at least 100 hectares, which is one square kilometre, the size of one MODIS pixel. When it gives none,
+  the story has to count many fires, or say that the fire was massive, spread, drove people out, killed, or needed the army.
 - A fire in buildings in which at least ten people died, by the number in the story.
+- What such fires on the land do to the climate, the air or wildlife, and what the climate does to them: "Wildfire smoke
+  worsens air quality". Large fires of this kind come first on the page.
 
-Smaller fires, heat, drought or smoke by themselves, politics, crime, war, film and sport do not pass. The fire also has to
-be in the place: its name, or that of a place inside it, has to stand closer to the fire than the name of any other place.
+What does not pass: smaller fires, fires that became fewer, heat, drought or smoke without a fire, a lack of gas and cooking
+with wood, money and schemes, politics, crime, war, film and sport. The fire also has to be in the place: its name, or that of
+a place inside it, has to stand closer to the fire than the name of any other place.
 
 The names inside each state come from GeoNames and, for the districts of India, from DataMeet.
 """
@@ -50,42 +53,60 @@ northeast northwest southeast southwest northeastern northwestern southeastern s
 _LAND = r"(?:wild|forest|bush|brush|grass(?:land)?|vegetation|crop|stubble|peat(?:land)?|jungle|woodland|scrub|moor(?:land)?|heath(?:land)?|straw|residue|agricultural|pasture|savannah?|gorse|rainforest|mangrove)"
 _LANDS = r"(?:farm|field|(?<!oil )(?<!gas )(?<!coal )land|hill|mountain|orchard|rural)"
 _MANY = rf"{_LAND}[\s-]?(?:fires|blazes|infernos)|{_LANDS}[\s-]?(?:fires|blazes)"
-WILD = re.compile(rf"(?<!like )(?<!like a )\b(?:{_LAND}[\s-]?(?:fires?|blazes?|infernos?)|{_LANDS}[\s-]?(?:fires|blazes)|(?:stubble|crop|residue|straw|paddy|farm|field|sugarcane|agricultural)(?:\s\w+)?[\s-]burning"
+WILD = re.compile(rf"(?<!like )(?<!like a )\b(?:{_LAND}[\s-]?(?:fires?|blazes?|infernos?)(?!\s(?:lines?|guards?|watchers?)\b)|{_LANDS}[\s-]?(?:fires|blazes)|{_LANDS}[\s-]fire\s(?:cases|incidents|count|tally|season)|(?:stubble|crop|residue|straw|paddy|farm|field|sugarcane|agricultural)(?:\s\w+)?[\s-]burning"
                   r"|burning\s(?:of\s)?(?:\w+\s)?(?:stubble|straw|crops?|paddy|residues?|forests?)|slash[\s-]and[\s-]burn|fire\s(?:points|hot\s?spots)"
-                  r"|(?:forests?|jungles?|crops?|(?:wheat|paddy|maize|corn|sugarcane|cane)(?:\sfields?|\scrops?)?|grasslands?|bushland|peatlands?|woodlands?)\s(?:\w+\s){0,3}(?:on fire|ablaze|gutted|burn(?:s|t|ed|ing)?|in flames)"
-                  r"|(?:fires?|blazes?|flames)\s(?:\w+\s){0,4}(?:forests?|jungles?|crops?|wheat|paddy|cane|grasslands?|bushland|peatlands?|woodlands?|national park|tiger reserve|wildlife sanctuary))\b", re.I)
+                  r"|(?:forests?|jungles?|crops?|(?:wheat|paddy|maize|corn|sugarcane|cane)(?:\sfields?|\scrops?)?|grasslands?|bushland|peatlands?|woodlands?)\s(?!(?:\w+\s)?(?:villag|dwell|people|offic|guard|depart|work|famil|farm|trib|communit|resident))(?:\w+\s){0,3}(?:on fire|ablaze|gutted|burn(?:s|t|ed|ing)?|in flames)"
+                  r"|(?:fires?|blazes?|flames)\s(?:[\w'-]+\s){0,4}(?:forests?|jungles?|crops?|wheat|paddy|cane|grasslands?|bushland|peatlands?|woodlands?|national park|tiger reserve|wildlife sanctuary))\b", re.I)
+LANDFILL = re.compile(r"\b(?:landfills?|(?:garbage|waste|trash|rubbish|municipal)\s(?:\w+\s)?(?:dumps?|mountains?|hills?|heaps?|plants?|sites?|yards?)|dump(?:ing)?[\s-]?(?:yards?|grounds?|sites?)|dumpsites?)\b", re.I)
 SEVERAL = re.compile(rf"\b(?:{_MANY}|(?:stubble|crop|residue|straw|paddy|farm|field)(?:\s\w+)?[\s-]burning|fire\s(?:points|hot\s?spots))\b", re.I)
 _IDIOMS = re.compile(r"""\b(?:cease[\s-]?fires?|gun[\s-]?fire|cross[\s-]?fire|hell[\s-]?fire|camp[\s-]?fires?|friendly\sfire|free\sfire|amazon\sfire|fire\s(?:tv|hd|stick|emblem)|ring\sof\sfire
     |(?:open(?:s|ed|ing)?|return(?:s|ed|ing)?|exchang(?:e|es|ed|ing)(?:\sof)?|hold(?:s|ing)?|held|trad(?:e|es|ed|ing)|under|artillery|rocket|mortar|tank|sniper|police|enemy|heavy|drone|missile)\sfire
     |(?:come|comes|came|coming|draws?|drew)\s(?:under\s)?fire|line\sof\sfire|baptism\s(?:of|by)\sfire|playing\swith\sfire|fire\s(?:at|on|upon)\s(?:troops|police|soldiers|protesters|civilians|crowds?)
     |(?:to|will|would|could|can|may|might|must|should|not|they|he|she|who)\sfire(?!s?\s(?:risk|danger|service|department|crews?|brigade|engines?))
     |fires?\s(?:coach|manager|ceo|chief|staff|employees?|workers?|missiles?|rockets?|shots?|warning\sshots?|back|salvos?|\d+\s\w+))\b""", re.I | re.X)
-FIRE = re.compile(r"\b(?:fires?|blazes?|ablaze|infernos?|fire[\s-]?fighters?|fire[\s-]?fighting|arson\w*|gutted|burn(?:ed|t|ing)\sdown|goes\sup\sin\sflames|in\sflames|flames)\b", re.I)
+FIRE = re.compile(r"\b(?:(?:landfills?|(?:garbage|trash|waste)\s(?:mountains?|hills?|dumps?)|dump\s?yards?)\s(?:\w+\s){0,4}(?:burns?|burning|smou?lder\w*)|burning\s(?:\w+\s)?(?:landfills?|(?:garbage|trash|waste)\s\w+)|fires?|blazes?|ablaze|infernos?|fire[\s-]?fighters?|fire[\s-]?fighting|arson\w*|gutted|burn(?:ed|t|ing)\sdown|goes\sup\sin\sflames|in\sflames|flames)\b", re.I)
 
 # --- How large a fire is ---
 ENOUGH = 100                        # hectares
 _UNITS = {"acre": 0.404686, "hectare": 1.0, "ha": 1.0, "sq km": 100.0, "square kilomet": 100.0, "km2": 100.0, "sq mile": 258.999, "square mile": 258.999}
 _AREA = re.compile(r"(?<![\w.])(\d[\d,]*(?:\.\d+)?|(?:tens\sof\s|hundreds\sof\s)?thousands|hundreds|millions?)[\s-]*(hundred|thousand|lakh|million|k)?[\s-]*(?:of\s)?(?:\w+\s)?"
                    r"(acres?|hectares?|ha|sq\.?\s?km|square\skilomet(?:er|re)s?|km2|sq\.?\smiles?|square\smiles?)\b", re.I)
-_COUNT = re.compile(rf"\b(\d[\d,]*|hundreds|thousands|dozens|scores)\s(?:of\s)?(?:\w+\s){{0,2}}(?:{_MANY}|fires|blazes|fire\s(?:incidents|points|hot\s?spots))\b", re.I)
-_LARGE = re.compile(r"""\b(?:massive|huge|giant|mega[\s-]?fires?|major|vast|enormous|monster|gigantic|worst|deadl(?:y|iest)|catastroph\w*|devastat\w*|disaster|unprecedented|record|raging|rag(?:es?|ed)|ravag\w+|sweeps?|swept|sweeping
-    |engulf\w*|out\sof\scontrol|uncontrol\w+|spread(?:s|ing)?|widespread|grow(?:s|ing)|expands?|destroy\w*|scorch(?:es|ed|ing)|char(?:s|red)|swath(?:es?|s)|large\s(?:tracts?|areas?|parts?|wild|forest|bush|brush|grass|fire|blaze)|large[\s-]scale
-    |evacuat\w*|flee(?:s|ing)?|fled|forced\sfrom|state\sof\semergency|emergency\sdeclared|declares?\s(?:an?\s)?(?:state\sof\s)?emergency|threaten(?:s|ed|ing)|kill(?:s|ed)|dead|die[ds]?|deaths?|toll
-    |army|air\sforce|iaf|ndrf|helicopters?|choppers?|water\sbombers?|for\s(?:days|weeks)|(?:second|third|fourth|fifth|sixth|seventh|\d+(?:th|rd|nd|st))\s(?:straight\s|consecutive\s)?day|villages|homes\s(?:lost|burn\w*|destroyed))\b""", re.I | re.X)
+_COUNT = re.compile(rf"\b(\d[\d,]*|hundreds|thousands|dozens|scores)\s(?:of\s)?(?:\w+\s){{0,2}}(?:{_MANY}|fires|blazes|(?:{_LAND}|{_LANDS})[\s-]fire\s(?:incidents|points|cases|hot\s?spots)|(?:stubble|crop|residue|farm)[\s-]burning\s(?:incidents|cases|events)|fire\s(?:incidents|points|hot\s?spots))\b"
+                    rf"|(?:{_MANY}|(?:stubble|crop|residue)[\s-]burning|fire\s(?:incidents|points))\s(?:\w+\s){{0,3}}(?:cross(?:es)?|touch(?:es)?|reach(?:es)?|to|top|tops|exceed|exceeds|past|at)\s(?:over\s)?(\d[\d,]*)", re.I)
+_BURNS = rf"(?:{_LAND}|{_LANDS}|fires?|blazes?|infernos?|flames|wild\w+|bush\w+|landfills?|areas?|tracts?|swathes?|acres|hectares)"
+_LARGE = re.compile(rf"""\b(?:(?:massive|huge|giant|major|vast|enormous|monster|gigantic|big(?:gest)?|large(?:st)?|worst|deadl(?:y|iest)|catastrophic|devastating|unprecedented|record|raging|fierce|intense|severe)[\s-](?:[\w'-]+\s){{0,2}}{_BURNS}
+    |(?:fires?|blazes?|\w+fires?|burning)\s(?:\w+\s){{0,4}}(?:massive|huge|largest|biggest|worst|deadliest|catastrophic|devastating|unprecedented)|mega[\s-]?fires?|rag(?:es?|ed|ing)|ravag\w+|sweeps?|swept|sweeping|tears?\sthrough|roars?|explodes?
+    |engulf\w*|out\sof\scontrol|uncontrol\w+|spread(?:s|ing)?|widespread|grow(?:s|ing)|expands?|destroy\w*|devastat(?:es?|ed)|scorch(?:es|ed|ing)|char(?:s|red)|swath(?:es?|s)|large[\s-]scale|surg\w+|soar\w*|spik\w+|highest|skyrocket\w*|(?:sharp|steep|big|huge|\d+[\s-]fold)\s(?:rise|jump|increase|surge)|doubl(?:es?|ed)|tripl(?:es?|ed)|perish\w*|(?:toxic|thick|dense)\s(?:smoke|fumes)|smoke\s(?:\w+\s){0,6}(?:blankets?|chok\w+|covers?|shrouds?)|chokes?
+    |evacuat\w*|flee(?:s|ing)?|fled|forced\sfrom|state\sof\semergency|emergency\sdeclared|declares?\s(?:an?\s)?(?:state\sof\s)?emergency|threaten(?:s|ed|ing)|toll
+    |army|air\sforce|iaf|ndrf|helicopters?|choppers?|water\sbombers?|for\s(?:days|weeks)|(?:second|third|fourth|fifth|sixth|seventh|\d+(?:th|rd|nd|st))\s(?:straight\s|consecutive\s)?day|(?:for|in)\s(?:\w+|\d+)\sdays|villages|homes\s(?:lost|burn\w*|destroyed))\b""", re.I | re.X)
 _SMALL = re.compile(r"\b(?:small|minor|tiny|brief|little|doused?|put\sout|extinguish\w*|quickly|contained\swithin|nearly\sout)\b", re.I)
 # A story that talks about fires and not of one that burns.
 _TALK = re.compile(r"""\b(?:mock|drills?|awareness|training|trained|workshop|seminar|prevent\w*|precautions?|preparedness|prepares?|preparing|guidelines?|policy|scheme|tenders?|budget|funds?|funding|donat\w*|fundrais\w*|insur\w+|premiums?
-    |risks?|danger|warnings?|warned|warns?|alerts?|forecast\w*|advisor(?:y|ies)|season\s(?:begins|opens|starts|ends)|bans?|banned|anniversary|remember\w*|memorial|lessons?|stud(?:y|ies)|research\w*|scientists?|report\ssays|how\sto|why|what\sto|explained|opinion|editorial|review
+    |risks?|danger|warnings?(?!\ssigns)|warned|warns?|alerts?|forecast\w*|advisor(?:y|ies)|season\s(?:begins|opens|starts|ends)|bans?|banned|anniversary|remember\w*|memorial|lessons?|stud(?:y|ies)|research\w*|scientists?|report\ssays|how\sto|why|what\sto|explained|opinion|editorial|review
     |recover\w*|rebuil\w+|reopen\w*|planned\sburns?|prescribed|controlled\sburns?|hazard\sreduction|awards?|honou?r\w*|exhibition|museum|book|novel|app|years?\s(?:on|later|after|ago))\b""", re.I | re.X)
+# Fires that became fewer, money, and a lack of fuel: none of these is a large fire that burned.
+_FELL = re.compile(r"""\b(?:\d[\d.]*\s?(?:%|per\s?cent|percent|times)\s(?:\w+\s){0,2}(?:drops?|dips?|falls?|declines?|decreases?|reductions?|cuts?|fewer|less|lower|down)
+    |(?:drop(?:s|ped)?|dip(?:s|ped)?|f[ae]lls?|declin(?:es?|ed)|decreas(?:es?|ed)|reduc(?:es?|ed|tion)|plung(?:es?|ed)|slump(?:s|ed)?|down|cut(?:s)?|slashed|halved)\s(?:(?:of|by|in|to|from|over|nearly|about|around|almost|more\sthan|a|sharply|significantly|marginally)\s){0,3}(?:\d[\d.,]*(?!\S)(?!\s(?:\w+\s)?lit(?:re|er)s)|half|(?:\w+\s){0,2}(?:fires|burning|incidents|cases))
+    |(?:fires|burning|incidents|cases|count)\s(?:\w+\s){0,4}(?:drop(?:s|ped)?|dip(?:s|ped)?|f[ae]lls?|declin\w+|decreas\w+|reduc\w+|down|plung\w+|slump\w*|halved|lowest|fewer)|(?:drop|dip|fall|decline|decrease|reduction)\sin|lowest|fewer|curb(?:s|ed|ing)?|no\s(?:fresh|new|major)\s(?:\w+\s)?(?:fires?|incidents?))\b
+    |\d\s?%\s(?:drop|dip|fall|decline|reduction|less|fewer)""", re.I | re.X)
+_MONEY = re.compile(r"(?:₹|\brs\.?\s?\d|\b(?:crores?|rupees|subsid(?:y|ies)|compensation|allocat\w+|grants?|loans?|budget|funds?|funding|fined?|fines|penalt(?:y|ies)|tenders?|prices?|market\sshare)\b)", re.I)
+_FUEL = re.compile(r"""\b(?:(?:lpg|lng|gas|fuel|energy|oil|power|diesel|petrol|coal|kerosene)\s(?:\w+\s)?(?:crisis|crunch|shortages?|shortfall|suppl(?:y|ies)|prices?|refills?|stoves?|queues?)|fire\s?wood|wood[\s-](?:fires?|stoves?|fired)|cook(?:ing|s)?|cook\s?stoves?|stoves?|chulh?as?
+    |bio\s?gas|bio\s?mass|barbecues?|bonfires?|fireplaces?|energy\scrisis|clean\scooking)\b""", re.I | re.X)
+# A story that says how fires on the land and the climate, the weather or the air belong together.
+_CLIMATE = re.compile(r"""\b(?:climate|global\swarming|warming|heat[\s-]?waves?|(?:extreme|record)\sheat|el\sni[nñ]o|smoke|smog|haze|air\s(?:quality|pollution)|pollution|aqi|emissions?|carbon|(?:million|lakh|crore)\s(?:people|indians|americans|residents))\b""", re.I | re.X)
+_BEASTS = r"(?:wildlife|wild\sanimals?|animals?|birds?|elephants?|tigers?|leopards?|rhinos?|deer|koalas?|kangaroos?|jaguars?|orangutans?|monkeys?|bears?|species|habitats?|biodiversity|flora|fauna|livestock)"
+_HARM = r"(?:kill\w*|dead|die[ds]?|perish\w*|harm\w*|hurt|injur\w*|threat\w*|endanger\w*|danger|extinct\w*|flee\w*|fled|los[est]\w*|destroy\w*|wip\w+|burn\w*|charred|toll|hit|affect\w*|suffer\w*|displac\w*|crisis|risk)"
+_WILDLIFE = re.compile(rf"\b(?:{_BEASTS}\b(?!\s(?:sanctuary|reserve))(?:\s[\w'-]+){{0,6}}\s{_HARM}|{_HARM}(?:\s[\w'-]+){{0,6}}\s{_BEASTS}(?!\s(?:sanctuary|reserve)))\b", re.I)
+_NO_CLIMATE = re.compile(r"\b(?:smoke[\s-](?:free|bombs?|screens?|detectors?|alarms?)|smoke\sand\smirrors|political\sclimate|business\sclimate|not\s(?:to\sblame|behind|responsible)|\w+(?:'s)?\sshare)\b", re.I)
 # What burns when it is no fire on the land.
 _BUILT = re.compile(r"""\b(?:houses?|homes?|huts?|shant(?:y|ies)|slums?|colony|flats?|apartments?|buildings?|towers?|high-?rise|hotels?|restaurants?|shops?|showrooms?|markets?|bazaars?|malls?|stores?|godowns?|warehouses?|factor(?:y|ies)|mills?|plants?
     |refiner(?:y|ies)|chemical|pipelines?|tankers?|trucks?|bus(?:es)?|cars?|vehicles?|trains?|coach|boats?|ships?|planes?|aircraft|hospitals?|schools?|colleges?|temples?|church(?:es)?|mosques?|offices?|barns?|garages?|kitchens?|cylinders?|short[\s-]circuit
-    |fireworks?|crackers?|landfill|dump(?:ing)?\s?(?:yard|ground|site)?|garbage|scrap|tyres?|burnt\salive|burned\salive|incident)\b""", re.I | re.X)
+    |fireworks?|crackers?|scrap|tyres?|burnt\salive|burned\salive|incident)\b""", re.I | re.X)
 
 # What no headline may be about, whatever else it says: party politics, crime, war, films and shows, sport, social media.
 OFF = re.compile(r"""\b(?:elections?|by-?polls?|polls?|polling|ballots?|voters?|votes?|campaign\s(?:trail|rally)|rall(?:y|ies)|manifestos?|lok\ssabha|rajya\ssabha|opposition|impeach\w*|parliament(?:ary)?|senat(?:e|ors?)|assembly|coalition|mlas?|mps?|mlcs?|legislators?|lawmakers?|councillors?
     |bjp|aap|congress(?:m[ae]n)?|republicans?|democrats?|labour\sparty|tor(?:y|ies)|hits?\sout|lash(?:es|ed)?\sout|no-confidence|resign(?:s|ed|ation)?|sworn\sin|political\w*|politic(?:s|ians?)|constituenc(?:y|ies)|slams?|slammed|blames?|blamed|accus\w+
-    |arrest\w*|arson\w*|jail\w*|prison\w*|sentenc\w+|charged|court|trial|lawsuits?|sue[sd]?|murder\w*|suspects?|quiz(?:zes|zed)?|probe|fir\slodged|accused|convict\w*|robber\w*|rape\w*|lynch\w*|suicide|self-immolat\w*
+    |arrest\w*|arson\w*|jail\w*|prison\w*|sentenc\w+|charged|court(?!\s(?:colony|area|road))|trial|lawsuits?|sue[sd]?|murder\w*|suspects?|quiz(?:zes|zed)?|probe|fir\slodged|accused|convict\w*|robber\w*|rape\w*|lynch\w*|suicide|self-immolat\w*
     |missiles?|air\s?strikes?|shelling|militants?|terror(?:ists?|ism)?|maoists?|naxals?|gunmen|bomb(?:ing|ings|s)?|blasts?|rebels|warplanes?|drone\s(?:attack|strike)s?|war|riots?
     |movies?|films?|box\soffice|teasers?|trailers?\s(?:out|released?|launch)|bollywood|tollywood|kollywood|hollywood|netflix|web\sseries|tv\s(?:show|series)|actors?|actress(?:es)?|celebrit(?:y|ies)|singers?|albums?|songs?|concerts?|oscars?|grammys?|big\sboss|finale|episode
     |viral|instagram|tik\s?tok|facebook|twitter|tweets?|tweeted|youtubers?|influencers?|netizens|memes?|trolled|hashtags?|social\smedia
@@ -98,6 +119,7 @@ _AWAY = re.compile(r"\b(?:police|cops?|troops|protests?|protesters?|(?<!lightnin
 _BURNT_ALIVE = re.compile(r"\b(?:burn(?:t|ed)\s(?:alive|to\sdeath)|charred\sto\sdeath)\b", re.I)
 # A fire in which many people died. A crash that ends in flames is another kind of story.
 MANY_DEAD = 10
+SOME_DEAD = 3                       # in a fire on the land: one with fewer deaths has to be large by another word
 _NUMBERS = {name: 10 + n for n, name in enumerate("ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split())} | {"dozens": 24, "scores": 40, "hundreds": 200}
 _N = rf"(\d{{1,3}}(?:,\d{{3}})*|{'|'.join(_NUMBERS)})"
 _WHO = r"(?:\s(?:(?:of|more|other|young|elderly|migrant|factory|hotel|newborn)\s)*(?:people|persons?|workers?|labourers?|patients?|students?|pupils?|children|kids|babies|newborns|infants|women|men|girls|boys|guests?|tourists?|residents?|villagers?|family\smembers|members|devotees|pilgrims|prisoners|inmates|migrants|passengers|firefighters?|others))?"
@@ -134,7 +156,8 @@ def hectares_in(text: str) -> float | None:
 
 def _many(text: str) -> bool:
     """Whether a text counts at least ten fires."""
-    return any(not number[0].isdigit() or int(number.replace(",", "")) >= 10 for number in _COUNT.findall(text) if not re.fullmatch(r"(?:19|20)\d\d", number))
+    counts = [number for groups in _COUNT.findall(text) for number in groups if number and not re.fullmatch(r"(?:19|20)\d\d", number)]
+    return any(not number[0].isdigit() or int(number.replace(",", "") or 0) >= 10 for number in counts)
 
 
 def deaths_in(text: str) -> int:
@@ -144,39 +167,38 @@ def deaths_in(text: str) -> int:
 
 
 def large_fire_in(headline: str, text: str = "") -> int:
-    """0 for what is left out, 1 for a fire in buildings that killed many, and for a large fire on the land 2 when the story
-    speaks of many fires, and 3 when it says how large it is."""
+    """0 for what is left out, 1 for a fire in buildings that killed many, 2 for fires on the land and the climate, nature or the
+    air, 3 for a large fire on the land, and 4 for a large one that did harm to the climate, nature or the air."""
     headline, text = plain(headline), plain(text)
-    whole = f"{headline}. {text}"
+    whole, dead = f"{headline}. {text}", deaths_in(f"{headline}. {text}")
     burnt = fire_in(headline) or bool(_BURNT_ALIVE.search(headline))
-    if not burnt or OFF.search(headline) or _OFFICE.search(headline):
+    if not burnt or OFF.search(headline) or _OFFICE.search(headline) or _MONEY.search(headline) or _FUEL.search(headline):
         return 0
-    area, wild = hectares_in(whole), bool(WILD.search(headline))
+    area, dump = hectares_in(whole), bool(LANDFILL.search(headline))
+    wild = dump or bool(WILD.search(headline))
     # Large fires in America have names, such as the Dixie Fire, and then the description says what burns.
-    if wild or (not _BUILT.search(headline) and (WILD.search(text) or (area or 0) >= ENOUGH)):
-        said = _many(headline) or bool(_LARGE.search(headline)) or deaths_in(headline) > 0
-        if _AWAY.search(headline) and not (wild and said):
+    if wild or (not _BUILT.search(headline) and dead < MANY_DEAD and (WILD.search(text) or LANDFILL.search(text) or (area or 0) >= ENOUGH)):
+        said = _many(headline) or bool(_LARGE.search(headline)) or deaths_in(headline) >= SOME_DEAD
+        if (_AWAY.search(headline) and not (wild and said)) or _FELL.search(headline) or (not said and _FUEL.search(text)):
             return 0
-        if area is not None:
-            return 3 if area >= ENOUGH else 0
-        if _TALK.search(headline):
-            return 0
-        if said or _many(whole):
-            return 3
-        if _SMALL.search(headline):
-            return 0
-        return 3 if _LARGE.search(text) else 2 if SEVERAL.search(headline) else 0
-    if _AWAY.search(headline) or _CRASH.search(headline) or _TALK.search(headline):
+        linked = _WILDLIFE.search(headline) or (_CLIMATE.search(headline) and not _NO_CLIMATE.search(headline))
+        linked = linked and not _SMALL.search(headline) and not re.search(r"\b(?:no|not|without)\b", headline, re.I)
+        if area is not None and (area < ENOUGH or not _TALK.search(headline)):
+            return (4 if linked else 3) if area >= ENOUGH else 0
+        if _TALK.search(headline) or not (said or _many(whole) or (_LARGE.search(text) and not _SMALL.search(headline))):
+            return 2 if linked and wild and not dump else 0
+        return 4 if linked else 3
+    if _CRASH.search(headline) or _TALK.search(headline):
         return 0
-    return 1 if deaths_in(whole) >= MANY_DEAD else 0
+    return 1 if dead >= MANY_DEAD else 0
 
 
 def may_be_large(words: str) -> bool:
     """Whether the page behind an address is worth opening, by the words of the address: its headline often says more."""
     words = plain(words)
-    if not (fire_in(words) or _BURNT_ALIVE.search(words)) or OFF.search(words) or _OFFICE.search(words):
+    if not (fire_in(words) or _BURNT_ALIVE.search(words)) or any(rule.search(words) for rule in (OFF, _OFFICE, _MONEY, _FUEL, _FELL)):
         return False
-    return bool(WILD.search(words)) or not _BUILT.search(words) or bool(re.search(r"\b(?:kill\w*|dead|die[ds]?|deaths?|toll|charred|alive|perish\w*|lives|massive|huge|major|deadly|tragedy|horror)\b", words, re.I))
+    return bool(WILD.search(words) or LANDFILL.search(words)) or not _BUILT.search(words) or bool(re.search(r"\b(?:kill\w*|dead|die[ds]?|deaths?|toll|charred|alive|perish\w*|lives|massive|huge|major|deadly|tragedy|horror)\b", words, re.I))
 
 
 @once(1)

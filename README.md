@@ -195,7 +195,7 @@ The pages fit a laptop, a tablet and a phone, upright and sideways. The address 
 
 The map shows streets from OpenStreetMap and satellite pictures from NASA and Sentinel-2, all free and without a key. Roads, rivers, borders and names are the same in Normal and Satellite; only what lies under them changes. With a free key of your own, close views in Satellite use [MapTiler's sharper pictures](#sharper-satellite-pictures-optional).
 
-On the page of a day, the weather and the news belong to the place that you chose, anywhere on Earth. If you asked for a time, the weather of that hour comes first. The news is only about large fires in that place: a forest, grass, crop or peat fire of at least 100 hectares, or one that its story describes as large, and a fire in buildings in which at least ten people died. Fires listed by NASA and Copernicus come first, then newspapers. Politics, crime, heat and drought are left out. [The whole rule](docs/data.md#news-of-a-day). Each has its link. What is in another language is translated and marked. When there is no such story, the page says so, and shows none from somewhere else.
+On the page of a day, the weather and the news belong to the place that you chose, anywhere on Earth. If you asked for a time, the weather of that hour comes first. The news is only about large fires in that place: a forest, grass, crop or peat fire of at least 100 hectares, a burning landfill, or a fire that its story describes as large, a fire in buildings in which at least ten people died, and what fires on the land do to the climate, the air and wildlife. Fires listed by NASA and Copernicus come first, then newspapers. Small fires, fires that became fewer, a lack of gas, cooking with wood, money, politics, crime, and heat without a fire are left out. [The whole rule](docs/data.md#news-of-a-day). Each has its link. What is in another language is translated and marked. When there is no such story, the page says so, and shows none from somewhere else.
 
 ### The region report
 
@@ -442,6 +442,8 @@ The newest day comes first.
 - **Added:** on One scale, the reason below every missing figure of a satellite: not measuring yet, stopped, not loaded yet, no fire there, or too few shared days
 - **Removed:** the button Copy link and its part of the tour. The address in the browser still holds the place and the dates
 - **Fixed:** fires in Scotland, America and Australia passed as news from India, because a district of Sikkim is called South and a town in Karnataka is called Hassan
+- **Changed:** the rule for news is stricter: no small fire, no fire that went down, no lack of gas, no cooking with wood, no money. Burning landfills, harmed wildlife, smoke of wildfires and their link to the climate are in, and large fires that harm nature come first
+- **Fixed:** a headline made from an address no longer shows a number that lost its decimal point
 - **Fixed:** a very large drawn area shows an even part of its hot spots, where it showed an error
 - **Fixed:** the waiting line for many visitors also keeps its limit on Python 3.10 and 3.11
 - **Added:** a button that saves a chart, or the calendar of all days, as a picture with its title, place, colours and source

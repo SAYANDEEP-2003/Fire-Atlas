@@ -187,9 +187,9 @@ def test_a_slow_search_does_not_hold_the_page(sources, monkeypatch):
 def test_stories_in_other_languages_are_judged_and_shown_in_english(sources):
     sources.search = [article("Incendios forestales en el Perú", 1, "Spanish", "Peru"), article("Unbekanntes Feuer", 2, "German"), article("Elecciones en Perú", 3, "Spanish")]
     sources.pages["https://www.paper1.example/story"] = (None, "Los incendios siguen")
-    sources.english = {"Incendios forestales en el Perú": "Forest fires in Peru", "Elecciones en Perú": "Elections in Peru", "Los incendios siguen": "The fires go on"}
+    sources.english = {"Incendios forestales en el Perú": "Massive forest fires in Peru", "Elecciones en Perú": "Elections in Peru", "Los incendios siguen": "The fires go on"}
     items = sources.get("Peru", None)["items"]
-    assert [(item["title"], item["translated_from"], item["summary"]) for item in items] == [("Forest fires in Peru", "Spanish", "The fires go on")]
+    assert [(item["title"], item["translated_from"], item["summary"]) for item in items] == [("Massive forest fires in Peru", "Spanish", "The fires go on")]
     sources.english = {}
     news._chosen.kept.clear()
     assert sources.get("Peru", None)["why"] == "not in English"
@@ -253,3 +253,21 @@ def test_a_slow_file_does_not_hold_the_page(sources, monkeypatch):
     assert first["unfinished"] and first["why"] == "busy"
     time.sleep(1.2)
     assert sources.get()["available"] and not sources.get()["unfinished"]
+
+
+def test_six_stories_that_were_shown_for_india_in_march_2026(sources):
+    """Restaurants that cook with wood, two small fires, protests and money are no large fires. The fire in East Siang is one."""
+    titles = ["Wood fires are replacing gas stoves in Indian restaurants due to the LPG crisis. But how conducive is it?", "2 forest fire incidents reported in Pune hills; authorities suspect man-made fire in Bopdev",
+              "Maharashtra Environment Crisis | SGNP Forest Fire, Thane Metro Tree Cutting & Tadoba Protest", "Govt released Rs 4,237 crore to curb stubble burning; Punjab, Haryana record over 90% drop in farm fires", "Govt Funds Cut Stubble Burning 90 % in Punjab , Haryana",
+              "IAF drops 1.62 lakh litres of water to douse forest fire in East Siang district of Arunachal Pradesh"]
+    sources.search = [article(title, n + 1) for n, title in enumerate(titles)]
+    assert [item["title"] for item in sources.get("India", None)["items"]] == titles[5:]
+
+
+@pytest.mark.parametrize(("address", "words"), [
+    ("iaf-drops-1-62-lakh-litres-of-water-to-douse-forest-fire/articleshow/129481.cms", "Iaf drops litres of water to douse forest fire"),
+    ("iaf-drops-1-2l-litres-of-water-to-douse-forest-fire", "Iaf drops litres of water to douse forest fire"),
+    ("iaf-drops-1-litres-of-water-to-douse-forest-fire", "Iaf drops litres of water to douse forest fire"),
+    ("forest-fire-kills-12-in-odisha-village-123456", "Forest fire kills 12 in odisha village")])
+def test_a_number_that_an_address_broke_is_left_out(address, words):
+    assert news._spelled(f"https://paper.example/india/{address}") == words

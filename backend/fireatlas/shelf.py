@@ -16,7 +16,7 @@ from pathlib import Path
 from fireatlas.config import get_settings
 
 log = logging.getLogger("fireatlas")
-RULE = 2                                    # goes up when the rule for the news changes, and then everything kept before is thrown away
+RULE = 3                                    # goes up when the rule for the news changes, and then everything kept before is thrown away
 MOST = {"day": 1500, "search": 6000}        # about 300 MB and 60 MB at the most
 
 
