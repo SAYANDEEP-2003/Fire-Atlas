@@ -1,14 +1,20 @@
 # Fire Atlas
 
-**NASA fire hot spots from MODIS and VIIRS on one common scale, from November 2000 to today.**
+**NASA fire hot spots from MODIS and VIIRS on one common scale, from November 2000 to today, for the whole Earth.**
 
-Fire Atlas takes the fire hot spots of two kinds of NASA sensor and turns them into one continuous record. You can then ask whether a month really had more fire than usual, and get an answer that does not depend on which satellite was looking.
+[![Website](https://img.shields.io/badge/website-live-e8692a)](https://fire-atlas-chi.vercel.app)
+[![Checks](https://github.com/SAYANDEEP-2003/Fire-Atlas/actions/workflows/ci.yml/badge.svg)](https://github.com/SAYANDEEP-2003/Fire-Atlas/actions/workflows/ci.yml)
+[![Data: NASA FIRMS](https://img.shields.io/badge/data-NASA%20FIRMS-0b3d91)](https://firms.modaps.eosdis.nasa.gov/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f)](LICENSE)
 
+![Home of Fire Atlas: the Earth, and the words Fire seen from space, counted on one scale](docs/images/home.webp)
+
+Was this month's fire really unusual, or did only the satellite change? Fire Atlas turns the hot spots of four satellites and two kinds of camera into one continuous record. It then answers that question for any country, state or area that you draw, for every day since 1 November 2000.
+
+- **Open it:** <https://fire-atlas-chi.vercel.app>. There is nothing to install and no account.
 - **Challenge:** [NASA Space Apps 2026](https://www.spaceappschallenge.org/), "Harmonization of MODIS and VIIRS Hot Spots"
-- **Website:** <https://fire-atlas-chi.vercel.app>
-- **Data:** [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/)
-- **Needs:** Python 3.10 or newer and PostgreSQL. No Docker.
-- **Status:** Complete. It runs on your computer and on a public server.
+- **Made by:** Sayandeep Biswas, Team Beyond Gravity
+- **Status:** complete. The website is live, and new NASA data arrives by itself every few hours.
 
 > A hot spot is one satellite observation, not one fire. A big fire gives many hot spots, and clouds hide some.
 
@@ -16,33 +22,81 @@ Fire Atlas takes the fire hot spots of two kinds of NASA sensor and turns them i
 
 ## Table of contents
 
-1. [Why this project](#why-this-project)
-2. [What the challenge asks](#what-the-challenge-asks)
-3. [How it works](#how-it-works)
-4. [The data](#the-data)
-5. [The common scale](#the-common-scale)
-6. [How the scale is tested](#how-the-scale-is-tested)
-7. [What "usual" means](#what-usual-means)
-8. [Fire seasons](#fire-seasons)
-9. [The pages](#the-pages)
-10. [Tech stack](#tech-stack)
-11. [Folder structure](#folder-structure)
-12. [Run it locally](#run-it-locally)
-13. [API](#api)
-14. [Security](#security)
-15. [Limitations](#limitations)
-16. [What comes next](#what-comes-next)
-17. [Changes by date](#changes-by-date)
-18. [Credits](#credits)
-19. [License](#license)
+**See it**
+
+1. [Fire Atlas in one minute](#fire-atlas-in-one-minute)
+2. [The problem in one picture](#the-problem-in-one-picture)
+3. [What the challenge asks](#what-the-challenge-asks)
+4. [What makes it different](#what-makes-it-different)
+5. [The website, page by page](#the-website-page-by-page)
+6. [The flame that answers questions](#the-flame-that-answers-questions)
+7. [The tour](#the-tour)
+8. [On a phone](#on-a-phone)
+
+**Understand it**
+
+9. [How it works](#how-it-works)
+10. [The data](#the-data)
+11. [The common scale](#the-common-scale)
+12. [How exact it is](#how-exact-it-is)
+13. [What "usual" means](#what-usual-means)
+14. [Fire seasons](#fire-seasons)
+15. [Weather, news and likely reasons](#weather-news-and-likely-reasons)
+16. [Limitations](#limitations)
+
+**Build it**
+
+17. [Tech stack](#tech-stack)
+18. [Architecture of the live website](#architecture-of-the-live-website)
+19. [Folder structure](#folder-structure)
+20. [Run it locally](#run-it-locally)
+21. [API](#api)
+22. [Tests](#tests)
+23. [Security](#security)
+
+**About it**
+
+24. [Questions and answers](#questions-and-answers)
+25. [What comes next](#what-comes-next)
+26. [Changes by date](#changes-by-date)
+27. [Credits](#credits)
+28. [License](#license)
 
 ---
 
-## Why this project
+## Fire Atlas in one minute
+
+1. **Choose a place and a time.** Any country, state, rectangle, drawn shape, or a latitude and a longitude.
+2. **Read one sentence.** It says whether that month had more fire than usual, less, or about the same, on a scale that is fair to every year.
+3. **Look closer.** Fly from the whole globe down to single hot spots between streets and buildings.
+4. **Open a day.** See where it burned, at what hour, how it ranks among all days since 2000, the weather, the likely reason, and large fires in the news.
+5. **Ask the flame.** A small chatbot explains the day in simple words, in your language.
+6. **Take it with you.** Four tables for Excel and an illustrated report of your region as a PDF.
+
+| | |
+|---|---|
+| ![Overview: is this month unusual?](docs/images/overview.webp) | ![Map: a year of fire on the whole Earth](docs/images/map-world.webp) |
+| **Overview:** the answer in one sentence | **Map:** a year of fire on the whole Earth |
+| ![Calendar: every day of the record](docs/images/calendar.webp) | ![A day, with the flame that answers questions](docs/images/flame.webp) |
+| **Calendar:** every day since 2000, one row per year | **A day:** with the flame that answers questions |
+
+All pictures here were taken from the live website on December 31, 2026, with NASA's data. Most of them show Punjab in India in the autumn of 2020, when MODIS and VIIRS still passed at nearly the same hour.
+
+## The problem in one picture
 
 MODIS has reported fires from space since November 2000, and VIIRS since January 2012. VIIRS has smaller pixels (375 m against 1 km) and sees smaller fires, so it reports several times as many hot spots for the same burning.
 
-Put the two records together and fire seems to explode in 2012, when only the sensor changed. Drop one of them and you lose either the long history or the recent years.
+Put the two records together and fire seems to explode in 2012, and again in 2018, when only new satellites joined. Drop one of them and you lose either the long history or the recent years.
+
+![Hot spots of each year: added together the count jumps when VIIRS joins, and on one scale it does not](docs/images/one-scale.svg)
+
+The whole world, read from the live website on December 31, 2026. Only years whose twelve months are complete are drawn.
+
+| From 2011 to 2013 | Change |
+|---|---:|
+| MODIS and VIIRS added together | **+372%** |
+| MODIS alone | −10% |
+| Fire Atlas, on one scale | **−10%** |
 
 Fire Atlas was built to answer one question: **how do you compare 26 years of fire when the sensor changed halfway?**
 
@@ -61,6 +115,173 @@ Fire Atlas was built to answer one question: **how do you compare 26 years of fi
 | Analytics and visualizations to download | CSV files, a region report as PDF, and a button that saves a chart as a picture |
 | A CSV file of the hot spots | Downloads |
 | Colours that everyone can read | Every ramp goes steadily from dark to bright, and the map also has Viridis and Cividis. Charts can be switched to their numbers |
+
+## What makes it different
+
+| Question | The short way | What Fire Atlas does |
+|---|---|---|
+| How is VIIRS turned into MODIS? | One ratio for the whole world | A factor for each satellite, 2° zone, month, and day or night pass, steadied where there is little fire |
+| How is it known to be right? | It looks smooth | Each year is left out and predicted, and compared with what MODIS saw. Two simpler methods take the same test beside it |
+| How sure is it for a small area? | One figure for everything | The error is given for a country and for squares of 2°, 1°, 0.5° and 0.25°, with the part that is chance alone |
+| What about the years at both ends? | Left out, or left to jump | Terra's lonely years before July 2002 are raised, and MODIS stops leading after 2022, when its satellites drift |
+| What if a satellite was silent? | A quiet week looks like no fire | The other satellites show the gap, and those days are left out |
+| Is an empty day a day without fire? | Often shown as zero | Unknown stays unknown, and below every dash stands its reason |
+| Where does it work? | One country or region | 245 countries, their states, and any shape you draw |
+| How far does it go down? | A map of squares | A globe, a honeycomb, and every single hot spot on a street map or a satellite picture |
+| Who can read it? | Experts | One plain sentence comes first, charts after it. A tour explains every button, and a chatbot answers questions |
+
+## The website, page by page
+
+Every list can be typed into as well as picked from, dates too: "Ind" finds India, and "5 Mar 2024" is a date. The area that you study goes with you from page to page, also one that you drew. The address in the browser holds the place and the dates, so it opens the same view again later.
+
+### Home
+
+![Home: every day of the record as one ring for each year](docs/images/home-ring.webp)
+
+Home tells the story in six scenes that move as you scroll: four satellites, two cameras, one fire with two different counts, and how they become one scale. It ends in a ring that holds **every day of the whole world's record**. Each circle is a year and each small light is a day. The brighter it is, the more fire. New days join it as they arrive.
+
+At the end you choose a country and a month, or a region, a day and an hour, and press **Run Fire Atlas**.
+
+| ![Home: everything goes on one scale](docs/images/home-scale.webp) | ![Home: choose where and when](docs/images/home-ask.webp) |
+|---|---|
+| How two cameras become one scale | Choose where and when |
+
+### Overview
+
+![Overview: one sentence says whether the month was unusual](docs/images/overview.webp)
+
+The first thing on this page is a sentence, such as "more fire than usual", for the last month of your dates. Around it:
+
+- a globe with the fire on it, and the place on a map
+- the same month in every other year as dots, so you see at once where this one stands
+- the counts of MODIS, of VIIRS and on one scale
+- every year since 2000, with the days on which each new satellite joined, and in one sentence whether fire rises, falls, or only varies by chance
+- a note where fires may have burned after VIIRS had passed, so that a low count is not read as less fire
+
+If the month is still running, its first days are compared with the same first days of other years.
+
+### Map
+
+![Map: fire as a honeycomb over northern India](docs/images/map-honeycomb.webp)
+
+From far away fire is a soft glow on the globe. Closer it becomes a honeycomb, and close by you see single hot spots between rivers, towns, streets and buildings.
+
+- **Three ways to look:** Density, Against usual, and Hot spots.
+- **Your own area:** draw a rectangle or a polygon, or type a latitude and a longitude. In Hot spots every hot spot inside it appears, month by month, for MODIS, VIIRS or both.
+- **A year in motion:** press play and watch the months go by.
+- **Normal or Satellite:** streets from OpenStreetMap, or pictures from space with the same roads, borders and names on top.
+- **Layers:** three colour ramps, two of them made for colour-blind readers, and an outline of places that burn all year.
+- **Click any fire** to read its time, satellite, power, confidence, and what it counts for on the common scale.
+
+Only the side of the globe that faces you is loaded, and more of a region as you zoom in.
+
+| ![Map: single hot spots in a drawn area](docs/images/map-hotspots.webp) | ![Map: the same hot spots on a satellite picture](docs/images/map-satellite.webp) |
+|---|---|
+| Every hot spot in an area that was drawn | The same place in Satellite |
+
+### Calendar
+
+![Calendar: one row per year, one tile per day](docs/images/calendar.webp)
+
+Every day of the record is one tile. Each row is a year, so a fire season stands out as a bright band, and a year that burned early or late is easy to see. Colours show either how much burned, or how each day compares with the same two weeks of all other years.
+
+Click a year and it opens below: its **fire season** with start, peak and end, its **twelve months**, a month in detail, and all its days. Click a day and it opens on a page of its own.
+
+| ![Calendar: one year with its fire season and its months](docs/images/calendar-year.webp) |
+|---|
+| One year, with its fire season and its months |
+
+### A day
+
+![The page of a day: its rating and where it burned](docs/images/day.webp)
+
+A page to read, for any day since November 2000:
+
+- **The rating,** from Very low to Very high, against every other day of the record in this place
+- **Where it burned,** on a map and by state, and the strongest hot spot
+- **What each camera saw:** the same day counted by MODIS, by VIIRS and on one scale
+- **Why it stands out:** its rank in the month, in the year, and among the same date of all years
+- **At what hours** the satellites saw fire, in your time zone
+- **The weather** where it burned most, against what is usual there
+- **The likely reason,** such as crop burning or forest fire, always marked as a guess
+- **Large fires in the news** of this place in those days, from NASA, Copernicus and newspapers, in English, each with its link
+
+| ![A day: the weather, the likely reason and the news](docs/images/day-weather.webp) |
+|---|
+| The weather, the likely reason and the large fires in the news: India on April 21, 2016 |
+
+### Compare
+
+![Compare: two months side by side](docs/images/compare.webp)
+
+Two months, two years, two date ranges or two places side by side, or one month against its usual. Each side chooses its own place and dates. One sentence says which side had more fire, another how sure that is, and the bars show it for MODIS, for VIIRS and on one scale.
+
+### One scale
+
+![One scale: the four satellites and how they are joined](docs/images/scale.webp)
+
+This page opens the engine. Choose Terra, Aqua, Suomi NPP or NOAA-20 to see what each one adds, when it was launched, when its fire record begins, and that two of them have stopped: Suomi NPP after 1 November 2026, and Terra after 30 November 2026. Below stand the test of the scale, the error for each size of area, and the whole record as one line. Where a figure is missing, the reason stands below the dash.
+
+| ![One scale: how exact it is](docs/images/scale-test.webp) |
+|---|
+| How exact the scale is, by size of area |
+
+### Downloads
+
+![Downloads: six files that are ready](docs/images/downloads.webp)
+
+Six files for your place and dates: months, days, usual months and every single hot spot as CSV, a text that explains every column, its unit, its error and how to cite it, and the region report as PDF. Their names hold the place and the dates. They are prepared while you read. A line beside **Files** says when all of them are ready, and each shows its size.
+
+Charts on every page have a button that saves them as a picture, with title, place, colours and source, and many can be switched to their numbers.
+
+### The region report
+
+Choose a country, a state or an area of your own and up to twelve months. Fire Atlas then draws a PDF that anyone can read: where it burned and when, the busiest places from close by, the fire season, every day, each month against its usual, the strongest hot spots, places that burn all year, and every year since 2000. MODIS, VIIRS and the common scale stand side by side.
+
+## The flame that answers questions
+
+![The flame has answered a question about a day](docs/images/flame.webp)
+
+A small flame sits at the bottom right of the page of a day. It is a chatbot, drawn by us. It waves, falls asleep when nobody comes, looks things up on its laptop, and speaks its answer word by word.
+
+- **It explains the day** in simple words or in detail, only from the figures on that page.
+- **It knows Fire Atlas,** NASA's fire data, MODIS and VIIRS, and says how the scale is made.
+- **It understands your language.** Type, or press the microphone and speak when it says Listening. Nothing is sent before you press send.
+- **It stays with fire.** Other questions it turns down in a friendly way.
+- **It is careful.** It never sees who you are, and it says that it can make mistakes, so check its answers.
+
+The answers come from an open model that runs at Groq. The key stays on the server and never reaches a browser.
+
+## The tour
+
+![The tour explains the tools of the map](docs/images/tour.webp)
+
+A first visitor needs no manual. The tour starts on Home and lights up one thing after the other, in **36 short stops** and nine parts. Each part can be opened by itself, and a click beside the card ends it.
+
+| Part | What it explains |
+|---|---|
+| Start | What Fire Atlas is, the tabs, and how to choose a place and a time |
+| Overview | The boxes for place and dates, the answer in one sentence, the same month in other years, and the three counts |
+| Map | The three ways to look, zooming, every tool, drawing an area, Layers, the months, the legend, and where the map comes from |
+| Calendar | The years, the slider, a month, a date |
+| A day | The rating, where it burned, what each camera saw, the weather, the likely reason, the news |
+| The flame | How to ask, by typing or speaking |
+| Compare | What can be compared, side A and side B, the answer |
+| One scale | The four satellites, and how they become one |
+| Downloads | The six files |
+
+## On a phone
+
+The pages fit a laptop, a tablet and a phone, upright and sideways. On a phone, the tools of the map fold to their pictures, a swipe turns the year, and the flame leans out of the way while you read.
+
+<p>
+<img src="docs/images/phone-overview.webp" alt="Overview on a phone" width="200">
+<img src="docs/images/phone-map.webp" alt="Map on a phone" width="200">
+<img src="docs/images/phone-calendar.webp" alt="Calendar on a phone" width="200">
+<img src="docs/images/phone-day.webp" alt="A day on a phone" width="200">
+</p>
+
+---
 
 ## How it works
 
@@ -140,7 +361,7 @@ One more satellite makes the estimate steadier. It does not add fires.
 
 [The method in full](docs/method.md) has the details and the sources.
 
-## How the scale is tested
+## How exact it is
 
 Each year is left out in turn. The factors are made from the other years and turn the left-out year's VIIRS hot spots into MODIS-equivalent ones. The result is compared with what MODIS reported that year. Two simpler methods get the same test: one ratio for every place and month, and no conversion.
 
@@ -158,7 +379,31 @@ Three things go further than one figure for a whole country:
 
 When a month differs from usual, Fire Atlas also says whether the difference is larger than the error of the scale for an area of that size.
 
-The automatic tests run this on the made-up data, where the right answer is known. **No accuracy figure for real fires is given here yet**, because it has to be measured on imported NASA data. The `accuracy` command measures it for the country that you name.
+### Measured on NASA's data
+
+This is the typical monthly error, read from the live website on December 31, 2026. It covers the whole world, on years that the scale had not seen. Lower is better. The figures change a little when more years are loaded and when NASA corrects its data.
+
+**VIIRS on Suomi NPP**, tested on 11 years, 2012 to 2022:
+
+| Size of area | Fire Atlas | One ratio everywhere | Pixel area only | Chance alone, about |
+|---|---:|---:|---:|---:|
+| A whole country | **6.2%** | 19.0% | 42.1% | 0.9% |
+| 2° square, about 220 km | **13.2%** | 27.4% | 46.1% | 3.9% |
+| 1° square, about 110 km | **19.1%** | 31.4% | 48.1% | 6.8% |
+| 0.5° square, about 55 km | **26.2%** | 36.9% | 51.0% | 11.4% |
+| 0.25° square, about 28 km | **36.0%** | 44.9% | 55.4% | 18.8% |
+
+**VIIRS on NOAA-20**, tested on 5 years, 2018 to 2022:
+
+| Size of area | Fire Atlas | One ratio everywhere | Pixel area only | Chance alone, about |
+|---|---:|---:|---:|---:|
+| A whole country | **7.0%** | 19.2% | 42.6% | 0.9% |
+| 2° square, about 220 km | **14.5%** | 27.9% | 46.7% | 4.0% |
+| 1° square, about 110 km | **20.4%** | 32.2% | 48.8% | 6.8% |
+| 0.5° square, about 55 km | **27.6%** | 37.8% | 51.8% | 11.5% |
+| 0.25° square, about 28 km | **37.2%** | 45.8% | 56.2% | 18.8% |
+
+The automatic tests run the same on made-up data, where the right answer is known. The `accuracy` command measures it for the country that you name.
 
 ## What "usual" means
 
@@ -174,40 +419,27 @@ A season is a run of dates on which more burns than the year's average pace. A p
 
 For each year, the season starts when a tenth of its fire has happened, ends when nine tenths have, and peaks in its busiest week. Fire Atlas gives the usual dates, how much they vary, and every single year.
 
-## The pages
+## Weather, news and likely reasons
 
-| Page | What it shows |
-|---|---|
-| Home | How two sensors become one record, told in scenes that move as you scroll. At the end you choose a country and a month, or take [the tour](#the-tour) |
-| Overview | Whether the last month had more fire than usual, a globe with the fire on it, the place on a map, and every year on one scale |
-| Map | The whole Earth. From far away fire is a soft glow, closer it becomes a honeycomb, and close by you see single hot spots between streets and buildings. Draw an area to see every hot spot in it, month by month |
-| Calendar | One year at a time. A month opens its days, and a day opens a page of its own |
-| A day | A page to read: the rating of the day, where it burned and at what hours, how it compares with other years, likely reasons, the weather, the news, and [a flame that explains the page](#the-flame-on-the-page-of-a-day-optional) |
-| Compare | Two months, years, date ranges or places side by side, or a month against its usual |
-| One scale | How MODIS and VIIRS become one record, how exact that is, and when each satellite was launched and began its fire record |
-| Downloads | The numbers as CSV files, and a [region report](#the-region-report): an illustrated PDF of about 12 pages. All six files, one of them with the meaning of every column and the way to cite NASA, are prepared while you read and open together, each with its size |
+Figures alone do not tell what happened. So the page of a day adds three things, each with its source.
 
-Every list can be typed into as well as picked from, dates too: "Ind" finds India, and "5 Mar 2024" is a date. The area that you study goes with you from page to page, also one that you drew.
+- **Weather.** Temperature, rain, moisture and wind where it burned most, from [NASA POWER](https://power.larc.nasa.gov/), with [Open-Meteo](https://open-meteo.com/) as the second source. If you asked for an hour, the weather of that hour comes first.
+- **News.** Only large fires in the chosen place, and what they do to the climate, the air and wildlife. That means a forest, grass, crop or peat fire of at least 100 hectares, a burning landfill, a fire that its story describes as large, or a fire in buildings in which at least ten people died. Fires listed by NASA (EONET) and Copernicus come first, then newspapers. Small fires, fires that became fewer, politics, crime and money are left out. Headlines in other languages are translated and marked. When there is no such story, the page says so, and it shows none from somewhere else. [The whole rule](docs/data.md#news-of-a-day)
+- **Likely reasons.** Crop burning, forest fire, peat or grassland, from the place and the month. Satellites see heat and not its cause, so this is always called a guess.
 
-Charts have a button that saves them as a picture, with title, place, colours and source. To choose an area of your own, draw it on the map, or open Layers there and type a latitude and a longitude.
+## Limitations
 
-The pages fit a laptop, a tablet and a phone, upright and sideways. The address of a page in the browser holds the place and the dates, so it opens the same view again later.
+- **Observations, not fires.** Hot spots do not measure how much land burned.
+- **The hour of the pass.** After 2022, the common scale follows VIIRS, which looks in the early afternoon and at night. If people begin to burn later in the day, VIIRS misses those fires, and one scale falls although the burning goes on. This has happened in Punjab: crop fires peaked between 1 and 2 PM until 2021, and after 4 PM in recent years ([Jethva 2026](https://www.mdpi.com/2072-4292/18/10/1506)). MODIS on Aqua has drifted to about 4 PM there and sees some of them ([NASA](https://science.nasa.gov/earth/earth-observatory/aqua-satellite-eyes-punjab-fires/)). For Punjab on November 8, 2026, the website shows 1,407 hot spots of MODIS and about 77 on one scale. So a "less than usual" there in recent years means fewer hot spots at the hour of the pass. It does not prove less burning. When MODIS stands far above one scale, look at both.
+- **Clouds and smoke** hide fires from both sensors, and days without a satellite pass are not corrected.
+- **The accuracy** is measured against MODIS, which is the yardstick here and not the truth. MODIS misses small fires and fires under cloud. The test ends in 2022, so it does not show the effect of a new hour of burning.
+- **Steady heat** such as gas flares and steel works is in the data and is not removed. The map can outline places that burn all year.
+- **Small areas** are less certain than large ones. In single map cells, most of the error is chance.
+- **Fire power** is kept as reported. Only the counts are put on one scale.
+- **NOAA-21** (VIIRS since 2023) is not used, because it never flew beside MODIS while MODIS was stable.
+- **The newest months** are near-real-time data and less exact until NASA replaces them.
 
-The map shows streets from OpenStreetMap and satellite pictures from NASA and Sentinel-2, all free and without a key. Roads, rivers, borders and names are the same in Normal and Satellite; only what lies under them changes. With a free key of your own, close views in Satellite use [MapTiler's sharper pictures](#sharper-satellite-pictures-optional).
-
-On the page of a day, the weather and the news belong to the place that you chose, anywhere on Earth. If you asked for a time, the weather of that hour comes first. The news is only about large fires in that place: a forest, grass, crop or peat fire of at least 100 hectares, a burning landfill, or a fire that its story describes as large, a fire in buildings in which at least ten people died, and what fires on the land do to the climate, the air and wildlife. Fires listed by NASA and Copernicus come first, then newspapers. Small fires, fires that became fewer, a lack of gas, cooking with wood, money, politics, crime, and heat without a fire are left out. [The whole rule](docs/data.md#news-of-a-day). Each has its link. What is in another language is translated and marked. When there is no such story, the page says so, and shows none from somewhere else.
-
-### The region report
-
-Choose a country, a state or an area of your own and up to twelve months. Fire Atlas then draws a PDF that anyone can read: where it burned and when, the busiest places from close by, the fire season, every day, each month against its usual, the strongest hot spots, places that burn all year, and every year since 2000. MODIS, VIIRS and the common scale stand side by side.
-
-### The tour
-
-The tour begins on Home and explains the whole website to a first visitor in nine short parts: every page, every button of the map, and the flame. Each part can be opened by itself.
-
-### Many visitors at once
-
-The server is small, so it works on a few questions at a time and lets the others wait a moment. When the same question comes from many visitors, it is worked out once. A full line gets the answer "busy" with a time to come back, and the page then asks again by itself. On a copy of the website with made-up fires, 150 visitors who all came in the same second got all of their 1,800 answers, half of them in a tenth of a second.
+---
 
 ## Tech stack
 
@@ -227,6 +459,30 @@ The server is small, so it works on a few questions at a time and lets the other
 | Data server | Ubuntu on Azure, Caddy, systemd |
 | Website | Vercel |
 | Tests and checks | pytest, Ruff, GitHub Actions |
+
+## Architecture of the live website
+
+```mermaid
+flowchart LR
+    V["Visitors"] -- "pages" --> X["Vercel"]
+    V -- "questions" --> C["Caddy, https"]
+    subgraph S["One small Ubuntu server on Azure"]
+      C --> W["Website<br/>may only read"]
+      C --> O["Weather, news and the flame<br/>may only go out"]
+      W --> P[("PostgreSQL")]
+      W --> R[("Redis")]
+      I["Import<br/>every three hours"] --> P
+    end
+    N["NASA FIRMS"] --> I
+```
+
+- The **pages** stand on Vercel, and one small server holds the data and answers their questions.
+- It takes every push to `main` by itself, and goes back to the version before if the new one does not start.
+- [The public server](docs/server.md) describes how it is set up and looked after.
+
+### Many visitors at once
+
+The server is small, so it works on a few questions at a time and lets the others wait a moment. When the same question comes from many visitors, it is worked out once. A full line gets the answer "busy" with a time to come back, and the page then asks again by itself. On a copy of the website with made-up fires, 150 visitors who all came in the same second got all of their 1,800 answers, half of them in a tenth of a second.
 
 ## Folder structure
 
@@ -279,7 +535,8 @@ fire-atlas/
 │   ├── method.md                 the method in full, with formulas and limits
 │   ├── data.md                   how the data is fetched and kept
 │   ├── api.md                    the web API
-│   └── server.md                 the public server and what protects it
+│   ├── server.md                 the public server and what protects it
+│   └── images/                   the pictures of this README
 ├── scripts/
 │   └── build_reference.py        makes the outlines and the names of towns
 ├── .github/
@@ -341,13 +598,11 @@ Without a key, Satellite uses free pictures at every zoom. With one, MapTiler's 
 
 ### Headlines from other languages, optional
 
-Without a key, the news shows stories in English. With a key for [the flame](#the-flame-on-the-page-of-a-day-optional), its model also translates headlines and summaries. With a key of [Azure Translator](https://azure.microsoft.com/products/ai-services/ai-translator) in its free tier F0, Azure does it. Add it to the file `.env`: `TRANSLATOR_KEY=your-key`.
+Without a key, the news shows stories in English. With a key for [the flame](#the-flame-optional), its model also translates headlines and summaries. With a key of [Azure Translator](https://azure.microsoft.com/products/ai-services/ai-translator) in its free tier F0, Azure does it. Add it to the file `.env`: `TRANSLATOR_KEY=your-key`.
 
-### The flame on the page of a day, optional
+### The flame, optional
 
-With a key of [Groq](https://console.groq.com/keys), a small flame sits at the bottom right of the page of a day, and on no other page. It waves, and after a long quiet time it falls asleep. A click opens a small window with ready questions and a line to type your own, or to speak it: the browser turns speech into text, and nothing is sent before you press send. The flame looks up the answer on its laptop and then tells it, in writing.
-
-It explains the figures on that page and takes them from nowhere else, in a few sentences or in detail. It also answers general questions about itself, about Fire Atlas and about NASA's fire data. Other questions it turns down in a friendly way. It stays still for visitors who switched animations off on their device. Groq's free tier needs no card and allows a few questions a minute. Without a key there is no flame.
+With a key of [Groq](https://console.groq.com/keys), [the flame](#the-flame-that-answers-questions) sits on the page of a day. Groq's free tier needs no card and allows a few questions a minute. Without a key there is no flame.
 
 1. Make a free account at Groq and a key.
 2. Add it to the file `.env`: `GROQ_API_KEY=your-key`. It stays on the server. The browser never gets it.
@@ -366,17 +621,6 @@ npm run build    # puts the finished pages into backend/fireatlas/web
 
 On the internet the pages stand on Vercel, and `vercel.json` says how it builds them and which server they ask.
 
-### Run the tests
-
-```powershell
-cd backend
-..\.venv\Scripts\python -m pip install -e ".[dev]"
-..\.venv\Scripts\python -m pytest
-..\.venv\Scripts\python -m ruff check .
-```
-
-The tests start a small PostgreSQL server of their own in a temporary folder and never touch your data.
-
 ## API
 
 All addresses start with `/api/v1`. [The API in full](docs/api.md) has every address, with the errors and how to choose a place.
@@ -393,25 +637,57 @@ All addresses start with `/api/v1`. [The API in full](docs/api.md) has every add
 
 On your own computer there are also addresses to import and to make demo data. The public website does not have them.
 
+## Tests
+
+```powershell
+cd backend
+..\.venv\Scripts\python -m pip install -e ".[dev]"
+..\.venv\Scripts\python -m pytest
+..\.venv\Scripts\python -m ruff check .
+```
+
+The tests start a small PostgreSQL server of their own in a temporary folder and never touch your data.
+
+| What is tested | How |
+|---|---|
+| The scale | A made-up world with a known answer. The tests check that the scale finds it |
+| The website | Every address, with right and with wrong questions |
+| The protection | The tests attack a private copy of the website the way a stranger would |
+| Crowds | Many visitors at once, and a server that is busy, slow or starting again |
+| News | Headlines of real papers, most of them, that must pass or must be left out |
+| The pages | Numbers, links, the pieces of the map, the tour, the calendar, and all texts below a dash |
+
+GitHub runs all of them on every push, on Python 3.10 and 3.13.
+
 ## Security
 
 The pages hold no secret, and the server behind them can only read. The database and Redis have no network address, there is no database password to steal, and the NASA key is known to the import alone. [The public server](docs/server.md) lists what protects it, and the tests attack a private copy of the website.
 
-## Limitations
+---
 
-- **Observations, not fires.** Hot spots do not measure how much land burned.
-- **Clouds and smoke** hide fires from both sensors, and days without a satellite pass are not corrected.
-- **Accuracy on real fires is not measured here yet.** The tests use made-up data and a stand-in for NASA's site.
-- **Steady heat** such as gas flares and steel works is in the data and is not removed. The map can outline places that burn all year.
-- **Small areas** are less certain than large ones. In single map cells, most of the error is chance.
-- **Fire power** is kept as reported. Only the counts are put on one scale.
-- **NOAA-21** (VIIRS since 2023) is not used, because it never flew beside MODIS while MODIS was stable.
-- **The newest months** are near-real-time data and less exact until NASA replaces them.
+## Questions and answers
+
+**Does more hot spots mean more fire?** Not when the satellites differ. VIIRS reports the same fire several times as often as MODIS. Compare years on one scale.
+
+**Why does the record start in November 2000?** That is where NASA's fire record of MODIS on Terra begins in FIRMS, although Terra was launched in December 1999.
+
+**Why does MODIS sometimes show far more than one scale after 2022?** Its satellites pass later in the day now. Where fires are lit in the late afternoon, as in Punjab, MODIS catches some that VIIRS misses. See [Limitations](#limitations).
+
+**Why is there no data of Suomi NPP after 1 November 2026?** NASA [ended it](https://www.earthdata.nasa.gov/news/blog/transitioning-from-suomi-npp-viirs-omps-what-firms-users-need-know) the next day. NOAA-20 carries the same camera and goes on.
+
+**How new is the newest data?** NASA publishes hot spots within hours. Fire Atlas looks for them every three hours and shows whole days.
+
+**Can I use the numbers?** Yes. Name NASA FIRMS as the source of the hot spots, and Fire Atlas for the common scale.
+
+**Does it cost anything?** No. There are no ads, no accounts and no tracking.
+
+**Does it say who lit a fire?** No. Satellites see heat, not its cause.
 
 ## What comes next
 
-- The accuracy of the common scale on NASA's own record, once the whole world is loaded
 - NOAA-21, when its record can be tied to the common scale through NOAA-20
+- Burned area beside the hot spots, to say how much land burned
+- More languages for the pages themselves
 
 ## Changes by date
 
@@ -419,6 +695,8 @@ The newest day comes first.
 
 ### December 31, 2026
 
+- **Added:** pictures of the live website, with NASA's data
+- **Changed:** this README is written anew around the pages: what each one shows, the flame, the tour, what makes Fire Atlas different, and questions with answers
 - **Fixed:** the flame no longer tells a likely cause as certain, and no longer calls the count on one scale hot spots. It gets both in clearer words, and an answer that still says it is put right
 - **Fixed:** on a phone, the word Loading and the hint for drawing no longer lie over the dates, the choices or the scale bar of the map
 - **Fixed:** a turned fire rating is now also put right when the flame writes it with narrow spaces or as a percentage
@@ -440,6 +718,7 @@ The newest day comes first.
 - **Changed:** the names of the downloaded files hold the place and the dates, and the table by day says how many days each satellite saw
 - **Added:** a note that the mean fire power mixes both sensors, and a link from One scale to the full method
 - **Fixed:** the flame turned the fire rating around and spoke of "fire on 99 of every 100 days". It now says that a day had more fire than 99 of every 100 days, and the other comparisons reach it in full sentences too
+- **Added:** a limit of the common scale, in this README: fires that are lit after the satellites have passed, as in Punjab since about 2022
 - **Added:** every list can be typed into as well as picked from, and dates can be typed
 - **Added:** the area of your study goes with you to Calendar, Compare and Downloads, also one that you drew. In Compare, each side chooses its own region and dates
 - **Added:** Hot spots on the map shows every hot spot in an area that you draw, for MODIS, VIIRS or both, month by month. A card then lets you study the area or remove it
@@ -480,6 +759,9 @@ The newest day comes first.
 - **Removed:** two charts that no page used any more, with their styles
 
 ### December 30, 2026
+
+<details>
+<summary>42 changes</summary>
 
 - **Added:** the pages: Overview, Map, Calendar, a page for every day, One scale and Downloads
 - **Added:** a globe that loads only the side you see, and more of a region as you zoom in. Requests for a view that you left are cancelled
@@ -524,7 +806,12 @@ The newest day comes first.
 - **Removed:** the box for questions inside the page of a day. The flame has taken its place
 - **Changed:** Satellite shows the same roads, railways, rivers, borders, buildings and names as Normal, from the same zoom on and in lighter colours. The fire looks as before and stays on top
 
+</details>
+
 ### December 29, 2026
+
+<details>
+<summary>17 changes</summary>
 
 - **Added:** the map and the downloads to the web API
 - **Added:** terminal commands to import, check, try the demo and start the web API
@@ -544,7 +831,12 @@ The newest day comes first.
 - **Added:** the states and provinces of 245 countries, one day in detail, and its weather and news
 - **Added:** the public server: a website that only reads, limits for each visitor, and tests that attack it
 
+</details>
+
 ### December 28, 2026
+
+<details>
+<summary>6 changes</summary>
 
 - **Added:** counts per day, month and year on the common scale
 - **Added:** the usual month: any month against its median over the earlier years
@@ -553,7 +845,12 @@ The newest day comes first.
 - **Added:** CSV files and a one-page PDF
 - **Added:** imports in the background, and the first part of the web API
 
+</details>
+
 ### December 27, 2026
+
+<details>
+<summary>7 changes</summary>
 
 - **Added:** the common scale: how many MODIS detections one VIIRS detection stands for, per zone, month, and day or night
 - **Added:** one merged record of both sensors, in MODIS-equivalent detections
@@ -563,7 +860,12 @@ The newest day comes first.
 - **Added:** [the method in full](docs/method.md)
 - **Changed:** this README: a fuller form, with this list of changes by date
 
+</details>
+
 ### December 26, 2026
+
+<details>
+<summary>10 changes</summary>
 
 - **Changed:** the project starts again from scratch and needs Python alone
 - **Removed:** Docker, the PostGIS backend with its migrations, and a second backend that nothing used
@@ -576,9 +878,16 @@ The newest day comes first.
 - **Changed:** the automatic checks on every push now test the new Python part
 - **Changed:** each day is now counted once, also when it is imported again
 
+</details>
+
 ### November 15, 2026
 
+<details>
+<summary>1 change</summary>
+
 - **Added:** the first version: a regional dashboard with Docker and a PostGIS database, replaced in December
+
+</details>
 
 ## Credits
 
@@ -598,7 +907,9 @@ The newest day comes first.
 - **Satellite pictures:** [NASA GIBS](https://nasa-gibs.github.io/gibs-api-docs/) and Worldview.
 - **Ideas from research and from other teams:** the sources are listed in [the method](docs/method.md).
 
-Made by **Sayandeep Biswas**.
+Made by **Sayandeep Biswas**, Team Beyond Gravity, at the NASA Space Apps Challenge 2026.
+
+<img src="frontend/public/beyond-gravity.svg" alt="Beyond Gravity" width="72">
 
 ## License
 
