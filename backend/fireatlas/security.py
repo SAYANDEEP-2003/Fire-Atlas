@@ -80,8 +80,8 @@ def visitor_of(request: Request) -> str:
 def cost_of(path: str, method: str = "GET") -> float:
     if not path.startswith("/api/"):
         return 0.2
-    if "/reports/" in path:
-        return 20
+    if "/reports/" in path:             # the page asks for all five files at once
+        return 20 if path.endswith(("/hotspots.csv", "/summary.pdf")) else 5
     if path.endswith(("/news", "/weather")):
         return 12
     if path.endswith("/chat"):          # ``chat`` counts the questions once more
@@ -177,5 +177,5 @@ def protect(app: FastAPI, settings: Settings, questions: re.Pattern | None = Non
             origin = request.headers.get("origin", "")
             if is_ours(origin, settings):
                 response.headers["Access-Control-Allow-Origin"] = origin
-                response.headers["Access-Control-Expose-Headers"] = "Retry-After, X-Older, Content-Disposition"
+                response.headers["Access-Control-Expose-Headers"] = "Retry-After, X-Older, X-File-Size, Content-Disposition"
         return response

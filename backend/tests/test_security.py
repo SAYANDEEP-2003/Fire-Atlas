@@ -172,7 +172,7 @@ def test_vercel_protects_the_pages_like_our_own_server():
 def test_a_question_that_is_too_large_is_refused(site, monkeypatch):
     from fireatlas import database
     monkeypatch.setitem(database.MOST_SPOTS, True, 100)
-    for path in ("/map/hotspots?region=IND", "/sensors?west=60&south=0&east=100&north=40", "/map/hotspots?polygon=60,0;100,0;100,40"):
+    for path in ("/map/hotspots?region=IND", "/sensors?west=60&south=0&east=100&north=40", "/map/hotspots?polygon=60,0;100,0;100,40", "/reports/hotspots.csv?check=true"):
         answer = site.get("/api/v1" + path)
         assert answer.status_code == 422 and "smaller area" in answer.json()["detail"], path
     assert site.get("/api/v1/map/hotspots?limit=999999999").status_code == 422

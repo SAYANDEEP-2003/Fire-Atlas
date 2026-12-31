@@ -60,6 +60,20 @@ def test_the_csv_holds_every_detection(client):
     assert shown["shown"] < 1000 < shown["shown_of"] == len(lines) - 1
 
 
+@pytest.mark.parametrize("area", ["region=IND", "west=73&south=28&east=78&north=33", ""])
+def test_a_page_hears_whether_the_hot_spots_are_ready_and_how_large_they_are(client, monkeypatch, area):
+    from fireatlas.routes import downloads
+    address = f"/api/v1/reports/hotspots.csv?{area}&start=2020-01-01&end=2020-12-31"
+    monkeypatch.setattr(downloads, "SHORT", 10 ** 6)
+    whole = client.get(address)
+    short = client.get(f"{address}&check=true")
+    assert short.status_code == 200 and short.content == whole.content                       # a short list is sent as it is
+    monkeypatch.setattr(downloads, "SHORT", 200)
+    long = client.get(f"{address}&check=true")
+    assert long.status_code == 204 and not long.content
+    assert abs(int(long.headers["X-File-Size"]) / len(whole.content) - 1) < .02
+
+
 def test_one_area_gives_one_answer(client):
     area = "west=73&south=28&east=78&north=33&start=2020-11-01&end=2020-11-30"
     month = get(client, f"/series?{area}").json()["series"][0]

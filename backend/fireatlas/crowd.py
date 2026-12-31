@@ -20,6 +20,7 @@ AT_ONCE = 4                     # questions that the database works on; the othe
 IN_LINE = 40                    # questions that may wait
 PATIENCE = 20                   # seconds in the line
 FILES = BoundedSemaphore(2)     # long lists of hot spots that are being sent
+CHECKS = BoundedSemaphore(2)    # and looks at whether they are ready, which take a moment
 
 
 def busy(seconds: int = 3) -> HTTPException:
