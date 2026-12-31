@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { factsOf, greetingAt, idleMood, inFull, saidAfter, timeToSay, whyNoAnswer } from '../src/chat.ts';
+import { factsOf, greetingAt, helloAt, idleMood, inFull, saidAfter, timeToSay, whyNoAnswer } from '../src/chat.ts';
 
 const DAY = {
   where: 'Odisha', within: 'India', since: '2012', rating: { name: 'High', share: 88.7 }, twoWeeks: 'The two weeks around it had more fire than usual.',
@@ -75,4 +75,8 @@ test('the flame sleeps only after a long quiet time', () => {
 
 test('the flame greets by the hour', () => {
   assert.deepEqual([4, 5, 11, 12, 16, 17, 21, 22].map(greetingAt), ['Hello', 'Good morning', 'Good morning', 'Good afternoon', 'Good afternoon', 'Good evening', 'Good evening', 'Hello']);
+});
+
+test('its emoji fits the hour, and is not always a smile', () => {
+  assert.deepEqual([23, 6, 13, 19].map(helloAt), ['Hello! 👋', 'Good morning! ☀️', 'Good afternoon! 👋', 'Good evening! 🌙']);
 });
