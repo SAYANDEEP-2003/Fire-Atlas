@@ -419,6 +419,8 @@ The newest day comes first.
 
 ### December 31, 2026
 
+- **Fixed:** a turned fire rating is now also put right when the flame writes it with narrow spaces or as a percentage
+- **Fixed:** on a phone, the hint to zoom in no longer covers the scale bar of the map
 - **Fixed:** the flame turned the fire rating around and spoke of "fire on 99 of every 100 days". It now says that a day had more fire than 99 of every 100 days, and the other comparisons reach it in full sentences too
 - **Added:** every list can be typed into as well as picked from, and dates can be typed
 - **Added:** the area of your study goes with you to Calendar, Compare and Downloads, also one that you drew. In Compare, each side chooses its own region and dates
