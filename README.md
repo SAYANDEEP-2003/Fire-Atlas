@@ -18,6 +18,8 @@ Was this month's fire really unusual, or did only the satellite change? Fire Atl
 
 > A hot spot is one satellite observation, not one fire. A big fire gives many hot spots, and clouds hide some.
 
+The full details of this project are in the [Fire Atlas Encyclopedia](Report/Fire%20Atlas%20Encyclopedia.pdf), a book of 166 pages in the folder `Report`.
+
 ---
 
 ## Table of contents
