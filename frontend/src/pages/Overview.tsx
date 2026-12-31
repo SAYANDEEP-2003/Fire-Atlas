@@ -8,7 +8,9 @@ import { VerdictText, YearStrip, headline } from '../components/Verdict';
 import { Choice, Icon, Legend, Panel, Stat, Waiting } from '../components/ui';
 import PlaceMap from '../map/PlaceMap';
 import { compact, dateName, day, monthName, number } from '../format';
+import { isLate, lateText } from '../late';
 import { overviewNeeds } from '../needs';
+import { trendOf, trendText } from '../trend';
 import type { PageProps } from './types';
 
 const sum = (rows: Bucket[], pick: (row: Bucket) => number | null) => rows.reduce((total, row) => total + (pick(row) ?? 0), 0);
@@ -30,6 +32,9 @@ export default function Overview({ selection, regions, status, version, open, ou
   const now = comparison.data;
   const season = seasons.data?.seasons[0];
   const name = selection.polygon ? 'the drawn area' : selection.bbox ? 'the selected rectangle' : selection.state ? selection.state : regions.find(region => region.code === selection.region)?.name ?? (status.whole_world ? 'the world' : 'all imported countries');
+
+  const trend = useMemo(() => trendOf(years.filter(row => row.harmonized != null).map(row => ({ year: Number(row.period_start.slice(0, 4)), value: row.harmonized! }))), [years]);
+  const late = [...years].reverse().find(row => isLate(row.period_start, row.modis, row.harmonized));
 
   // Mark the year in which a new satellite joins the ones that are there already.
   const chosen = regions.filter(region => !selection.region || region.code === selection.region);
@@ -80,7 +85,7 @@ export default function Overview({ selection, regions, status, version, open, ou
       <Stat label="On one scale" color={SERIES.harmonized} value={rows.length ? number(sum(rows, row => row.harmonized)) : '–'} note={`${day(selection.start)} to ${day(selection.end)}`} />
       <Stat label="MODIS, as reported" color={SERIES.modis} value={rows.length ? number(sum(rows, row => row.modis)) : '–'} note={selection.start > '2026-11-30' ? 'Aqua alone, 1 km. Terra stopped on 1 December 2026' : selection.end > '2026-11-30' ? 'Terra and Aqua, 1 km. Aqua alone since 1 December 2026' : 'Terra and Aqua, 1 km'} />
       <Stat label="VIIRS, as reported" color={SERIES.viirs} value={rows.length ? number(sum(rows, row => row.viirs)) : '–'} note={ratios.length ? `${ratios.length > 1 ? 'Each satellite reports about' : 'About'} ${(ratios.reduce((a, b) => a + b) / ratios.length).toFixed(1)} per MODIS detection` : 'Suomi NPP and NOAA-20, 375 m'} />
-      <Stat label="Mean fire power" value={rows.length && frp ? `${number(frp, 1)} MW` : '–'} note="Per detection, both sensors" />
+      <Stat label="Mean fire power" value={rows.length && frp ? `${number(frp, 1)} MW` : '–'} note="Per detection, both sensors mixed. Not made for comparing years" />
     </div>
     <Panel title={`Where it burned in ${name}`} note="The brighter, the more fire. Zoom in, and the colour becomes a honeycomb and then single hot spots, with rivers, towns, streets and buildings around them.">
       <PlaceMap query={query} frame={frame} outline={outline} country={selection.region} skyKey={status.maptiler_key} label={`Map of the fire in ${name}`} />
@@ -90,6 +95,7 @@ export default function Overview({ selection, regions, status, version, open, ou
         action={<Choice label="How to count" value={view} onChange={setView} options={[{ value: 'one', label: 'One scale' }, { value: 'raw', label: 'As reported' }]} />}
         table={{ columns: ['Year', 'One scale', 'MODIS', 'VIIRS'], rows: years.map(row => [row.period_start.slice(0, 4), number(row.harmonized), number(row.modis), number(row.viirs)]) }}>
         {years.length ? <Chart option={yearsOption} height={230} label="Detections per year" /> : <Waiting resource={history} empty="No complete year is stored yet." />}
+        {view === 'one' && trend && <p className="after-table">{trendText(trend)}{late && ` In ${late.period_start.slice(0, 4)} ${lateText(late.modis!, late.harmonized!)}`}</p>}
         {view === 'raw' && <Legend items={[{ color: SERIES.modis, label: 'MODIS' }, { color: SERIES.viirs, label: 'VIIRS' }]} />}
       </Panel>
       <Panel picture title={short ? 'Day by day' : 'Month by month'} note={`${day(selection.start)} to ${day(selection.end)}, on one scale`}

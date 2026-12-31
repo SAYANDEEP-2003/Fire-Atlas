@@ -51,7 +51,9 @@ Measured on a made-up year with as many hot spots as 2025: one side of the globe
 
 ## Downloads
 
-`GET /reports/hotspots.csv`, `/reports/series.csv` and `/reports/climatology.csv` give tables. `/reports/hotspots.csv?check=true` tells a page whether the list of hot spots is ready: up to 20,000 come as they are, and for more there is only the size, in the header `X-File-Size`.
+`GET /reports/hotspots.csv`, `/reports/series.csv` and `/reports/climatology.csv` give tables. `/reports/hotspots.csv?check=true` tells a page whether the list of hot spots is ready: up to 20,000 come as they are, and for more there is only the size, in the header `X-File-Size`. The name of each file holds its place and dates, such as `fire-atlas-ind-odisha-per-month-2021-02-01-2021-05-31.csv`.
+
+`GET /reports/about.txt` explains the columns of these tables, their units, how exact the common scale is for a place of that size, and how to name NASA as the source.
 
 `GET /reports/summary.pdf` gives the region report. It covers up to twelve months and takes the last twelve of a longer period. The whole world, or a place without any fire, gets one plain page. The last reports are kept for half an hour.
 

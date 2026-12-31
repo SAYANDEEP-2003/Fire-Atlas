@@ -122,7 +122,7 @@ export default function ScalePage({ selection, version, status }: PageProps) {
         <li><b>Merge.</b> A day seen by several satellites gives one best estimate, so another satellite adds certainty and not fires. A day seen by VIIRS alone is converted, and a day seen by MODIS alone is kept.</li>
         <li><b>Fix both ends of the record.</b> {model.terra_only_scaled ? `Before ${day(model.terra_only_until)} only Terra was flying, so those days are scaled up.` : 'The years with Terra alone are not scaled yet, because 2003 to 2007 are not loaded yet.'} After 2022 the MODIS satellites drift, so VIIRS leads.</li>
       </ol>
-      <p className="after-table">The common scale is MODIS-equivalent detections: what Terra and Aqua together would have reported. <span style={{ color: INK.quiet }}>A detection is a satellite observation, not a separate fire.</span></p>
+      <p className="after-table">The common scale is MODIS-equivalent detections: what Terra and Aqua together would have reported. <span style={{ color: INK.quiet }}>A detection is a satellite observation, not a separate fire.</span> The formulas, the test and the sources are in <a href="https://github.com/SAYANDEEP-2003/Fire-Atlas/blob/main/docs/method.md" target="_blank" rel="noreferrer">the full method</a>.</p>
     </Panel>
     <Panel title="Where the rest comes from" note="The weather, the news and the flame on the page of a day">
       <ul className="steps">

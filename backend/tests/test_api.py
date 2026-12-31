@@ -173,3 +173,36 @@ def test_a_very_large_drawing_gives_an_even_part_and_says_so(client, monkeypatch
     part = get(client, address + "&sensor=ALL").json()
     assert not part["exact"] and part["every"] > whole["every"] // 2 and 0 < part["shown"] <= 300
     assert .5 < part["shown_of"] / whole["shown_of"] < 2
+
+
+def test_each_file_says_in_its_name_what_it_holds(client):
+    def name(path):
+        return get(client, path).headers["content-disposition"].split('"')[1]
+    dates = "&start=2020-01-01&end=2020-12-31"
+    assert name(f"/reports/series.csv?region=IND{dates}") == "DEMO-fire-atlas-ind-per-month-2020-01-01-2020-12-31.csv"
+    assert name(f"/reports/hotspots.csv?region=IND&state=Punjab{dates}") == "DEMO-fire-atlas-ind-punjab-hotspots-2020-01-01-2020-12-31.csv"
+    assert name(f"/reports/summary.pdf?west=73&south=28&east=78&north=33{dates}") == "DEMO-fire-atlas-drawn-area-report-2020-01-01-2020-12-31.pdf"
+    assert name("/reports/climatology.csv") == "DEMO-fire-atlas-world-usual-months.csv"
+
+
+def test_the_words_beside_the_tables_name_every_column(client):
+    text = get(client, "/reports/about.txt?region=IND&start=2020-01-01&end=2020-12-31").text
+    for path in ("/reports/series.csv?region=IND", "/reports/climatology.csv?region=IND", "/reports/hotspots.csv?region=IND&start=2020-01-01&end=2020-01-31"):
+        for column in get(client, path).text.split("\r\n", 1)[0].split(","):
+            assert column in text or column == "warning"
+    assert "MADE-UP" in text and "doi" not in text                    # invented data has no source to name
+    assert "by about" in text and "2020-01-01 to 2020-12-31" in text
+
+
+def test_the_weights_of_the_hot_spots_add_up_to_the_scale(client):
+    import csv
+    area = "region=IND&start=2020-01-01&end=2020-12-31"
+    spots = sum(float(row["modis_equivalent"]) for row in csv.DictReader(get(client, f"/reports/hotspots.csv?{area}").text.splitlines()))
+    months = sum(float(row["harmonized"]) for row in csv.DictReader(get(client, f"/reports/series.csv?{area}").text.splitlines()))
+    assert spots == pytest.approx(months, rel=.002)
+
+
+def test_real_data_names_nasa_as_its_source():
+    from fireatlas.reports import about_text
+    text = about_text("Odisha, India", (None, None), None, None, False)
+    assert text.count("10.5067/FIRMS/") == 3 and "MADE-UP" not in text and "{" not in text

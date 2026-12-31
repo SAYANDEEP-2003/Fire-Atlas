@@ -80,7 +80,7 @@ def visitor_of(request: Request) -> str:
 def cost_of(path: str, method: str = "GET") -> float:
     if not path.startswith("/api/"):
         return 0.2
-    if "/reports/" in path:             # the page asks for all five files at once
+    if "/reports/" in path:             # the page asks for all six files at once
         return 20 if path.endswith(("/hotspots.csv", "/summary.pdf")) else 5
     if path.endswith(("/news", "/weather")):
         return 12
