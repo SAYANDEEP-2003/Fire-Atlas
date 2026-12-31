@@ -96,7 +96,7 @@ export default function DayPage({ selection, version, regions, status, outline, 
   const most = Math.max(1, seen.modis ?? 0, seen.viirs ?? 0, value ?? 0);
   const raised = Boolean(model.data?.model?.terra_only_scaled && day <= model.data.model.terra_only_until);
   const rows = [
-    { key: 'modis', name: 'MODIS', says: raised ? 'hot spots seen from Terra, before Aqua flew' : 'hot spots seen from Terra and Aqua', value: seen.modis, color: SERIES.modis, none: 'No MODIS data is known for this day' },
+    { key: 'modis', name: 'MODIS', says: raised ? 'hot spots seen from Terra, before Aqua flew' : day > '2026-11-30' ? 'hot spots seen from Aqua, because Terra has stopped' : 'hot spots seen from Terra and Aqua', value: seen.modis, color: SERIES.modis, none: 'No MODIS data is known for this day' },
     { key: 'viirs', name: 'VIIRS', says: 'hot spots seen with the sharper camera', value: seen.viirs, color: SERIES.viirs, none: viirs.data.available && day < firstKnown(viirs.data) ? 'VIIRS was not flying yet' : 'No VIIRS data is known for this day' },
     { key: 'one', name: 'One scale', says: raised ? 'raised to match later years, because only one MODIS satellite was flying' : 'every camera counted as MODIS would count', value, color: SERIES.harmonized, none: 'Not known' },
   ];

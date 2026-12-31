@@ -93,7 +93,7 @@ flowchart LR
 
 | Satellite | Sensor | Pixel | Launched | Fire record begins | Needs the key |
 |---|---|---|---|---|---|
-| Terra | MODIS | 1 km | 18 December 1999 | 1 November 2000 | No |
+| Terra | MODIS | 1 km | 18 December 1999 | 1 November 2000, until 30 November 2026 | No |
 | Aqua | MODIS | 1 km | 4 May 2002 | 4 July 2002 | No |
 | Suomi NPP | VIIRS | 375 m | 28 October 2011 | 20 January 2012, until 1 November 2026 | Yes |
 | NOAA-20 | VIIRS | 375 m | 18 November 2017 | 1 April 2018 | No |

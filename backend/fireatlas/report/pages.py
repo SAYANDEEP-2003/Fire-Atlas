@@ -17,6 +17,7 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen.canvas import Canvas
 from reportlab.platypus import Paragraph
 
+from fireatlas.ingest.firms import TERRA_LAST
 from fireatlas.report import shapes
 
 rl_config.useA85 = 0            # the pictures and fonts go into the file as they are, which is quicker and a fifth smaller
@@ -765,6 +766,8 @@ class Report:
                 b += 20
         if f.satellites["Suomi NPP"] and f.end >= date(2026, 11, 2):
             b = self.para(x, b + 2, half, "Suomi NPP stopped sending fire data on 2 November 2026. From then on, NOAA-20 is the VIIRS satellite in this count.", 9.6, "Caladea", SOFT)
+        if f.satellites["Terra"] and f.end > TERRA_LAST:
+            b = self.para(x, b + 2, half, "Terra stopped on 1 December 2026, after nearly 27 years. From then on, Aqua is the only MODIS satellite in this count.", 9.6, "Caladea", SOFT)
         y = max(a, b + 12)
         y = self.heading(LEFT, y, "How strong the fires were") + 5
         keys = sorted({(d.year, d.month) for d in f.inside})[-12:]

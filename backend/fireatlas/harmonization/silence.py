@@ -10,14 +10,16 @@ with them in that country and month, one can say how many detections it should
 have had. When it should have had at least 15 and had none, twice in a row, it is
 taken as silent from the first such day to the last. A single day is not enough,
 because a satellite can pass beside a small country. Quiet days in between are
-included, and nothing is said when no other satellite was watching.
+included, and nothing is said when no other satellite was watching. Terra after its
+last day is not silent but gone, and Aqua alone stands for MODIS from then on.
 """
 from __future__ import annotations
 
 import numpy as np
 
-from fireatlas.database import Store, from_day
+from fireatlas.database import Store, from_day, to_day
 from fireatlas.harmonization.seen import Seen, coverage_flags
+from fireatlas.ingest.firms import TERRA_LAST
 from fireatlas.spots import SATELLITES
 
 NAMES = ("Terra", "Aqua", "Suomi NPP", "NOAA-20")
@@ -58,6 +60,8 @@ def silent_days(db: Store, seen: Seen | None = None) -> dict[tuple[int, str], li
             rest = total - own
             telling = (rest > 0) & (seen.flags[row] & FLAG[satellite] > 0)
             telling[:np.argmax(own > 0)] = False
+            if satellite == 0:
+                telling[max(0, to_day(TERRA_LAST) + 1 - seen.first):] = False      # ended, and not silent. Aqua is MODIS from then on
             usual_own, usual_rest = (np.bincount(month[telling], values[telling], 13) for values in (own, rest))
             expected = rest * np.divide(usual_own, usual_rest, out=np.zeros(13), where=usual_rest > 0)[month]
             telling &= (own > 0) | (expected >= ENOUGH)

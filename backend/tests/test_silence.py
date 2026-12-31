@@ -9,6 +9,7 @@ from fireatlas.database import connect, to_day
 from fireatlas.harmonization.model import build
 from fireatlas.harmonization.seen import read_seen
 from fireatlas.harmonization.silence import silent_days
+from fireatlas.ingest.firms import TERRA_LAST
 from fireatlas.ingest.store import store_detections
 
 FIRST, LAST = to_day(date(2021, 3, 1)), to_day(date(2021, 3, 14))
@@ -59,3 +60,13 @@ def test_the_end_of_suomi_npp_leaves_no_step(db):
     assert weeks[1] / weeks[0] == pytest.approx(truth[1] / truth[0], rel=0.12)
     seen = read_seen(db)
     assert seen.first + int(np.flatnonzero((seen.flags & 2).any(axis=0))[-1]) == to_day(date(2026, 11, 1))
+
+
+def test_the_end_of_terra_is_an_end_and_not_a_silence(db):
+    """Aqua alone stands for MODIS from December 2026 on, and the days stay known."""
+    demo.fill(db, first=date(2025, 10, 1), last=date(2026, 12, 28), yearly=60000)
+    aqua = db.execute("SELECT sum(n) FROM day_count WHERE satellite = 'A' AND day > %s", (to_day(TERRA_LAST),)).fetchone()[0]
+    store = [row for row in db.execute("SELECT satellite, max(day) FROM day_count GROUP BY 1")]
+    assert dict(store)["T"] > to_day(TERRA_LAST)            # the invented world lets it fly on
+    db.execute("DELETE FROM day_count WHERE satellite = 'T' AND day > %s", (to_day(TERRA_LAST),))
+    assert aqua > 0 and (1, "T") not in silent_days(db)
