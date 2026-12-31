@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useKept } from '../kept';
 import { areaQuery, link, useApi, type Comparison } from '../api';
 import { INK, SERIES } from '../colors';
 import Chart, { axis, tip, tipHead, tooltip } from '../components/Chart';
@@ -105,7 +106,7 @@ function AgainstUsual({ selection, version, status, states, sketch }: PageProps)
 
 const WHATS: { value: What | 'usual'; label: string }[] = [{ value: 'months', label: 'Two months' }, { value: 'years', label: 'Two years' }, { value: 'dates', label: 'Two date ranges' }, { value: 'places', label: 'Two places' }, { value: 'usual', label: 'Against usual' }];
 export default function ComparePage(props: PageProps) {
-  const [what, setWhat] = useState<What | 'usual'>('months');
+  const [what, setWhat] = useKept<What | 'usual'>('what', 'months');
   return <>
     <div className="compare-what"><span>What do you want to compare?</span><Choice label="What to compare" value={what} options={WHATS} onChange={setWhat} /></div>
     {what === 'usual' ? <AgainstUsual {...props} /> : <SideBySide key={what} what={what} status={props.status} selection={props.selection} sketch={props.sketch} />}
