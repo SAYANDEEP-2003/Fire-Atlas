@@ -7,7 +7,7 @@ import Empty from './components/Empty';
 import Tour from './components/Tour';
 import HomePage from './home/HomePage';
 import { missing, noAnswers, toClock, toSelection, type Answers } from './home/StartForm';
-import { Icon, Shown } from './components/ui';
+import { Shown } from './components/ui';
 import { day, longDay } from './format';
 import { allOf, dayNeeds, overviewNeeds } from './needs';
 import CalendarPage from './pages/CalendarPage';
@@ -44,7 +44,6 @@ export default function App() {
   const [cameBack, setCameBack] = useState(false);
   const before = useRef(page);
   const [touring, setTouring] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [answers, setAnswers] = useState<Answers>(() => noAnswers(ownZone()));
   const [ran, setRan] = useState<Answers | null>(null);
   const { data: status, error } = useApi<Status>(link('/status'), tick);
@@ -104,9 +103,6 @@ export default function App() {
   // Keep the address in step, so that it can be bookmarked or shared. This adds nothing to the browser's history.
   const address = selection ? writeAddress({ page, selection, day: openDay }) : writeAddress({ page, selection: null, day: openDay });
   useEffect(() => { if (selection && window.location.hash !== address) try { window.history.replaceState(null, '', address); } catch { /* some frames do not let a page change its address */ } }, [address, selection]);
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(window.location.href); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { /* the address bar holds the same link */ }
-  };
 
   // The drawn area stays on offer in the list of regions until it is removed or another one is drawn.
   const [sketch, setSketch] = useState<Sketch | null>(null);
@@ -171,8 +167,6 @@ export default function App() {
         const button = <button key={item.id} aria-current={item.id === page ? 'page' : undefined} onClick={() => open(item.id)}>{item.short}</button>;
         return item.id === 'calendar' ? <DayTab key={item.id} day={page === 'day' ? openDay : null} onOpen={() => showDay(openDay!)} onClose={() => open('calendar')}>{button}</DayTab> : button;
       })}</nav>
-      {props && <div className="top-actions">
-        <button className="button quiet small" onClick={() => void copy()} title="Copy a link to this view"><Icon name="link" size={15} /><span>{copied ? 'Copied' : 'Copy link'}</span></button></div>}
     </header>
     <Shown.Provider value={shown}><main id="main" tabIndex={-1} className={props ? `is-${page}` : ''}>
       {loading && arriving && page !== 'home' && <div className="demo-bar" role="status"><b>The record is still loading: {loading.percent}%.</b> The newest years come first, so older dates are not here yet. <a href="/progress">See how far it is</a></div>}
