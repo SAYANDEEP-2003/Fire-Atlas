@@ -33,7 +33,7 @@ export default function AskDay({ day, name, facts }: { day: string; name: string
     return () => { clearInterval(timer); button?.removeEventListener('pointerenter', wake); button?.removeEventListener('focus', wake); };
   }, [shown, open, still]);
   useEffect(() => { if (!open) { speech.quiet(); return; } setHi(greetingAt(new Date().getHours())); setHello(true); const timer = setTimeout(() => setHello(false), 3600); return () => clearTimeout(timer); }, [open]);
-  useEffect(() => { if (!shown) return; const timer = setTimeout(() => setGreeting(false), 9000); return () => clearTimeout(timer); }, [shown]);
+  useEffect(() => { if (!shown) return; const timer = setTimeout(() => { setGreeting(false); if (window.innerWidth <= 820) setAside(true); }, 5000); return () => clearTimeout(timer); }, [shown]);
 
   // The words of an answer come one after the other, as if the flame says them.
   useEffect(() => {

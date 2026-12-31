@@ -367,7 +367,7 @@ table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nu
   .trust-row { grid-template-columns: 84px minmax(0, 1fr) 50px; gap: 10px; }
   .map-stage { height: min(calc(100vh - 240px), 1400px); height: min(calc(100svh - 240px), 1400px); min-height: 520px; }
   .map-top { top: 10px; left: 10px; max-width: calc(100% - 74px); }
-  .map-title span { display: none; }
+  .map-title span { font-size: 12.5px; }
   .map-tools { top: 10px; right: 10px; }
   .map-tools button { padding: 11px; }
   .map-side, .map-tools.is-slim ~ .map-side { right: 10px; top: 62px; z-index: 4; }
@@ -404,7 +404,7 @@ table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nu
 .versus-value { text-align: right; color: var(--strong); font-variant-numeric: tabular-nums; }
 @media (max-width: 820px) {
   .versus { grid-template-columns: minmax(0, 1fr); padding: 22px 18px; }
-  .side-pick { width: 100%; } .side-pick .field { flex: 1; min-width: 0; }
+  .side-pick { width: 100%; } .side-pick .field { flex: 1; min-width: 0; } .side-pick .pick-box { width: 100%; }
   .compare-what .choice { flex-wrap: wrap; border-radius: 18px; }
 }
 @media (max-width: 700px) { .record { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 7px 12px; } .record-first { text-align: right; } .record-track { order: 3; width: 100%; } }
@@ -416,7 +416,7 @@ table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nu
   .map-hint.is-zoom { display: none; }
   .map-line { display: block; height: 22px; margin-top: -10px; line-height: 22px; font-size: 13px; text-align: center; white-space: nowrap; color: var(--text); }
   .map-line.is-off { visibility: hidden; }
-  .map-hint:not(.is-zoom) { top: 176px; width: max-content; max-width: calc(100% - 140px); white-space: normal; border-radius: 16px; }
+  .map-hint:not(.is-zoom) { top: 196px; width: max-content; max-width: calc(100% - 140px); white-space: normal; border-radius: 16px; }
 }
 
 /* One year of the calendar */
@@ -562,12 +562,12 @@ table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nu
 .day-note { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13.5px; color: var(--quiet); }
 /* The flame that answers questions, at the bottom right of a day's page */
 .shell:has(.guide) .foot { padding-bottom: 150px; }
-.guide { --keyboard: 0px; --flame: 128px; position: fixed; z-index: 30; right: 18px; bottom: 10px; pointer-events: none; }
+.guide { --keyboard: 0px; --flame: 104px; position: fixed; z-index: 30; right: 18px; bottom: 10px; pointer-events: none; }
 .guide::before { content: ''; position: absolute; right: -90px; bottom: -110px; width: 380px; height: 340px; background: radial-gradient(closest-side, rgba(255, 122, 44, .26), transparent); animation: glow 3.4s ease-in-out infinite alternate; }
 .guide > * { pointer-events: auto; }
 .guide-flame { position: relative; display: block; width: var(--flame); margin-left: auto; padding: 0; border-radius: 40px; transition: transform .35s ease; }
 .guide-flame:hover { transform: translateY(-3px) scale(1.03); }
-.guide-hello { position: absolute; right: calc(var(--flame) + 4px); bottom: 62px; padding: 9px 15px; border-radius: 16px 16px 4px 16px; background: #2b4058; color: var(--strong); font-weight: 560; white-space: nowrap; box-shadow: 0 8px 26px rgba(0, 0, 0, .4); opacity: 0; transform: translateX(8px); transition: opacity .3s, transform .3s; pointer-events: none; }
+.guide-hello { position: absolute; right: calc(var(--flame) + 4px); bottom: 50px; padding: 9px 15px; border-radius: 16px 16px 4px 16px; background: #2b4058; color: var(--strong); font-weight: 560; white-space: nowrap; box-shadow: 0 8px 26px rgba(0, 0, 0, .4); opacity: 0; transform: translateX(8px); transition: opacity .3s, transform .3s; pointer-events: none; }
 .guide-hello.is-new, .guide-flame:hover + .guide-hello, .guide-flame:focus-visible + .guide-hello { opacity: 1; transform: none; }
 .guide.is-open { bottom: calc(14px + var(--keyboard)); }
 .guide.is-open .guide-flame { width: 104px; margin-right: 14px; margin-bottom: -9px; z-index: 1; }
@@ -824,12 +824,24 @@ main.is-home { max-width: none; padding: 0; }
   .year-months { grid-template-columns: minmax(0, 1fr); gap: 22px; } .year-month i { height: 32px; font-size: 13px; } .year-month div { gap: 3px; }
   .place-layers { font-size: 0; gap: 0; padding: 0 11px; }
 }
+/* The two sides of Compare: two fields beside each other, so that none lies over the next one. */
+@media (max-width: 600px) {
+  .side-pick { display: grid; grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1fr); align-items: end; padding: 12px; } .side-pick .field { grid-column: auto; }
+  .side-pick .side-letter { grid-row: 1 / span 2; align-self: start; margin: 26px 0 0; } .side-pick .side-both { grid-column: 1 / -1; margin: 0; }
+  .side-pick .side-both ~ * { grid-column: span 1; } .side-pick:has(.side-both) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+/* On the smallest phones both dates share the line. */
+@media (max-width: 380px) {
+  .controls .dates { width: 100%; gap: 8px; } .controls .dates .field { flex: 1 1 0; min-width: 0; gap: 6px; } .controls .date-field .pick-box { width: 100%; flex: 1; }
+  .controls .date-field .pick-box > input:not([type=checkbox], [type=radio]) { padding-left: 9px; padding-right: 9px; } .controls .date-open > svg { display: none; }
+}
 /* Fingers need larger targets than a mouse, and iPhones zoom in on boxes with small letters. */
 @media (pointer: coarse) {
   input:not([type=checkbox], [type=radio]) { min-height: 44px; font-size: 16px; } .year-slide input[type=range] { min-height: 40px; } .year-box input:not([type=checkbox], [type=radio]) { font-size: 26px; }
   .button, .button.small, .typed .button { min-height: 44px; } .icon-button { min-width: 44px; min-height: 44px; } .choice button { min-height: 40px; } .link { padding-block: 10px; }
   .map-switch button { min-height: 38px; } .map-tools button { min-height: 42px; } .place-layers { min-height: 44px; } .timeline .pick-box > input:not([type=checkbox], [type=radio]) { min-height: 38px; } .pick-box li { padding: 11px 12px; font-size: 15px; } .field.is-fixed { min-height: 44px; } .timeline-months button { min-height: 38px; min-width: 44px; } .month-buttons button { min-height: 44px; }
   .map-side input[type=checkbox], .map-side input[type=radio] { width: 22px; height: 22px; } .ramps label { min-height: 40px; grid-template-columns: 24px 58px 1fr; } .map-card button { padding: 10px 0; } .matrix tbody th button { min-height: 32px; }
+  .map-hint button { min-height: 40px; padding: 0 4px; margin: -6px 0; } .day-news h3 a, .day-news small a { display: inline-block; padding-block: 8px; }
   .maplibregl-ctrl-group button { width: 42px !important; height: 42px !important; }
 }
 @media (pointer: coarse) and (max-height: 520px) and (orientation: landscape) { .map-tools button { min-height: 38px; } }
@@ -838,6 +850,7 @@ main.is-home { max-width: none; padding: 0; }
 /* A map in a narrow column keeps its buttons apart. */
 .place-map { container-type: inline-size; }
 @container (max-width: 400px) { .place-layers { font-size: 0; gap: 0; padding: 0 11px; } .map-switch span { display: none; } .place-map .map-bottom, .map-bottom { display: none; } }
+@container (max-width: 325px) { .place-layers { top: 66px; } }
 .day-states div { grid-template-columns: 150px minmax(0, 1fr) 72px; } .day-states span { white-space: nowrap; }
 @media (max-width: 820px) { .day-states div { grid-template-columns: 116px minmax(0, 1fr) 68px; } }
 /* A small phone held upright: shorter words, so that the picture above them stays free. */
