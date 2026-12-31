@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { factsOf, greetingAt, idleMood, saidAfter, timeToSay, whyNoAnswer } from '../src/chat.ts';
+import { factsOf, greetingAt, idleMood, inFull, saidAfter, timeToSay, whyNoAnswer } from '../src/chat.ts';
 
 const DAY = {
   where: 'Odisha', within: 'India', since: '2012', rating: { name: 'High', share: 88.7 }, twoWeeks: 'The two weeks around it had more fire than usual.',
@@ -11,9 +11,22 @@ const DAY = {
 
 test('the facts say what the page shows and nothing that is missing', () => {
   const text = factsOf(DAY);
-  for (const part of ['Odisha, in India', 'High', 'more fire than on 88 of every 100 days', 'MODIS: 12 hot spots', 'VIIRS: VIIRS was not flying yet.', 'warmest 39 °C', 'rain that day 0 mm', 'Forest fires', 'no story is shown', '2026 12']) assert.ok(text.includes(part), part);
+  for (const part of ['Odisha, in India', 'High', 'This day had more fire than 88 of every 100 days since 2012', 'number 3 of 300 known days, so 2 of them had more fire', 'MODIS: 12 hot spots', 'VIIRS: VIIRS was not flying yet.', 'warmest 39 °C', 'rain that day 0 mm', 'Forest fires', 'no story is shown', '2026 12']) assert.ok(text.includes(part), part);
   assert.ok(!text.includes('coolest') && !text.includes('MADE UP') && !text.includes('undefined') && !text.includes('null'));
   assert.match(factsOf({ ...DAY, made_up: true, weather: null, rating: null }), /MADE UP[\s\S]*Weather: not known/);
+});
+
+test('the rating cannot be read as a number of days with fire', () => {
+  const line = factsOf({ ...DAY, rating: { name: 'Very high', share: 99.98 } }).split('\n').find(text => text.startsWith('Fire rating'));
+  assert.equal(line, 'Fire rating: Very high. This day had more fire than 99 of every 100 days since 2012. That compares how much burned. It does not say on how many days there was fire.');
+});
+
+test('every place and share says what it is compared with', () => {
+  assert.equal(inFull('Number 1 of 30 days, with 12% of the month’s fire'), 'This day had the most fire of 30 days, with 12% of the month’s fire');
+  assert.equal(inFull('Number 2 of 21 years'), 'Counted from the most fire, this day is number 2 of 21 years, so 1 of them had more fire');
+  assert.equal(inFull('Down from 1,204 to 77'), 'Less fire on this day: 77 on one scale, and 1,204 on the day before');
+  assert.equal(inFull('It had only 14% of the fire of a usual November 8.'), 'It had 86% less fire than a usual November 8, which is 14% of the usual amount.');
+  for (const same of ['It had 1.8 times as much fire as a usual November 4.', 'About the same', 'Outside the fire season', 'It had the most fire since November 6, 2019.']) assert.equal(inFull(same), same);
 });
 
 test('the facts never get longer than the server takes', () => {
