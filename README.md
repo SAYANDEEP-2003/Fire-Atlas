@@ -60,9 +60,10 @@ The full details of this project are in the [Fire Atlas Encyclopedia](Report/Fir
 
 24. [Questions and answers](#questions-and-answers)
 25. [What comes next](#what-comes-next)
-26. [Changes by date](#changes-by-date)
-27. [Credits](#credits)
-28. [License](#license)
+26. [The guidebook](#the-guidebook)
+27. [Changes by date](#changes-by-date)
+28. [Credits](#credits)
+29. [License](#license)
 
 ---
 
@@ -539,6 +540,7 @@ fire-atlas/
 │   ├── api.md                    the web API
 │   ├── server.md                 the public server and what protects it
 │   └── images/                   the pictures of this README
+├── Report/                       the Fire Atlas Encyclopedia, a guidebook of the whole project
 ├── scripts/
 │   └── build_reference.py        makes the outlines and the names of towns
 ├── .github/
@@ -690,6 +692,10 @@ The pages hold no secret, and the server behind them can only read. The database
 - NOAA-21, when its record can be tied to the common scale through NOAA-20
 - Burned area beside the hot spots, to say how much land burned
 - More languages for the pages themselves
+
+## The guidebook
+
+**[The Fire Atlas Encyclopedia](Report/Fire%20Atlas%20Encyclopedia.pdf)** explains the whole project in plain words, one topic to a page: fire seen from space, every language and tool and why it was used, the data, the common scale step by step, fire around the world, every page of the website, the server and its safety, and how to run it yourself. It has 166 pages, with a table of contents, 66 figures, a glossary, references and an index.
 
 ## Changes by date
 
