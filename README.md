@@ -728,6 +728,7 @@ The newest day comes first.
 
 ### December 31, 2026
 
+- **Changed:** the words beside the flame are "Ask me anything", without an emoji. When its window opens, its greeting fits the hour
 - **Changed:** the flame puts no emoji behind its answers any more. Only when a visitor says hello or goodbye it uses one, and it fits what was said and is not always a smile
 - **Added:** the [Fire Atlas Encyclopedia](Report/Fire%20Atlas%20Encyclopedia.pdf), a guidebook of 166 pages with a glossary, references and an index
 - **Added:** the tech stack as badges with icons at the top of this README

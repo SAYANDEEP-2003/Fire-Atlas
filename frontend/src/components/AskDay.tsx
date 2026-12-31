@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { link, send, useApi } from '../api';
-import { greetingAt, idleMood, saidAfter, timeToSay, whyNoAnswer, type Turn } from '../chat';
+import { helloAt, idleMood, saidAfter, timeToSay, whyNoAnswer, type Turn } from '../chat';
 import { useSpeech } from '../speech';
 import Flame, { type Mood } from './Flame';
 import { Icon } from './ui';
@@ -20,7 +20,7 @@ export default function AskDay({ day, name, facts }: { day: string; name: string
   const [still] = useState(calm), [said, setSaid] = useState<number | null>(null), [idle, setIdle] = useState<Mood>('waving'), [aside, setAside] = useState(false), [greeting, setGreeting] = useState(true), [hello, setHello] = useState(false);
   const now = useRef(0), log = useRef<HTMLDivElement>(null), box = useRef<HTMLElement>(null), input = useRef<HTMLInputElement>(null), flame = useRef<HTMLButtonElement>(null);
   const shown = Boolean(ready.data?.ready), last = turns.at(-1), speech = useSpeech({ text, onText: setText, most: MOST });
-  const [hi, setHi] = useState(() => greetingAt(new Date().getHours()));
+  const [hi, setHi] = useState(() => helloAt(new Date().getHours()));
   useEffect(() => () => { now.current++; }, []);
 
   // Nobody comes near: it waves, and after a long quiet time it falls asleep. A pointer or the keyboard wakes it.
@@ -32,7 +32,7 @@ export default function AskDay({ day, name, facts }: { day: string; name: string
     button?.addEventListener('pointerenter', wake); button?.addEventListener('focus', wake);
     return () => { clearInterval(timer); button?.removeEventListener('pointerenter', wake); button?.removeEventListener('focus', wake); };
   }, [shown, open, still]);
-  useEffect(() => { if (!open) { speech.quiet(); return; } setHi(greetingAt(new Date().getHours())); setHello(true); const timer = setTimeout(() => setHello(false), 3600); return () => clearTimeout(timer); }, [open]);
+  useEffect(() => { if (!open) { speech.quiet(); return; } setHi(helloAt(new Date().getHours())); setHello(true); const timer = setTimeout(() => setHello(false), 3600); return () => clearTimeout(timer); }, [open]);
   useEffect(() => { if (!shown) return; const timer = setTimeout(() => { setGreeting(false); if (window.innerWidth <= 820) setAside(true); }, 5000); return () => clearTimeout(timer); }, [shown]);
 
   // The words of an answer come one after the other, as if the flame says them.
@@ -90,12 +90,12 @@ export default function AskDay({ day, name, facts }: { day: string; name: string
     <button ref={flame} type="button" className="guide-flame" aria-expanded={open} aria-controls="guide-window" onClick={() => open ? close() : setOpen(true)}>
       <Flame mood={mood} still={still} /><span className="sr-only">{open ? 'Close the questions' : 'Ask the flame about this day or about Fire Atlas'}</span>
     </button>
-    {!open && <span className={`guide-hello${greeting ? ' is-new' : ''}`} aria-hidden="true">Hello! 😊 Ask me about this day</span>}
+    {!open && <span className={`guide-hello${greeting ? ' is-new' : ''}`} aria-hidden="true">Ask me anything</span>}
     {open && <section ref={box} id="guide-window" className="guide-window" role="dialog" aria-label="Ask the flame" tabIndex={-1}>
       <header><div><h2>Ask the flame</h2><p>{name}</p></div>
         <button type="button" className="icon-button" title="Close" onClick={close}><Icon name="close" size={16} /><span className="sr-only">Close</span></button></header>
       <div className="talk" ref={log}>
-        <div className="talk-said"><p>{hi}! 😊 I am the flame of Fire Atlas, and I am glad you are here.</p><p>Ask me about this day, about Fire Atlas, or about NASA’s fire data, MODIS and VIIRS, in your own language.{speech.able && ' You can type or speak.'}</p></div>
+        <div className="talk-said"><p>{hi} I am the flame of Fire Atlas, and I am glad you are here.</p><p>Ask me about this day, about Fire Atlas, or about NASA’s fire data, MODIS and VIIRS, in your own language.{speech.able && ' You can type or speak.'}</p></div>
         {!turns.length && !asking && <div className="talk-first">{FIRST.map(question => <button key={question} type="button" className="button quiet small" onClick={() => void ask(question)}>{question}</button>)}</div>}
         {turns.map((turn, i) => { const speaks = said != null && turn === last; return <div key={i}><p className="talk-asked"><span className="sr-only">You asked: </span>{turn.question}</p>
           <div className={`talk-said${speaks ? ' is-speaking' : ''}`} aria-hidden={speaks || undefined} onClick={speaks ? () => setSaid(null) : undefined}>{paragraphs(speaks ? turn.answer.slice(0, said) : turn.answer)}</div></div>; })}
