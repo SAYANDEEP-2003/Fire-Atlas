@@ -191,11 +191,11 @@ Every list can be typed into as well as picked from, dates too: "Ind" finds Indi
 
 Charts have a button that saves them as a picture, with title, place, colours and source. To choose an area of your own, draw it on the map, or open Layers there and type a latitude and a longitude.
 
-The pages fit a laptop, a tablet and a phone, upright and sideways. The address of a page holds the place and the dates, so a copied link opens the same view.
+The pages fit a laptop, a tablet and a phone, upright and sideways. The address of a page in the browser holds the place and the dates, so it opens the same view again later.
 
 The map shows streets from OpenStreetMap and satellite pictures from NASA and Sentinel-2, all free and without a key. Roads, rivers, borders and names are the same in Normal and Satellite; only what lies under them changes. With a free key of your own, close views in Satellite use [MapTiler's sharper pictures](#sharper-satellite-pictures-optional).
 
-On the page of a day, the weather and the news belong to the place that you chose, anywhere on Earth. If you asked for a time, the weather of that hour comes first. A news story is shown only if its headline or the publisher's own short description is about fire, or the heat, drought or smoke that go with it, in that place. Forest and field fires come first. It has its link. What is in another language is translated and marked. When there is no such story, the page says so, and shows none from somewhere else.
+On the page of a day, the weather and the news belong to the place that you chose, anywhere on Earth. If you asked for a time, the weather of that hour comes first. The news is only about large fires in that place: a forest, grass, crop or peat fire of at least 100 hectares, or one that its story describes as large, and a fire in buildings in which at least ten people died. Fires listed by NASA and Copernicus come first, then newspapers. Politics, crime, heat and drought are left out. [The whole rule](docs/data.md#news-of-a-day). Each has its link. What is in another language is translated and marked. When there is no such story, the page says so, and shows none from somewhere else.
 
 ### The region report
 
@@ -245,7 +245,8 @@ fire-atlas/
 │   │   ├── crowd.py              many visitors at once
 │   │   ├── security.py, roles.py what protects the public website and its database
 │   │   ├── outside.py, asking.py weather of a place on a day, and questions to free services
-│   │   ├── news.py, about.py     news of a place on a day, and whether a story is about fire there
+│   │   ├── news.py, about.py     news of a place on a day, and whether a story is about a large fire there
+│   │   ├── agencies.py           large fires listed by NASA and Copernicus
 │   │   ├── shelf.py              news that was found before, kept on the disk
 │   │   ├── summaries.py          a publisher's own headline and short description
 │   │   ├── translate.py          headlines in English
@@ -430,11 +431,17 @@ The newest day comes first.
 - **Changed:** the button with three lines on the map says Expand when the side bar is closed, and Collapse when it is open
 - **Changed:** the ring on Home is drawn anew: each day is a small tile, and strong fire glows
 - **Changed:** the page of a day is for reading only. The flame greets by the time of day and no longer has a pause button
-- **Changed:** news is only about fire, heat, drought and smoke, never politics, films or sport, and only from the chosen place and dates. Forest and field fires come first
+- **Added:** large fires that NASA (EONET) and Copernicus list for the chosen place and date, beside the newspapers
+- **Changed:** the ring of days on Home always shows the whole world, from the first day of the record to the newest, whatever place is chosen on the other pages
+- **Changed:** news is only about large fires: on the land, or in buildings with at least ten deaths. Politics, crime, heat and drought are out, and so is every fire in another place
+- **Changed:** one short line under the chat box. What happens to your words is on One scale, under Where the rest comes from
 - **Changed:** the region report is drawn in half the time, is half as large, and is prepared while Downloads is open. The last ones are kept
 - **Changed:** the note that the record is still loading goes by itself once the whole record is there and on one scale
 - **Changed:** the server answers pages at this website's own address on Vercel, and no longer at every address there that begins with `fire-atlas`
 - **Fixed:** news that was there but did not show: the archive is asked again in the background, packed pages can be read, a story stays when its paper cannot be opened, and what was found is kept after a restart
+- **Added:** on One scale, the reason below every missing figure of a satellite: not measuring yet, stopped, not loaded yet, no fire there, or too few shared days
+- **Removed:** the button Copy link and its part of the tour. The address in the browser still holds the place and the dates
+- **Fixed:** fires in Scotland, America and Australia passed as news from India, because a district of Sikkim is called South and a town in Karnataka is called Hassan
 - **Fixed:** a very large drawn area shows an even part of its hot spots, where it showed an error
 - **Fixed:** the waiting line for many visitors also keeps its limit on Python 3.10 and 3.11
 - **Added:** a button that saves a chart, or the calendar of all days, as a picture with its title, place, colours and source
@@ -551,7 +558,7 @@ The newest day comes first.
 
 - **Fire data:** [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/), part of NASA's Earth Science Data and Information System. NASA does not endorse this project.
 - **Weather:** [NASA POWER](https://power.larc.nasa.gov/), and [Open-Meteo](https://open-meteo.com/) (CC BY 4.0) as the second source.
-- **News:** [the GDELT Project](https://www.gdeltproject.org/). Fire Atlas shows the headline, the publisher's own short description and the link. Headlines in other languages are translated with Azure Translator, or by the model of the flame.
+- **News:** [NASA EONET](https://eonet.gsfc.nasa.gov/), [Copernicus Emergency Management Service](https://mapping.emergency.copernicus.eu/) (© European Union), and [the GDELT Project](https://www.gdeltproject.org/). Fire Atlas shows the headline, the publisher's own short description and the link. Headlines in other languages are translated with Azure Translator, or by the model of the flame.
 - **Likely reasons outside India:** van der Werf and others, [Global fire emissions estimates during 1997-2016](https://doi.org/10.5194/essd-9-697-2017). The sources for India and for gas burned at oil fields are named in `frontend/src/reasons.ts`.
 - **Answers of the flame:** open models by OpenAI, run by [Groq](https://groq.com/). They can be wrong. The flame itself is our own drawing.
 - **Honeycomb:** [H3](https://h3geo.org/), Apache License 2.0.
