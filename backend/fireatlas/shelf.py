@@ -16,6 +16,7 @@ from pathlib import Path
 from fireatlas.config import get_settings
 
 log = logging.getLogger("fireatlas")
+RULE = 2                                    # goes up when the rule for the news changes, and then everything kept before is thrown away
 MOST = {"day": 1500, "search": 6000}        # about 300 MB and 60 MB at the most
 
 
@@ -24,6 +25,10 @@ def _open() -> sqlite3.Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
     file = sqlite3.connect(path, timeout=5)
     file.execute("CREATE TABLE IF NOT EXISTS kept (kind TEXT, name TEXT, read_at INTEGER NOT NULL, value BLOB NOT NULL, PRIMARY KEY (kind, name)) WITHOUT ROWID")
+    if file.execute("PRAGMA user_version").fetchone()[0] != RULE:
+        with file:
+            file.execute("DELETE FROM kept")
+            file.execute(f"PRAGMA user_version = {RULE}")
     return file
 
 

@@ -1,7 +1,6 @@
-"""News about fires, and the heat, drought and smoke that go with them, in one place on one day, from anywhere on Earth.
+"""News about large fires in one place on one day, from anywhere on Earth.
 
-Both sources belong to the GDELT Project, which reads newspapers all over the world. Its data may be
-used freely if it is named and linked. Neither needs a key.
+Both sources belong to the GDELT Project, which reads papers all over the world. Its data may be used freely if it is named and linked. Neither needs a key.
 
 - The search finds stories in 65 languages through their English translations, since 2017. It takes one
   question every few seconds and does not answer every time. So a question goes on by itself in the
@@ -10,8 +9,8 @@ used freely if it is named and linked. Neither needs a key.
   They are plain files, so they answer when the search does not. A story is found by the words in
   its address and by its place, and its headline is read from the page itself.
 
-A story is shown only if its headline or its publisher's own short description speaks of fire, heat, drought or smoke and names
-the place or a place inside it (see ``about``). What is in another language is translated (see
+A story is shown only if its headline and its publisher's own short description speak of a large fire on the land, or of a fire
+that killed many people, and if that fire is in the place (see ``about``). What is in another language is translated (see
 ``translate``) and marked, and judged by the translation.
 """
 from __future__ import annotations
@@ -32,7 +31,7 @@ from typing import Annotated
 from fastapi import APIRouter, Path, Query
 
 from fireatlas import shelf
-from fireatlas.about import Place, news_names, place_of, topic_in
+from fireatlas.about import Place, large_fire_in, may_be_large, news_names, place_of
 from fireatlas.asking import NoAnswer, Remembered, ask, get_file
 from fireatlas.summaries import stories
 from fireatlas.translate import to_english
@@ -41,7 +40,7 @@ log = logging.getLogger("fireatlas")
 GDELT = "https://api.gdeltproject.org/api/v2/doc/doc"
 FILES = "https://data.gdeltproject.org/events/"
 FIRST_SEARCH, FIRST_FILE = date(2017, 1, 1), date(2013, 4, 1)
-FIRES = '(wildfire OR wildfires OR "forest fire" OR "forest fires" OR bushfire OR "crop fire" OR "stubble burning" OR "farm fires" OR heatwave OR drought)'
+FIRES = '(wildfire OR wildfires OR "forest fire" OR "forest fires" OR bushfire OR "crop fire" OR "stubble burning" OR "farm fires" OR "killed in fire" OR "fire kills")'
 BEFORE, AFTER = 1, 5                # days around the day from which stories are taken
 BETWEEN = 6                         # seconds between two questions to the search, which asks for at least five
 PATIENCE = 45                       # seconds for one answer of the search, which is often slow
@@ -51,6 +50,9 @@ QUEUE = 12                          # questions that may wait for their turn
 FILES_WAIT = 6                      # seconds that a visitor waits for the daily files before the page gets what there is
 FILES_QUEUE = 45                    # days that may wait to be read
 SETTLED = timedelta(days=30)        # the archives do not add to a day that is longer ago
+LANDS = {"au": "Australia", "bd": "Bangladesh", "br": "Brazil", "ca": "Canada", "cl": "Chile", "cn": "China", "de": "Germany", "es": "Spain", "fr": "France", "gr": "Greece", "ie": "Ireland", "in": "India",
+         "it": "Italy", "jp": "Japan", "ke": "Kenya", "lk": "Sri Lanka", "mx": "Mexico", "my": "Malaysia", "ng": "Nigeria", "np": "Nepal", "nz": "New Zealand", "ph": "Philippines", "pk": "Pakistan",
+         "pt": "Portugal", "sg": "Singapore", "uk": "United Kingdom", "za": "South Africa"}       # where a paper is from, by the end of its address
 SHOWN = 6                           # stories on the page
 OPENED, AT_A_TIME, READING = 18, 6, 20      # pages that are opened for one answer, how many together, and the seconds for all of them
 LARGEST_DAY = 600_000_000           # bytes of one daily file when it is unpacked, about ten times the usual
@@ -158,7 +160,7 @@ def _from_search(articles: list) -> list[Story]:
 
 _days, _listed = Remembered(150, 24 * 30), Remembered(300, 1)
 _filing, _filed, _line = ThreadPoolExecutor(1), {}, threading.Lock()      # one file at a time, because the server is small
-_FIRE = re.compile(rb"fire|blaze|burn|inferno|flames|heat|drought|smoke|smog|haze|pollution|deforest", re.I)
+_FIRE = re.compile(rb"fire|blaze|burn|inferno|flames|charred", re.I)
 
 
 def _words(url: str) -> str:
@@ -167,7 +169,7 @@ def _words(url: str) -> str:
 
 
 def _read_day(day: date) -> dict:
-    """The stories of one day with a word of fire in their address, each with the places of its events."""
+    """The stories of one day that may be about a large fire by the words of their address, each with the places of its events."""
     found: dict[str, set[str]] = {}
     try:
         packed = get_file(f"{FILES}{day:%Y%m%d}.export.CSV.zip")
@@ -183,7 +185,7 @@ def _read_day(day: date) -> dict:
                     if not _FIRE.search(url) or not url.startswith((b"http://", b"https://")) or len(url) > 500:
                         continue
                     text = url.decode("utf-8", "replace")
-                    if text not in found and (len(found) >= MOST or not topic_in(_words(text))):
+                    if text not in found and (len(found) >= MOST or not may_be_large(_words(text))):
                         continue
                     # A place is a kind from 1 to 5 and then its name, such as "Cuttack, Orissa, India".
                     cells = line.decode("utf-8", "replace").split("\t")
@@ -240,7 +242,7 @@ def _from_files(place: Place, day: date) -> dict:
         for url, places in rows:
             near = place.near(places)
             if near is not None or place.named_in(_words(url).title()):
-                found.append(Story(url, moment, near=near or ()))
+                found.append(Story(url, moment, land=LANDS.get((urllib.parse.urlsplit(url).hostname or "").rsplit(".", 1)[-1], ""), near=near or ()))
     return {"available": bool(found) and not missing, "why": "busy" if missing == "asking" else missing, "stories": found}
 
 
@@ -266,7 +268,7 @@ def _open(chosen: list[Story]) -> list[Story]:
 
 
 def choose(place: Place, day: date, candidates: list[Story]) -> tuple[list[Story], str]:
-    """The stories that are about fire, or what goes with it, in the place, and why there are none."""
+    """The stories that are about a large fire in the place, and why there are none."""
     foreign = [story for story in candidates if story.language != "English"][:3 * SHOWN]
     english = to_english([story.title for story in foreign if story.title])
     known = [story for story in candidates if story.language == "English"] + [replace(story, title=english[story.title]) for story in foreign if story.title in english]
@@ -276,8 +278,11 @@ def choose(place: Place, day: date, candidates: list[Story]) -> tuple[list[Story
             continue
         seen.add(story.url)
         text = story.title or _words(story.url).title()
-        topic, named = topic_in(text), place.named_in(text, story.land, story.near)
-        likely.append(replace(story, score=4 + topic if topic and named else 2 if topic else 1 if named else 0))
+        if not may_be_large(text):
+            continue
+        # The page is opened in any case, because its description may say more than the headline.
+        large, there = large_fire_in(text), place.burns_in(text, "", story.land, story.near)
+        likely.append(replace(story, score=4 + large if large and there else 2 if there else 1 if large else 0))
     likely.sort(key=lambda story: (-story.score, abs((story.day - day).days)))
     good, titles, until = [], set(), time.monotonic() + READING
     for first in range(0, min(len(likely), OPENED), AT_A_TIME):
@@ -290,11 +295,10 @@ def choose(place: Place, day: date, candidates: list[Story]) -> tuple[list[Story
             if story.language != "English":
                 story = replace(story, summary=in_english.get(story.summary))
             same = re.sub(r"\W", "", story.title or "").casefold()
-            text = f"{story.title}. {story.summary or ''}"
-            # An address has no capital letters, and names are found by theirs.
-            if story.title and same not in titles and (topic := topic_in(story.title, story.summary or "")) and place.named_in(text.title() if story.from_address else text, story.land, story.near):
+            headline = (story.title or "").title() if story.from_address else story.title or ""        # an address has no capital letters, and names are found by theirs
+            if story.title and same not in titles and (large := large_fire_in(story.title, story.summary or "")) and place.burns_in(headline, story.summary or "", story.land, story.near):
                 titles.add(same)
-                good.append(replace(story, score=topic * 2 - story.from_address))
+                good.append(replace(story, score=large * 2 - story.from_address))
     good.sort(key=lambda story: (-story.score, abs((story.day - day).days)))
     return good[:SHOWN], "" if good else "not about" if known else "not in English" if foreign else "no story"
 
@@ -330,7 +334,10 @@ def find_news(name: str, within: str | None, day: date) -> dict:
 @router.get("/day/{day}/news", tags=["One day"])
 def news(day: Annotated[date, Path()], place: Annotated[str, Query(min_length=2, max_length=80)],
          within: Annotated[str | None, Query(min_length=2, max_length=80)] = None) -> dict:
-    """News stories about fires, heat, drought and smoke in the place, from the day before until five days after.
+    """News stories about large fires in the place, from the day before until five days after.
+
+    A story counts when it is about a large fire on the land, or about a fire in
+    which at least ten people died.
 
     ``within`` is a larger place around it, such as the country of a state. It only helps to tell places of the same
     name apart: a place without news never gets the news of another one.
@@ -343,7 +350,7 @@ def news(day: Annotated[date, Path()], place: Annotated[str, Query(min_length=2,
 
     ``translated_from`` is the language of a headline that was translated. When there are no
     stories, ``why`` says what happened: "no story" when the archive has none, "not about" when it has
-    some, but none is about fire in this place, "not in English" when no headline could be translated,
+    some, but none is about a large fire in this place, "not in English" when no headline could be translated,
     "too old" before the archive begins, and "busy", "slow", "unclear" or "down" when it gave no answer.
     """
     if not FIRST_FILE <= day <= date.today():
