@@ -5,11 +5,10 @@ name: Circle calendar
 
 on:
   schedule:
-    # A day is over at midnight UTC, and its data arrives in the hours after it. The later runs are for a day that comes late.
-    # In India: 9:47 in the morning, 1:47 in the afternoon and 9:47 in the evening.
-    - cron: '17 4 * * *'
-    - cron: '17 8 * * *'
-    - cron: '17 16 * * *'
+    # A day is over at midnight UTC, and its data arrives in the hours after it. The second run is for a day that comes late.
+    # In India: 8 in the morning and 6 in the evening.
+    - cron: '30 2 * * *'
+    - cron: '30 12 * * *'
   # By hand, or when these two files change: a picture to look at is taken as well.
   workflow_dispatch:
   push:
