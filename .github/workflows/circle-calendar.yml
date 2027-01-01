@@ -6,9 +6,9 @@ name: Circle calendar
 on:
   schedule:
     # A day is over at midnight UTC, and its data arrives in the hours after it. The second run is for a day that comes late.
-    # In India: 8 in the morning and 6 in the evening.
-    - cron: '30 2 * * *'
-    - cron: '30 12 * * *'
+    # In India: 8:07 in the morning and 6:07 in the evening. GitHub is busiest on the full hour and can start late then.
+    - cron: '37 2 * * *'
+    - cron: '37 12 * * *'
   # By hand, or when these two files change: a picture to look at is taken as well.
   workflow_dispatch:
   push:
