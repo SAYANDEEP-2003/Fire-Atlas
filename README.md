@@ -171,7 +171,7 @@ Every list can be typed into as well as picked from, dates too: "Ind" finds Indi
 
 ![Home: every day of the record as one ring for each year](docs/images/home-ring.webp)
 
-This picture renews itself. It runs to **30 December 2026**. When NASA's data of the next day is on the website, GitHub takes it again.
+This picture renews itself. It runs to **31 December 2026**. When NASA's data of the next day is on the website, GitHub takes it again.
 
 Home tells the story in six scenes that move as you scroll: four satellites, two cameras, one fire with two different counts, and how they become one scale. It ends in a ring that holds **every day of the whole world's record**. Each circle is a year and each small light is a day. The brighter it is, the more fire. New days join it as they arrive.
 
