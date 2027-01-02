@@ -1,5 +1,5 @@
-# Keeps the README's two calendars up to date: the circle on Home and the burning calendar.
-# When a new day has joined them on the live website, it takes both pictures again and commits them together, with their date.
+# Keeps the README's two calendars up to date: the circle on Home and the burning calendar, each on a laptop, a tablet and a phone.
+# When a new day has joined them on the live website, it takes the pictures again and commits them together, with their date.
 # When there is no new day, or a page is not complete, it changes nothing.
 name: Circle calendar
 
@@ -82,7 +82,8 @@ jobs:
           test -n "$address"
           git config user.name "$OWNER"
           git config user.email "$address"
-          files="README.md docs/images/home-ring.webp docs/images/calendar.webp"
+          files="README.md"
+          for name in home-ring tablet-ring phone-ring calendar tablet-calendar phone-calendar; do files="$files docs/images/$name.webp"; done
           before=$(git rev-parse HEAD)
           git add $files
           git commit -m "Renew $WHAT in the README, now to $DAY"

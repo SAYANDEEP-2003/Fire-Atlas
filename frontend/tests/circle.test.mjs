@@ -20,7 +20,7 @@ test('the README names the day of each picture once, and only the day that is me
     assert.equal(readmeDay(next, of), day + 1);
     assert.equal(readmeDay(next, other), readmeDay(README, other));
     assert.equal(withDay(next, day, of), README);
-    assert.ok(README.includes(`docs/images/${of.file}`));
+    for (const file of of.files) assert.ok(README.includes(`docs/images/${file}`), file);
   }
   assert.throws(() => readmeDay('no day here', RING));
   assert.throws(() => readmeDay('It runs to **1 May 2027**. It runs to **2 May 2027**.', RING));

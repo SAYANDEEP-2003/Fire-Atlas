@@ -1,8 +1,9 @@
 /**
- * Takes the README's two calendars again, when the live website holds a newer day: the circle on Home and the burning calendar.
+ * Takes the README's two calendars again, when the live website holds a newer day: the circle on Home and the burning calendar,
+ * each on a laptop, a tablet and a phone.
  *
  *   node scripts/circle_calendar.mjs           writes the pictures and their dates into this folder, if there is a newer day
- *   node scripts/circle_calendar.mjs --look    takes both into a temporary folder in any case, and changes no file of the project
+ *   node scripts/circle_calendar.mjs --look    takes the calendars into a temporary folder in any case, and changes no file of the project
  *   node scripts/circle_calendar.mjs --wait    waits until 8:07 UTC, when a day is over and its picture is still to be taken, and says whether it is time
  *
  * It needs Node 22 and Google Chrome, no package and no key. .github/workflows/circle-calendar.yml runs it every day.
@@ -17,10 +18,12 @@ import { fileURLToPath } from 'node:url';
 const SITE = process.env.SITE || 'https://fire-atlas-chi.vercel.app';
 const ROOT = process.env.PROJECT || join(dirname(fileURLToPath(import.meta.url)), '..');
 const README = join(ROOT, 'README.md'), IMAGES = join(ROOT, 'docs', 'images'), LOOK = join(process.env.RUNNER_TEMP || tmpdir(), 'circle-calendar');
-const WIDE = 1360, HIGH = 850, SHARP = 2, DAY = 86400000, MINUTE = 60000;
-/** Each picture stands beside a sentence of the README that says up to which day it runs. */
-export const RING = { file: 'home-ring.webp', name: 'circle calendar', says: 'It runs to' };
-export const GRID = { file: 'calendar.webp', name: 'burning calendar', says: 'Its last day is' };
+/** `fire` is the least part of the picture that a whole ring fills with the colours of fire. On a phone the ring is smaller. */
+const LAPTOP = { wide: 1360, high: 850, fire: .1 }, TABLET = { wide: 820, high: 1180, fire: .1, touch: true }, PHONE = { wide: 390, high: 844, fire: .075, touch: true };
+const SHARP = 2, DAY = 86400000, MINUTE = 60000;
+/** Each calendar stands beside a sentence of the README that says up to which day it runs. The sentence holds for all three screens, so these are always renewed together. */
+export const RING = { files: ['home-ring.webp', 'tablet-ring.webp', 'phone-ring.webp'], name: 'circle calendar', says: 'It runs to' };
+export const GRID = { files: ['calendar.webp', 'tablet-calendar.webp', 'phone-calendar.webp'], name: 'burning calendar', says: 'Its last day is' };
 /** The pictures are taken at 8:07 UTC. A run that starts up to three hours early waits for it. If the day is not on the website then, the run goes on looking until 10:07. */
 const START = 487 * MINUTE, EARLY = 180 * MINUTE, STOP = 607 * MINUTE;
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -86,7 +89,7 @@ async function openChrome(extra = []) {
   const places = [process.env.CHROME, '/usr/bin/google-chrome', '/opt/google/chrome/chrome', '/usr/bin/chromium'], program = places.find(place => place && existsSync(place));
   if (!program) throw new Error('Google Chrome was not found');
   const profile = mkdtempSync(join(tmpdir(), 'circle-calendar-'));
-  const chrome = spawn(program, ['--headless=new', '--remote-debugging-pipe', `--user-data-dir=${profile}`, `--window-size=${WIDE},${HIGH}`, '--hide-scrollbars', '--no-first-run', '--no-default-browser-check',
+  const chrome = spawn(program, ['--headless=new', '--remote-debugging-pipe', `--user-data-dir=${profile}`, `--window-size=${LAPTOP.wide},${LAPTOP.high}`, '--hide-scrollbars', '--no-first-run', '--no-default-browser-check',
     '--disable-dev-shm-usage', '--lang=en-GB', ...extra, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
   const waiting = new Map(); let count = 0, left = Buffer.alloc(0), said = '', over = '';
   const end = why => { over ||= why; for (const { no } of waiting.values()) no(new Error(over)); waiting.clear(); };
@@ -134,6 +137,7 @@ const SEEN_THERE = `(() => {
     years: [...document.querySelectorAll('.day-grid-years button')].map(row => Number(row.textContent)), picked: Number(words('.day-grid-years [aria-pressed="true"]')), unknown: 0, fire: 0, newest: false, bottom: 0, fonts: document.fonts ? document.fonts.status : 'loaded' };
   for (const path of grid ? grid.querySelectorAll(':scope > path') : []) { const tiles = path.getAttribute('d').split('M').slice(1); if (/^url/.test(path.getAttribute('fill'))) seen.unknown += tiles.length; else { seen.fire += tiles.length; seen.newest ||= tiles.some(tile => tile.startsWith(NEWEST)); } }
   if (grid) seen.bottom = Math.ceil(grid.getBoundingClientRect().bottom + scrollY);
+  const top = document.querySelector('.day-grid-years button'); seen.shown = Boolean(top) && top.getBoundingClientRect().bottom < innerHeight;
   return seen; })()`;
 /** Where the newest day stands in the calendar: its column, with a place for 29 February in every year, in the row on top. */
 export const placeOf = day => { const date = new Date(day * DAY); return `${Date.UTC(2024, date.getUTCMonth(), date.getUTCDate()) / DAY - Date.UTC(2024, 0, 1) / DAY} 0h`; };
@@ -146,21 +150,21 @@ async function openPage(chrome) {
   const run = async code => { const { result, exceptionDetails: wrong } = await page('Runtime.evaluate', { expression: code, returnByValue: true, awaitPromise: true }, 120); if (wrong) throw new Error((wrong.exception?.description || wrong.text).split('\n')[0]); return result.value; };
   /** Waits until the page has drawn so many more pictures of itself. */
   const draw = async many => { const from = await run('window.__drawn'); for (let i = 0; i < 180; i++) { await rest(1000); if (await run('window.__drawn') >= from + many) return; } throw new Error('the page draws too slowly'); };
-  const size = high => page('Emulation.setDeviceMetricsOverride', { width: WIDE, height: high, deviceScaleFactor: SHARP, mobile: false });
+  const size = (screen, high = screen.high) => page('Emulation.setDeviceMetricsOverride', { width: screen.wide, height: high, deviceScaleFactor: SHARP, mobile: Boolean(screen.touch) });
   const go = async hash => { await page('Page.navigate', { url: 'about:blank' }); await page('Page.navigate', { url: `${SITE}/#${hash}` }); };
   const shoot = async () => {
     const picture = Buffer.from((await page('Page.captureScreenshot', { format: 'webp', quality: 80 })).data, 'base64');
-    if (picture.toString('latin1', 0, 4) !== 'RIFF' || picture.toString('latin1', 8, 12) !== 'WEBP' || picture.length < 100000 || picture.length > 2000000) throw new Error(`the picture has ${picture.length} bytes, which cannot be right`);
+    if (picture.toString('latin1', 0, 4) !== 'RIFF' || picture.toString('latin1', 8, 12) !== 'WEBP' || picture.length < 30000 || picture.length > 2000000) throw new Error(`the picture has ${picture.length} bytes, which cannot be right`);
     return picture;
   };
-  await page('Page.enable'); await size(HIGH); await page('Page.addScriptToEvaluateOnNewDocument', { source: CLOCK });
+  await page('Page.enable'); await size(LAPTOP); await page('Page.addScriptToEvaluateOnNewDocument', { source: CLOCK });
   return { run, draw, size, go, shoot };
 }
 const LOOKS = Number(process.env.LOOKS ?? 90);
 
 /** Home, where the last day of the record stands. */
-async function openHome(page, today) {
-  await page.size(HIGH); await page.go('home');
+async function openHome(page, today, screen = LAPTOP) {
+  await page.size(screen); await page.go('home');
   // The number of days counts up when it comes into view, so the page goes there first. It is right when the server has sent every day.
   let seen = {}, wrong = 'the page did not open';
   for (let i = 0; i < LOOKS; i++) {
@@ -173,30 +177,42 @@ async function openHome(page, today) {
   return seen;
 }
 async function takeRing(page, seen, today) {
-  // The last scene of the film, where the ring is whole
-  await page.run('window.scrollTo(0, innerHeight * 9.2)');
-  await page.draw(200);
-  const again = await page.run(LOOKED); let wrong = whatIsWrong(again, today);
-  if (!wrong && again.heading !== seen.heading) wrong = 'the date changed while the picture was taken';
-  if (!wrong && again.clear < .99) wrong = 'the words beside the ring are not there';
-  if (!wrong && again.fonts !== 'loaded') wrong = 'the letters are not there';
-  if (!wrong && again.wide < WIDE * SHARP * .98) wrong = `the ring is not sharp: ${again.wide} points wide`;
-  if (!wrong && again.fire < .1) wrong = `the ring is not whole: ${(again.fire * 100).toFixed(1)}% of the picture is fire`;
-  if (wrong) throw new Error(wrong);
-  return { picture: await page.shoot(), what: `${again.days.toLocaleString('en')} days, ${(again.fire * 100).toFixed(1)}% fire` };
+  const pictures = []; let what = '';
+  for (const screen of [LAPTOP, TABLET, PHONE]) {
+    if (screen !== LAPTOP) await openHome(page, today, screen);
+    // The last scene of the film, where the ring is whole
+    await page.run('window.scrollTo(0, innerHeight * 9.2)');
+    await page.draw(200);
+    const again = await page.run(LOOKED); let wrong = whatIsWrong(again, today);
+    if (!wrong && again.heading !== seen.heading) wrong = 'the date changed while the pictures were taken';
+    if (!wrong && again.clear < .99) wrong = 'the words beside the ring are not there';
+    if (!wrong && again.fonts !== 'loaded') wrong = 'the letters are not there';
+    if (!wrong && again.wide < screen.wide * SHARP * .98) wrong = `the ring is not sharp: ${again.wide} points wide`;
+    if (!wrong && again.fire < screen.fire) wrong = `the ring is not whole: ${(again.fire * 100).toFixed(1)}% of a picture ${screen.wide} points wide is fire`;
+    if (wrong) throw new Error(wrong);
+    pictures.push(await page.shoot());
+    what += `${what ? ' + ' : `${again.days.toLocaleString('en')} days, `}${(again.fire * 100).toFixed(1)}%`;
+  }
+  return { pictures, what: `${what} fire` };
 }
 /** India's calendar in the view that the README has shown from the start: the autumn of 2020 is chosen, and the newest year is the row on top. */
 async function takeGrid(page, last) {
-  await page.size(HIGH); await page.go('calendar?region=IND&start=2020-10-15&end=2020-11-15');
-  const look = () => page.run(SEEN_THERE.replace('NEWEST', JSON.stringify(placeOf(last))));
-  let seen = {}, wrong = 'the page did not open';
-  for (let i = 0; i < LOOKS; i++) { await rest(2000); seen = await look(); wrong = whatIsWrongThere(seen, last); if (!wrong) break; }
-  if (wrong) throw new Error(wrong);
-  // A new row comes every year. The picture grows by that one row, so that the whole colour key under the calendar stays in it.
-  await page.size(HIGH + 20 + 17 * Math.max(0, seen.years.length - 27)); await page.run('window.scrollTo(0, 0)'); await page.draw(60);
-  seen = await look(); wrong = whatIsWrongThere(seen, last) || (seen.fonts !== 'loaded' ? 'the letters are not there' : '');
-  if (wrong) throw new Error(wrong);
-  return { picture: await page.shoot(), what: `${seen.years.length} years, ${seen.fire.toLocaleString('en')} days with fire, ${seen.unknown} not known` };
+  const pictures = []; let first;
+  for (const screen of [LAPTOP, TABLET, PHONE]) {
+    await page.size(screen); await page.go('calendar?region=IND&start=2020-10-15&end=2020-11-15');
+    const look = () => page.run(SEEN_THERE.replace('NEWEST', JSON.stringify(placeOf(last))));
+    let seen = {}, wrong = 'the page did not open';
+    for (let i = 0; i < LOOKS; i++) { await rest(2000); seen = await look(); wrong = whatIsWrongThere(seen, last); if (!wrong) break; }
+    if (wrong) throw new Error(wrong);
+    // A new row comes every year. The laptop's picture grows by that one row, so that the whole colour key under the calendar stays in it, and the tablet's when its screen is full.
+    await page.size(screen, screen === LAPTOP ? screen.high + 20 + 17 * Math.max(0, seen.years.length - 27) : screen === TABLET ? Math.max(screen.high, seen.bottom + 90) : screen.high);
+    await page.run('window.scrollTo(0, 0)'); await page.draw(60);
+    seen = await look(); first ??= seen;
+    wrong = whatIsWrongThere(seen, last) || (seen.fonts !== 'loaded' ? 'the letters are not there' : !seen.shown ? 'the newest year is outside the picture' : seen.fire !== first.fire ? 'the days changed while the pictures were taken' : '');
+    if (wrong) throw new Error(wrong);
+    pictures.push(await page.shoot());
+  }
+  return { pictures, what: `${first.years.length} years, ${first.fire.toLocaleString('en')} days with fire, ${first.unknown} not known` };
 }
 
 const tell = text => { console.log(text); if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`); if (process.env.GITHUB_ACTIONS) console.log(`::notice title=Calendars::${text.replace(/%/g, '%25').replace(/[\r\n]+/g, ' ')}`); };
@@ -230,14 +246,14 @@ async function main() {
   const known = new Map([RING, GRID].map(of => [of, readmeDay(text, of)])), oldest = Math.min(...known.values());
   if (process.argv.includes('--wait')) {
     const wait = untilStart(Date.now(), oldest);
-    if (wait === null) tell(oldest >= Math.floor(Date.now() / DAY) - 1 ? `Both pictures run to ${writeDay(oldest)}, and no later day is over yet. Nothing to do.` : 'A new day is over, and its pictures are taken at 8:07 UTC. A later run does it.');
+    if (wait === null) tell(oldest >= Math.floor(Date.now() / DAY) - 1 ? `The calendars run to ${writeDay(oldest)}, and no later day is over yet. Nothing to do.` : 'A new day is over, and its pictures are taken at 8:07 UTC. A later run does it.');
     else if (wait) { console.log(`Waiting ${Math.ceil(wait / MINUTE)} minutes, until 8:07 UTC.`); await rest(wait); }
     if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `go=${wait === null ? 'no' : 'yes'}\n`);
     return;
   }
   // A day is over at midnight UTC. Until the day after the README's is over, the website cannot hold a newer one.
   const over = () => Math.floor(Date.now() / DAY) - 1;
-  if (!look && oldest >= over()) return tell(`Both pictures run to ${writeDay(oldest)}, and no later day is over yet. Nothing to do.`);
+  if (!look && oldest >= over()) return tell(`The calendars run to ${writeDay(oldest)}, and no later day is over yet. Nothing to do.`);
   let found;
   for (;;) {
     found = await take([RING, GRID], over() + 1, (of, last) => look || last > known.get(of));
@@ -246,16 +262,18 @@ async function main() {
     console.log(`${new Date().toISOString().slice(11, 16)} UTC: ${found.problem || `the website ends on ${writeDay(found.last)}`}. Looking again in five minutes.`);
     await rest(Number(process.env.AGAIN ?? 5 * MINUTE));
   }
-  const { taken, last, problem } = found, kind = of => `${of.name}, ${taken.get(of).what}, ${Math.round(taken.get(of).picture.length / 1024)} KB`;
+  const { taken, last, problem } = found, kind = ([of, { pictures, what }]) => `${of.name}, ${what}, ${pictures.map(picture => Math.round(picture.length / 1024)).join(' + ')} KB`;
   // One bad hour is no reason for a mail. The next run tries again. When it goes on for days, the run fails and GitHub writes one.
   if (problem && (look || over() + 1 - oldest > 4)) process.exitCode = 1;
   if (!taken.size) return tell(problem ? `No picture was taken, and nothing was changed: ${problem}` : `The website holds no later day than the README: ${writeDay(last)}. Nothing was changed.`);
-  mkdirSync(LOOK, { recursive: true }); for (const [of, { picture }] of taken) writeFileSync(join(LOOK, of.file), picture);
-  const list = [...taken.keys()].map(kind).join('; '), missing = problem ? ` One picture is missing and stays as it was: ${problem}` : '';
-  if (look) return tell(`Pictures to look at were taken. They run to ${writeDay(last)} (${list}).${missing}`);
-  let next = text; for (const [of, { picture }] of taken) { writeFileSync(join(IMAGES, of.file), picture); next = withDay(next, last, of); }
+  const save = folder => { mkdirSync(folder, { recursive: true }); for (const [of, { pictures }] of taken) of.files.forEach((file, i) => writeFileSync(join(folder, file), pictures[i])); };
+  save(LOOK);
+  const list = [...taken].map(kind).join('; '), left = problem ? ` Not everything was taken, and the rest stays as it was: ${problem}` : '';
+  if (look) return tell(`Pictures to look at were taken. They run to ${writeDay(last)} (${list}).${left}`);
+  save(IMAGES);
+  let next = text; for (const of of taken.keys()) next = withDay(next, last, of);
   writeFileSync(README, next);
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `day=${writeDay(last)}\nwhat=${taken.size === 2 ? 'both calendars' : `the ${[...taken.keys()][0].name}`}\n`);
-  tell(`Renewed, now to ${writeDay(last)} (${list}).${missing}`);
+  tell(`Renewed, now to ${writeDay(last)} (${list}).${left}`);
 }
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) await main();
