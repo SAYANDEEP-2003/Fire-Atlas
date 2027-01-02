@@ -92,8 +92,10 @@ The full details of this project are in the [Fire Atlas Encyclopedia](Report/Fir
 25. [What comes next](#what-comes-next)
 26. [The guidebook](#the-guidebook)
 27. [Changes by date](#changes-by-date)
-28. [Credits](#credits)
-29. [License](#license)
+28. [Conclusion](#conclusion)
+29. [Suggestions](#suggestions)
+30. [Credits](#credits)
+31. [License](#license)
 
 ---
 
@@ -756,6 +758,7 @@ The newest day comes first.
 
 ### January 2, 2027
 
+- **Added:** a conclusion, which says that the project is complete, and [Suggestions](#suggestions), with a button to write about a problem or an idea
 - **Changed:** in this README, the tablet and the phone have headings of their own, and the tablet has a sixth picture: Home with the globe
 - **Added:** this README shows the pages on a tablet too, beside the phone, with both calendars on each
 - **Added:** the circle calendar and the burning calendar on a tablet and on a phone renew themselves as well, in the same run as the large ones
@@ -969,6 +972,27 @@ The newest day comes first.
 - **Added:** the first version: a regional dashboard with Docker and a PostGIS database, replaced in December
 
 </details>
+
+## Conclusion
+
+Fire Atlas began with one question: was this month's fire really unusual, or did only the satellite change? It now answers that question for 245 countries, their states and any area that you draw, with one continuous record of MODIS and VIIRS since 1 November 2000. How exact that record is was measured on [years that were left out](#how-exact-it-is), and its [limits](#limitations) are written down.
+
+**This project is complete.** Everything that [the challenge asks for](#what-the-challenge-asks) is built, and the website is live. From here on it keeps itself up to date: new NASA data arrives every few hours, and the two calendars in this README renew themselves. The points under [What comes next](#what-comes-next) are ideas for later, not missing parts.
+
+## Suggestions
+
+Did you find a problem, or do you have an idea? Please write it on the Issues page of this repository. The button opens a new one. You need a free GitHub account for it.
+
+<a href="https://github.com/SAYANDEEP-2003/Fire-Atlas/issues/new"><img src="docs/images/suggest.svg" alt="Write a suggestion" width="230"></a>
+
+This helps to understand it quickly:
+
+- **Where:** the page, such as Map or Calendar, or the part of this README
+- **What you chose:** the place and the dates
+- **What you saw,** and what you expected instead. A picture of the screen helps
+- **With what:** a laptop, a tablet or a phone, and which browser
+
+Everyone can read an issue, so please leave out anything private. You can also read [what others have written](https://github.com/SAYANDEEP-2003/Fire-Atlas/issues).
 
 ## Credits
 
