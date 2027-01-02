@@ -1,15 +1,18 @@
-# Keeps the picture of the circle calendar in the README up to date.
-# Every day it opens the live website. When a new day has joined the ring, it takes the picture again and commits it with its date.
-# When there is no new day, or the page is not complete, it changes nothing.
+# Keeps the README's two calendars up to date: the circle on Home and the burning calendar.
+# When a new day has joined them on the live website, it takes both pictures again and commits them together, with their date.
+# When there is no new day, or a page is not complete, it changes nothing.
 name: Circle calendar
 
 on:
   schedule:
-    # A day is over at midnight UTC, and its data arrives in the hours after it. The second run is for a day that comes late.
-    # In India: 8:07 in the morning and 6:07 in the evening. GitHub is busiest on the full hour and can start late then.
-    - cron: '37 2 * * *'
-    - cron: '37 12 * * *'
-  # By hand, or when these two files change: a picture to look at is taken as well.
+    # The two looks of a day: 8:07 UTC for the day before, which is 13:37 in India, and 18:07 UTC for a day that came late.
+    - cron: '7 8 * * *'
+    - cron: '7 18 * * *'
+    # GitHub starts timed runs late, often by hours, and leaves some out. So there are more tries at the other hours, most of them before 8:07.
+    # One that starts up to three hours early waits for 8:07. One that finds nothing to do ends within seconds.
+    - cron: '7 0-7,9-17,19-23 * * *'
+    - cron: '37 2-7 * * *'
+  # By hand, or when these two files change: pictures to look at are taken as well.
   workflow_dispatch:
   push:
     branches: [main]
@@ -17,28 +20,48 @@ on:
 
 permissions:
   contents: write
-
-concurrency:
-  group: circle-calendar
+  actions: read
 
 jobs:
   renew:
     if: github.repository == 'SAYANDEEP-2003/Fire-Atlas'
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 330
     steps:
+      # While one run waits for 8:07, the later ones are not needed.
+      - name: Is an earlier run still at work?
+        id: earlier
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          count=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/circle-calendar.yml/runs?status=in_progress&per_page=50" \
+            --jq "[.workflow_runs[] | select(.run_number < $GITHUB_RUN_NUMBER)] | length") || count=0
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          if [ "$count" != 0 ]; then echo "An earlier run is at work, so this one ends." | tee -a "$GITHUB_STEP_SUMMARY"; fi
       - uses: actions/checkout@v4
+        if: github.event_name != 'schedule' || steps.earlier.outputs.count == '0'
         with:
           ref: main
           fetch-depth: 0
       - uses: actions/setup-node@v4
+        if: github.event_name != 'schedule' || steps.earlier.outputs.count == '0'
         with:
           node-version: 22
-      - name: Take a picture to look at
+      - name: Wait until 8:07 UTC, if it is early
+        id: time
+        if: github.event_name == 'schedule' && steps.earlier.outputs.count == '0'
+        run: |
+          node scripts/circle_calendar.mjs --wait
+          git pull --ff-only origin main
+      - name: Take pictures to look at
         if: github.event_name != 'schedule'
         run: node scripts/circle_calendar.mjs --look
-      - name: Renew the picture, if there is a new day
-        id: ring
+      - name: Renew the pictures, if there is a new day
+        id: calendars
+        if: github.event_name != 'schedule' || steps.time.outputs.go == 'yes'
+        env:
+          PATIENT: ${{ github.event_name == 'schedule' && 'yes' || 'no' }}
         run: node scripts/circle_calendar.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -47,10 +70,11 @@ jobs:
           path: ${{ runner.temp }}/circle-calendar/
           if-no-files-found: ignore
           retention-days: 7
-      - name: Commit it
-        if: steps.ring.outputs.day
+      - name: Commit them
+        if: steps.calendars.outputs.day
         env:
-          DAY: ${{ steps.ring.outputs.day }}
+          DAY: ${{ steps.calendars.outputs.day }}
+          WHAT: ${{ steps.calendars.outputs.what }}
           OWNER: Sayandeep Biswas
         run: |
           # The owner's name and address, as they stand in the project's own commits
@@ -58,10 +82,15 @@ jobs:
           test -n "$address"
           git config user.name "$OWNER"
           git config user.email "$address"
-          git add README.md docs/images/home-ring.webp
-          git commit -m "Renew the circle calendar in the README, now to $DAY"
+          files="README.md docs/images/home-ring.webp docs/images/calendar.webp"
+          before=$(git rev-parse HEAD)
+          git add $files
+          git commit -m "Renew $WHAT in the README, now to $DAY"
           for turn in 1 2 3; do
             git push origin HEAD:main && exit 0
-            git pull --rebase origin main
+            git fetch origin main
+            # Someone else changed the same files in the meantime. This run steps back, and the next one looks again.
+            if ! git diff --quiet "$before" origin/main -- $files; then echo "The README or a picture is newer on GitHub already."; exit 0; fi
+            git rebase origin/main
           done
           exit 1
