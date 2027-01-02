@@ -113,7 +113,7 @@ The full details of this project are in the [Fire Atlas Encyclopedia](Report/Fir
 | ![Calendar: every day of the record](docs/images/calendar.webp) | ![A day, with the flame that answers questions](docs/images/flame.webp) |
 | **Calendar:** every day since 2000, one row per year | **A day:** with the flame that answers questions |
 
-All pictures here were taken from the live website on December 31, 2026, with NASA's data. Only the circle calendar under [Home](#home) is newer: it is taken again whenever a new day has joined it. Most of them show Punjab in India in the autumn of 2020, when MODIS and VIIRS still passed at nearly the same hour.
+All pictures here were taken from the live website on December 31, 2026, with NASA's data. Only the two calendars are newer, the circle under [Home](#home) and the burning calendar under [Calendar](#calendar): both are taken again whenever a new day has joined them. Most of them show Punjab in India in the autumn of 2020, when MODIS and VIIRS still passed at nearly the same hour.
 
 ## The problem in one picture
 
@@ -217,6 +217,8 @@ Only the side of the globe that faces you is loaded, and more of a region as you
 ### Calendar
 
 ![Calendar: one row per year, one tile per day](docs/images/calendar.webp)
+
+This picture of India renews itself too. Its last day is **30 December 2026**, in the newest year's row on top.
 
 Every day of the record is one tile. Each row is a year, so a fire season stands out as a bright band, and a year that burned early or late is easy to see. Colours show either how much burned, or how each day compares with the same two weeks of all other years.
 
@@ -577,9 +579,9 @@ fire-atlas/
 ├── Report/                       the Fire Atlas Encyclopedia, a guidebook of the whole project
 ├── scripts/
 │   ├── build_reference.py        makes the outlines and the names of towns
-│   └── circle_calendar.mjs       takes the picture of the circle calendar again
+│   └── circle_calendar.mjs       takes the pictures of the two calendars again
 ├── .github/
-│   └── workflows/                automatic checks on every push, and the daily picture of the circle calendar
+│   └── workflows/                automatic checks on every push, and the daily pictures of the two calendars
 ├── start.bat, start.sh           start everything, on Windows or on macOS and Linux
 └── LICENSE
 ```
@@ -735,6 +737,11 @@ The pages hold no secret, and the server behind them can only read. The database
 ## Changes by date
 
 The newest day comes first.
+
+### January 2, 2027
+
+- **Added:** the picture of the burning calendar in this README renews itself as well. When a new day has joined, GitHub takes it together with the circle calendar, and each picture has its own last day beside it
+- **Changed:** GitHub takes the pictures at 8:07 UTC, which is 1:37 in the afternoon in India, and looks again at 18:07 UTC. It often starts timed work late, so there are more tries in between, and one that starts a little early waits for 8:07
 
 ### January 1, 2027
 
