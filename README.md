@@ -63,7 +63,7 @@ The full details of this project are in the [Fire Atlas Encyclopedia](Report/Fir
 5. [The website, page by page](#the-website-page-by-page)
 6. [The flame that answers questions](#the-flame-that-answers-questions)
 7. [The tour](#the-tour)
-8. [On a phone](#on-a-phone)
+8. [On a tablet and a phone](#on-a-tablet-and-a-phone)
 
 **Understand it**
 
@@ -113,7 +113,7 @@ The full details of this project are in the [Fire Atlas Encyclopedia](Report/Fir
 | ![Calendar: every day of the record](docs/images/calendar.webp) | ![A day, with the flame that answers questions](docs/images/flame.webp) |
 | **Calendar:** every day since 2000, one row per year | **A day:** with the flame that answers questions |
 
-All pictures here were taken from the live website on December 31, 2026, with NASA's data. Only the two calendars are newer, the circle under [Home](#home) and the burning calendar under [Calendar](#calendar): both are taken again whenever a new day has joined them. Most of them show Punjab in India in the autumn of 2020, when MODIS and VIIRS still passed at nearly the same hour.
+All pictures here were taken from the live website on December 31, 2026, with NASA's data. The tablet's pictures are from January 2, 2027. The two calendars are always the newest, on all three screens: the circle under [Home](#home), the burning calendar under [Calendar](#calendar), and both [on a tablet and a phone](#on-a-tablet-and-a-phone). They are taken again whenever a new day has joined them. Most of them show Punjab in India in the autumn of 2020, when MODIS and VIIRS still passed at nearly the same hour.
 
 ## The problem in one picture
 
@@ -308,15 +308,28 @@ A first visitor needs no manual. The tour starts on Home and lights up one thing
 | One scale | The four satellites, and how they become one |
 | Downloads | The six files |
 
-## On a phone
+## On a tablet and a phone
 
-The pages fit a laptop, a tablet and a phone, upright and sideways. On a phone, the tools of the map fold to their pictures, a swipe turns the year, and the flame leans out of the way while you read.
+The pages fit a laptop, a tablet and a phone, upright and sideways. These pictures show the same pages on a tablet with 820 × 1180 points, such as an iPad, and on a phone with 390 × 844. The circle calendar and the burning calendar are here on both screens. They renew themselves together with the large ones under [Home](#home) and [Calendar](#calendar).
+
+**On a tablet**
 
 <p>
-<img src="docs/images/phone-overview.webp" alt="Overview on a phone" width="200">
-<img src="docs/images/phone-map.webp" alt="Map on a phone" width="200">
-<img src="docs/images/phone-calendar.webp" alt="Calendar on a phone" width="200">
-<img src="docs/images/phone-day.webp" alt="A day on a phone" width="200">
+<img src="docs/images/tablet-ring.webp" alt="The circle calendar on a tablet" width="270">
+<img src="docs/images/tablet-overview.webp" alt="Overview on a tablet" width="270">
+<img src="docs/images/tablet-map.webp" alt="Map on a tablet" width="270">
+<img src="docs/images/tablet-calendar.webp" alt="Calendar on a tablet" width="270">
+<img src="docs/images/tablet-day.webp" alt="A day on a tablet" width="270">
+</p>
+
+**On a phone**, the tools of the map fold to their pictures, a swipe turns the year, and the flame leans out of the way while you read.
+
+<p>
+<img src="docs/images/phone-ring.webp" alt="The circle calendar on a phone" width="160">
+<img src="docs/images/phone-overview.webp" alt="Overview on a phone" width="160">
+<img src="docs/images/phone-map.webp" alt="Map on a phone" width="160">
+<img src="docs/images/phone-calendar.webp" alt="Calendar on a phone" width="160">
+<img src="docs/images/phone-day.webp" alt="A day on a phone" width="160">
 </p>
 
 ---
@@ -740,6 +753,8 @@ The newest day comes first.
 
 ### January 2, 2027
 
+- **Added:** this README shows the pages on a tablet too, beside the phone, with both calendars on each
+- **Added:** the circle calendar and the burning calendar on a tablet and on a phone renew themselves as well, in the same run as the large ones
 - **Added:** the picture of the burning calendar in this README renews itself as well. When a new day has joined, GitHub takes it together with the circle calendar, and each picture has its own last day beside it
 - **Changed:** GitHub takes the pictures at 8:07 UTC, which is 1:37 in the afternoon in India, and looks again at 18:07 UTC. It often starts timed work late, so there are more tries in between, and one that starts a little early waits for 8:07
 
