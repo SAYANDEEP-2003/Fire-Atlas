@@ -218,7 +218,7 @@ Only the side of the globe that faces you is loaded, and more of a region as you
 
 ![Calendar: one row per year, one tile per day](docs/images/calendar.webp)
 
-This picture of India renews itself too. Its last day is **30 December 2026**, in the newest year's row on top.
+This picture of India renews itself too. Its last day is **1 January 2027**, in the newest year's row on top.
 
 Every day of the record is one tile. Each row is a year, so a fire season stands out as a bright band, and a year that burned early or late is easy to see. Colours show either how much burned, or how each day compares with the same two weeks of all other years.
 
