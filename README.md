@@ -312,9 +312,10 @@ A first visitor needs no manual. The tour starts on Home and lights up one thing
 
 The pages fit a laptop, a tablet and a phone, upright and sideways. These pictures show the same pages on a tablet with 820 × 1180 points, such as an iPad, and on a phone with 390 × 844. The circle calendar and the burning calendar are here on both screens. They renew themselves together with the large ones under [Home](#home) and [Calendar](#calendar).
 
-**On a tablet**
+### On a tablet
 
 <p>
+<img src="docs/images/tablet-home.webp" alt="Home on a tablet" width="270">
 <img src="docs/images/tablet-ring.webp" alt="The circle calendar on a tablet" width="270">
 <img src="docs/images/tablet-overview.webp" alt="Overview on a tablet" width="270">
 <img src="docs/images/tablet-map.webp" alt="Map on a tablet" width="270">
@@ -322,7 +323,9 @@ The pages fit a laptop, a tablet and a phone, upright and sideways. These pictur
 <img src="docs/images/tablet-day.webp" alt="A day on a tablet" width="270">
 </p>
 
-**On a phone**, the tools of the map fold to their pictures, a swipe turns the year, and the flame leans out of the way while you read.
+### On a phone
+
+The tools of the map fold to their pictures, a swipe turns the year, and the flame leans out of the way while you read.
 
 <p>
 <img src="docs/images/phone-ring.webp" alt="The circle calendar on a phone" width="160">
@@ -753,6 +756,7 @@ The newest day comes first.
 
 ### January 2, 2027
 
+- **Changed:** in this README, the tablet and the phone have headings of their own, and the tablet has a sixth picture: Home with the globe
 - **Added:** this README shows the pages on a tablet too, beside the phone, with both calendars on each
 - **Added:** the circle calendar and the burning calendar on a tablet and on a phone renew themselves as well, in the same run as the large ones
 - **Added:** the picture of the burning calendar in this README renews itself as well. When a new day has joined, GitHub takes it together with the circle calendar, and each picture has its own last day beside it
